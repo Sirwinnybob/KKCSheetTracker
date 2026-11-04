@@ -1,7 +1,9 @@
 package com.kkc.sheettracker.data.mixfiles
 
 import com.google.gson.Gson
+import com.kkc.sheettracker.data.cnc.CncMachine
 import com.kkc.sheettracker.data.cnc.MixOperationKind
+import com.kkc.sheettracker.data.mixservice.PUNLOAD_RESTORE_FEATURE
 import com.kkc.sheettracker.data.mixservice.MixOperationService
 import com.kkc.sheettracker.data.mixservice.MixServiceOperation
 import com.kkc.sheettracker.data.mixservice.PgmEditHistoryView
@@ -91,7 +93,15 @@ sealed interface SecondPassStep {
     data class Revert(val pgms: List<String>) : SecondPassStep
 }
 
-fun planSecondPass(d: SecondPassDraft): List<SecondPassStep> {
+/** The bound machine restores PUNLOAD in one editor step: never on a machine that forces PUNLOAD removal. */
+fun supportsPunloadRestore(machine: CncMachine, features: Set<String>?): Boolean =
+    !machine.forcesPUnloadRemoval && PUNLOAD_RESTORE_FEATURE in features.orEmpty()
+
+/**
+ * [punloadRestore]: the machine advertises [PUNLOAD_RESTORE_FEATURE]. A PGM whose only change is PUNLOAD
+ * back on (mode kept) is then one standalone `restorePUnload` edit instead of Revert then Edit.
+ */
+fun planSecondPass(d: SecondPassDraft, punloadRestore: Boolean = false): List<SecondPassStep> {
     val reverts = mutableListOf<String>()
     val edits = mutableListOf<PgmEditRow>()
     d.wanted.entries.distinctBy { pgmIdentity(it.key) }.forEach { (pgm, raw) ->
@@ -99,6 +109,12 @@ fun planSecondPass(d: SecondPassDraft): List<SecondPassStep> {
         val wanted = raw.normalized()
         val current = (d.current.pgmValue(pgm) ?: NO_EDITS).normalized()
         if (wanted == current) return@forEach
+        // Mode none with PUNLOAD back on is already one step (Revert only), so it keeps that path.
+        if (punloadRestore && !d.punloadFixed && current.removePUnload && wanted.secondPass &&
+            wanted.copy(removePUnload = true) == current) {
+            edits.add(PgmEditRow(pgm, "none", removePUnload = false, restorePUnload = true))
+            return@forEach
+        }
         if ((current.secondPass && !wanted.secondPass) || (current.superPass && !wanted.superPass) ||
             (current.removePUnload && !wanted.removePUnload)) reverts.add(pgm)
         if (wanted != NO_EDITS) edits.add(PgmEditRow(pgm, when {
@@ -196,6 +212,9 @@ class SecondPassRunner(
                 if (!successfulFiles(operation.result)) {
                     return SecondPassOutcome.Failed(operation.code, "Second-pass operation did not succeed for every file. Reload CNC history before applying again.", true)
                 }
+                if (editRows != null && !punloadRestoresConfirmed(operation.result, editRows)) {
+                    return SecondPassOutcome.Failed(operation.code, "The CNC didn't confirm PUNLOAD was restored for every file. Reload CNC history before applying again.", true)
+                }
                 completedStep = true
                 submitted = false
                 onNotices(secondPassNotices(operation.result))
@@ -226,7 +245,9 @@ internal fun secondPassFilesSucceeded(result: Any?): Boolean = try {
         val files = json["files"]?.takeIf { it.isJsonArray }?.asJsonArray
         ok && files != null && files.size() > 0 && files.all { file ->
             val status = file.asJsonObject["status"]
-            status != null && status.isJsonPrimitive && status.asJsonPrimitive.isString && status.asString in setOf("succeeded", "skipped")
+            status != null && status.isJsonPrimitive && status.asJsonPrimitive.isString && status.asString in setOf("succeeded", "skipped") &&
+                // A PUNLOAD restore only succeeded when the final file has PUNLOAD and the kept mode.
+                (!requestsPunloadRestore(file.asJsonObject) || punloadRestoreMatches(file.asJsonObject))
         }
     } catch (_: Exception) { false }
 

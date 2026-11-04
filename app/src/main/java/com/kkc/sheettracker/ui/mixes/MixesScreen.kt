@@ -469,7 +469,8 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
                         refresh = { service.listPgms(jobFolderName, name, withSha256 = true).filter { validPgmHash(it.sha256) }.associate { it.name to it.sha256!! } },
                         revert = client::submitPgmEditRevertRows) else null
                     pgmPreview.invalidate()
-                    val steps = planSecondPass(submitted)
+                    // One-step PUNLOAD restore only when this machine's editor advertises it; otherwise Revert then Edit.
+                    val steps = planSecondPass(submitted, punloadRestore = supportsPunloadRestore(machine, editorFeatures))
                     // The plan runs and is watched in the app scope, so leaving Mixes never abandons it.
                     operations.runSecondPass(machine, jobFolderName, name) { tracker ->
                         SecondPassRunner(service, client::submitPgmEditRevert, secondPassRequestIds(deviceId),

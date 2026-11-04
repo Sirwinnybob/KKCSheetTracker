@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -94,6 +95,38 @@ class MixServiceClientTest {
         assertEquals("R1.pgm", sentFiles.getJSONObject(0).getString("name"))
         assertEquals("standard", sentFiles.getJSONObject(0).getString("secondPass"))
         assertEquals(false, sentFiles.getJSONObject(0).getBoolean("removePUnload"))
+        assertFalse(sentFiles.getJSONObject(0).has("restorePUnload"))
+    }
+
+    @Test
+    fun `submitPgmEdits sends restorePUnload only when true and only to a supporting Red service`() = runBlocking {
+        val hash = "a".repeat(64)
+        val restore = PgmEditRow("R1.pgm", "none", false, expectedSha256 = hash, restorePUnload = true)
+        assertEquals(mapOf("name" to "R1.pgm", "secondPass" to "standard", "removePUnload" to false),
+            PgmEditRow("R1.pgm", "standard", false).toWire())
+        // Missing feature: refused before posting.
+        status("""{"ok":true,"features":["pgm-edit-revisions"]}""")
+        try { client().submitPgmEdits("J", "M", "r", listOf(restore)); fail("Unsupported restore posted") }
+        catch (_: MixOperationClientException) { }
+        assertEquals(1, server.requestCount)
+        // Blue forces PUNLOAD removal: refused even if the feature were advertised.
+        status("""{"ok":true,"features":["pgm-edit-revisions","pgm-punload-restore"],"machineId":"scm-new","machineName":"Blue SCM","capabilities":["MIX_FILES","SECOND_PASS"],"readOnly":false}""")
+        try { client(com.kkc.sheettracker.data.cnc.CncMachines.scmNew).submitPgmEdits("J", "M", "r", listOf(restore)); fail("Blue restore posted") }
+        catch (_: MixOperationClientException) { }
+        assertEquals(2, server.requestCount)
+        // A restore that does not stand alone is refused.
+        status("""{"ok":true,"features":["pgm-edit-revisions","pgm-punload-restore"]}""")
+        try { client().submitPgmEdits("J", "M", "r", listOf(restore.copy(secondPass = "standard"))); fail("Combined restore posted") }
+        catch (_: MixOperationClientException) { }
+        assertEquals(3, server.requestCount)
+        status("""{"ok":true,"features":["pgm-edit-revisions","pgm-punload-restore"]}""")
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"ok":true,"operation":{"id":"op3","state":"queued"}}"""))
+        assertEquals("op3", client().submitPgmEdits("J", "M", "r3", listOf(restore, PgmEditRow("R2.pgm", "super", false))).id)
+        repeat(4) { server.takeRequest() }
+        val files = com.google.gson.JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject.getAsJsonArray("files")
+        assertEquals(com.google.gson.JsonParser.parseString(
+            """{"name":"R1.pgm","secondPass":"none","removePUnload":false,"expectedSha256":"$hash","restorePUnload":true}"""), files[0])
+        assertEquals(com.google.gson.JsonParser.parseString("""{"name":"R2.pgm","secondPass":"super","removePUnload":false}"""), files[1])
     }
 
     @Test

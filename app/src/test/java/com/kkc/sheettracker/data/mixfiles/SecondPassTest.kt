@@ -97,6 +97,61 @@ class SecondPassTest {
             SecondPassStep.Edit(listOf(PgmEditRow("p.pgm", "standard", false)))), planSecondPass(draft(superState, standard)))
     }
 
+    @Test fun punloadBackOnIsOneRestoreStepWhenTheMachineSupportsIt() {
+        val restore = PgmEditRow("p.pgm", "none", false, restorePUnload = true)
+        assertEquals(listOf(SecondPassStep.Edit(listOf(restore))),
+            planSecondPass(draft(standard.copy(removePUnload = true), standard), punloadRestore = true))
+        assertEquals(listOf(SecondPassStep.Edit(listOf(restore))),
+            planSecondPass(draft(superState.copy(removePUnload = true), superState), punloadRestore = true))
+    }
+
+    @Test fun punloadBackOnKeepsRevertThenEditOtherwise() {
+        val twoStep = listOf(SecondPassStep.Revert(listOf("p.pgm")), SecondPassStep.Edit(listOf(PgmEditRow("p.pgm", "standard", false))))
+        // Unsupported service.
+        assertEquals(twoStep, planSecondPass(draft(standard.copy(removePUnload = true), standard)))
+        // Mode changes too.
+        assertEquals(twoStep, planSecondPass(draft(superState.copy(removePUnload = true), standard), punloadRestore = true))
+        // Mode none is already one step: Revert only.
+        assertEquals(listOf(SecondPassStep.Revert(listOf("p.pgm"))),
+            planSecondPass(draft(none.copy(removePUnload = true), none), punloadRestore = true))
+        // Blue forces removal: a fixed draft never plans a restore, and the machine never qualifies.
+        val blue = SecondPassDraft(mapOf("p.pgm" to standard), mapOf("p.pgm" to standard.copy(removePUnload = true)), punloadFixed = true)
+        assertEquals(twoStep, planSecondPass(blue, punloadRestore = true))
+        assertFalse(supportsPunloadRestore(CncMachines.scmNew, setOf(PUNLOAD_RESTORE_FEATURE)))
+        assertFalse(supportsPunloadRestore(CncMachines.scm, setOf("pgm-edit-revisions")))
+        assertFalse(supportsPunloadRestore(CncMachines.scm, null))
+        assertTrue(supportsPunloadRestore(CncMachines.scm, setOf(PUNLOAD_RESTORE_FEATURE)))
+        // Other rows in the same plan are unchanged.
+        val mixed = SecondPassDraft(linkedMapOf("a.pgm" to standard, "b.pgm" to superState),
+            linkedMapOf("a.pgm" to standard.copy(removePUnload = true), "b.pgm" to standard))
+        assertEquals(listOf(SecondPassStep.Edit(listOf(PgmEditRow("a.pgm", "none", false, restorePUnload = true),
+            PgmEditRow("b.pgm", "super", false)))), planSecondPass(mixed, punloadRestore = true))
+    }
+
+    private fun restoreOutcome(finalMode: String, punloadRemoved: Boolean, requested: Map<String, Any> =
+        mapOf("mode" to "none", "removePUnload" to false, "restorePUnload" to true)) =
+        MixServiceOperation(id = "op", state = "completed", stage = "completed", result = mapOf("ok" to true, "files" to listOf(mapOf(
+            "name" to "P.pgm", "status" to "succeeded", "requested" to requested,
+            "before" to mapOf("mode" to "standard", "punloadRemoved" to true),
+            "final" to mapOf("mode" to finalMode, "punloadRemoved" to punloadRemoved)))))
+
+    @Test fun restoreOutcomeMustEchoTheRestoreAndKeepModeWithPunload() = runTest {
+        val plan = planSecondPass(draft(standard.copy(removePUnload = true), standard), punloadRestore = true)
+        val ok = FakeService(restoreOutcome("standard", false))
+        assertEquals(SecondPassOutcome.Done, SecondPassRunner(ok, { _, _, _, _ -> error("no revert") }, { "r" }).apply("J", "M", plan) {})
+        assertEquals(listOf(PgmEditRow("p.pgm", "none", false, restorePUnload = true)), ok.submissions.single()[3])
+        for (bad in listOf(restoreOutcome("standard", true), restoreOutcome("none", false),
+            restoreOutcome("standard", false, mapOf("mode" to "none", "removePUnload" to false)),
+            restoreOutcome("standard", false, mapOf("mode" to "standard", "removePUnload" to false, "restorePUnload" to true)))) {
+            val failed = SecondPassRunner(FakeService(bad), { _, _, _, _ -> error("no revert") }, { "r" }).apply("J", "M", plan) {}
+            assertTrue("$bad", failed is SecondPassOutcome.Failed && failed.partial)
+        }
+        // The watcher's file check alone rejects a restore that left PUNLOAD removed or changed the mode.
+        assertTrue(secondPassFilesSucceeded(restoreOutcome("standard", false).result))
+        assertFalse(secondPassFilesSucceeded(restoreOutcome("standard", true).result))
+        assertFalse(secondPassFilesSucceeded(restoreOutcome("super", false).result))
+    }
+
     @Test fun setAllSkipsPgmsNotPassed() {
         val d = SecondPassDrafts.from(com.kkc.sheettracker.data.mixservice.PgmEditHistoryView(ok = true, stateSource = "ledger"), listOf("unlocked.pgm", "locked.pgm"))
         val on = SecondPassDrafts.setAll(d, listOf("unlocked.pgm"), SecondPassField.SUPER, true)

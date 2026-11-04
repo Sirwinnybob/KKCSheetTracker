@@ -8,18 +8,26 @@ data class PgmInventoryItem(
     val revisionError: String? = null,
 )
 
+/** `/status` feature: the editor restores PUNLOAD in one step and keeps the current second-pass mode. */
+const val PUNLOAD_RESTORE_FEATURE = "pgm-punload-restore"
+
 data class PgmEditRow(
     val name: String,
     val secondPass: String,
     val removePUnload: Boolean,
     val expectedSha256: String? = null,
     val expectedSourceSha256: String? = null,
-)
-
-data class PgmEditBatchRequest(
-    val requestId: String,
-    val files: List<PgmEditRow>
-)
+    /** Standalone PUNLOAD restore: [secondPass] is "none", [removePUnload] false; the CNC keeps the current mode. */
+    val restorePUnload: Boolean = false,
+) {
+    /** Wire shape: `restorePUnload` is sent only when true, so ordinary rows stay byte-identical. */
+    internal fun toWire(): Map<String, Any> = buildMap {
+        put("name", name); put("secondPass", secondPass); put("removePUnload", removePUnload)
+        expectedSha256?.let { put("expectedSha256", it) }
+        expectedSourceSha256?.let { put("expectedSourceSha256", it) }
+        if (restorePUnload) put("restorePUnload", true)
+    }
+}
 
 data class PgmEditCurrentState(
     val mode: String? = null,

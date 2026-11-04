@@ -262,6 +262,24 @@ class CncOperationWatcherTest {
         assertTrue(mixes.records.value.isEmpty())
     }
 
+    @Test fun singleStepPunloadRestoreIsConfirmedOnlyWithPunloadKept() = runTest {
+        for (removed in listOf(false, true)) {
+            val result = mapOf("ok" to true, "files" to listOf(mapOf("name" to "p.pgm", "status" to "succeeded",
+                "requested" to mapOf("mode" to "none", "removePUnload" to false, "restorePUnload" to true),
+                "before" to mapOf("mode" to "super", "punloadRemoved" to true),
+                "final" to mapOf("mode" to "super", "punloadRemoved" to removed))))
+            val file = temp.root.resolve("restore-$removed.json")
+            val first = MixOperationStore(file, now = { 1_000L })
+            first.begin("tablet-r", MixOperationKind.SECOND_PASS_EDIT, red.id, red.baseUrl, "711", "19mm", "Second-pass changes")
+            first.update("tablet-r") { it.copy(state = MixOperationState.SUBMITTED, operationId = "op-r") }
+            val reader = FakeReader { 0 }.apply { next = { MixServiceOperation(id = "op-r", state = "completed", stage = "completed", result = result) } }
+            val mixes = MixOperationStore(file, now = { 1_000L }) // New process: one step, so nothing is orphaned.
+            harness(MaterialTransferStore(temp.root.resolve("t-$removed.json")), mixes, mutableListOf(), reader).watcher.start()
+            runCurrent()
+            assertEquals(if (removed) MixOperationState.NEEDS_ATTENTION else MixOperationState.COMPLETED, mixes.get("tablet-r")!!.state)
+        }
+    }
+
     @Test fun interruptedOperationNeedsAttention() = runTest {
         val first = mixStore()
         first.begin("tablet-t-4", MixOperationKind.SECOND_PASS_EDIT, red.id, red.baseUrl, "711", "19mm", "Second-pass changes")

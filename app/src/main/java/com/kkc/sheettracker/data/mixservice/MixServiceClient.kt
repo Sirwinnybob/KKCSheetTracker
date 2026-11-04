@@ -110,6 +110,13 @@ class MixServiceClient(private val machine: CncMachine) : MixOperationService {
         if (files.any { it.expectedSha256 != null || it.expectedSourceSha256 != null } && "pgm-edit-revisions" !in status?.features.orEmpty()) {
             throw MixOperationClientException("The CNC editor needs an update for revision checks")
         }
+        if (files.any { it.restorePUnload }) {
+            if (machine.forcesPUnloadRemoval) throw MixOperationClientException("${machine.displayName} always removes PUNLOAD")
+            if (PUNLOAD_RESTORE_FEATURE !in status?.features.orEmpty()) throw MixOperationClientException("The CNC editor needs an update to restore PUNLOAD")
+            if (files.any { it.restorePUnload && (it.secondPass != "none" || it.removePUnload) }) {
+                throw MixOperationClientException("A PUNLOAD restore keeps the current second pass and stands alone")
+            }
+        }
         return submitOperation(
         url = "$root/jobs/".toHttpUrl().newBuilder()
             .addPathSegment(job)
@@ -118,7 +125,7 @@ class MixServiceClient(private val machine: CncMachine) : MixOperationService {
             .addPathSegment("pgm-edits")
             .build(),
         method = "POST",
-        payload = PgmEditBatchRequest(requestId, files),
+        payload = mapOf("requestId" to requestId, "files" to files.map(PgmEditRow::toWire)),
     )
     }
 
