@@ -61,6 +61,23 @@ class InstallLogTest {
     }
 
     @Test
+    fun appendSwallowsIoFailure() {
+        val root = Files.createTempDirectory("install-log-fail").toFile()
+        try {
+            // The tablet "folder" already exists as a regular file, so mkdirs and the append both fail.
+            val blocker = File(root, "tablet-1")
+            blocker.writeText("not a folder")
+
+            appendInstallLog(File(root, "apps"), "tablet-1", """{"n":1}""")
+
+            assertTrue(blocker.isFile)
+            assertEquals("not a folder", blocker.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun appendWithNullInputsDoesNothing() {
         val root = Files.createTempDirectory("install-log-null").toFile()
         try {

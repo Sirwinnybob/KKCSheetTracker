@@ -84,6 +84,11 @@ internal class InstallInFlightGuard {
 
     fun tryStart(): Boolean = inFlight.compareAndSet(false, true)
 
+    /**
+     * Releases the guard unconditionally. Call it only on the path that won [tryStart] (typically in a
+     * try/finally around the work that started), never from a path that lost: that would free the
+     * guard while the winner is still installing.
+     */
     fun finish() {
         inFlight.set(false)
     }

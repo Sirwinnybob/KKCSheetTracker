@@ -78,6 +78,31 @@ class AutoUpdatePolicyTest {
     }
 
     @Test
+    fun guardLetsExactlyOneOfManyConcurrentStartsWin() {
+        val guard = InstallInFlightGuard()
+        val threads = 16
+        val ready = java.util.concurrent.CountDownLatch(threads)
+        val go = java.util.concurrent.CountDownLatch(1)
+        val wins = java.util.concurrent.atomic.AtomicInteger(0)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        try {
+            val futures = (1..threads).map {
+                pool.submit {
+                    ready.countDown()
+                    go.await()
+                    if (guard.tryStart()) wins.incrementAndGet()
+                }
+            }
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            go.countDown()
+            futures.forEach { it.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
+        assertEquals(1, wins.get())
+    }
+
+    @Test
     fun trackerMsSinceInteractionAdvancesAndResets() {
         var now = 1_000L
         val tracker = IdleActivityTracker(
