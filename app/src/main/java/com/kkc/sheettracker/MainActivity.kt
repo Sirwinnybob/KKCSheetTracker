@@ -95,6 +95,7 @@ import com.kkc.sheettracker.ui.theme.SharedPreferencesKKCThemePreferenceStore
 import com.kkc.sheettracker.ui.theme.ThemeCatalogState
 import com.kkc.sheettracker.update.PreInstallFlush
 import com.kkc.sheettracker.update.ResumeRequests
+import com.kkc.sheettracker.update.OverlayPermissionPrompt
 import com.kkc.sheettracker.update.ResumeStore
 import com.kkc.sheettracker.update.UpdateManager
 import com.kkc.sheettracker.ui.viewer.awaitPendingMarkupSaves
@@ -131,6 +132,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingOnboardingStep by mutableStateOf<OnboardingStep?>(null)
+    private val overlayPermissionPrompt = OverlayPermissionPrompt(this)
     private var pendingSettingsReturnAction: (() -> Unit)? = null
 
     private companion object {
@@ -731,6 +733,7 @@ class MainActivity : ComponentActivity() {
         if (::updateManager.isInitialized) {
             updateManager.checkForUpdates(checkSelf = true)
         }
+        overlayPermissionPrompt.maybeShow(blocked = pendingOnboardingStep != null)
     }
 
     override fun onStop() {
@@ -769,6 +772,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        overlayPermissionPrompt.dismiss()
         if (::updateManager.isInitialized) updateManager.cancelUpdateAll()
         if (::syncthingSupervisor.isInitialized) {
             syncthingSupervisor.close()

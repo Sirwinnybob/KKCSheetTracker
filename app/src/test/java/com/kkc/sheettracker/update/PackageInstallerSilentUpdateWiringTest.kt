@@ -7,8 +7,7 @@ import java.io.File
 
 class PackageInstallerSilentUpdateWiringTest {
 
-    @Test
-    fun manifestDeclaresSilentUpdatePermissionAndReceiver() {
+    private fun readManifest(): String {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
         var manifestFile: File? = null
         repeat(6) {
@@ -19,7 +18,12 @@ class PackageInstallerSilentUpdateWiringTest {
             }
             dir = dir.parentFile ?: return@repeat
         }
-        val manifest = manifestFile?.readText() ?: error("Could not find AndroidManifest.xml")
+        return manifestFile?.readText() ?: error("Could not find AndroidManifest.xml")
+    }
+
+    @Test
+    fun manifestDeclaresSilentUpdatePermissionAndReceiver() {
+        val manifest = readManifest()
 
         assertTrue(
             "Manifest must declare UPDATE_PACKAGES_WITHOUT_USER_ACTION",
@@ -29,6 +33,24 @@ class PackageInstallerSilentUpdateWiringTest {
             "Manifest must register PackageInstallReceiver",
             manifest.contains("com.kkc.sheettracker.update.PackageInstallReceiver") ||
                 manifest.contains(".update.PackageInstallReceiver")
+        )
+    }
+
+    @Test
+    fun manifestDeclaresOverlayPermissionAndAppUpdatedReceiver() {
+        val manifest = readManifest()
+
+        assertTrue(
+            "Manifest must declare SYSTEM_ALERT_WINDOW so the app can reopen itself after an update",
+            manifest.contains("android.permission.SYSTEM_ALERT_WINDOW")
+        )
+        assertTrue(
+            "Manifest must register AppUpdatedReceiver",
+            manifest.contains(".update.AppUpdatedReceiver")
+        )
+        assertTrue(
+            "AppUpdatedReceiver must listen for MY_PACKAGE_REPLACED",
+            manifest.contains("android.intent.action.MY_PACKAGE_REPLACED")
         )
     }
 
