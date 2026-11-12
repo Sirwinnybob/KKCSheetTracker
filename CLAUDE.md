@@ -95,6 +95,9 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
 - Urgency rule per package: installed `< minRequiredVersionCode` = Emergency; else installed `< versionCode` = General.
   `deploy_update.ps1 -Update General|Emergency` (default General): Emergency sets `minRequiredVersionCode =
   versionCode`; General carries the previous entry's value forward so a missed emergency stays urgent.
+  Every published entry carries an `update` marker (`General`/`Emergency`). The floor counts only on marked entries:
+  tablets read an unmarked (legacy, old publisher wrote `min == version`) entry's floor as 0, and General carries
+  a floor forward only from a marked entry (else 0). So the first publish of each app after this ships is General.
 - Canonical `tools\publish_app_update.ps1` + `deploy_update.ps1` live here; copies that MUST change in the same
   session: `C:\Scripts\Hours Tracker\AndroidApp\tools\publish_app_update.ps1` + `deploy_release.ps1`,
   `C:\Scripts\Assimp\AssimpAndroid\tools\publish_app_update.ps1` + `deploy_update.ps1`,
@@ -104,8 +107,12 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   `MainActivity` calls `UpdateManager.autoInstallTick` every `AUTO_INSTALL_TICK_MS` (5 s). Emergency installs on the
   next tick; General waits for idle (`AutoUpdatePolicy.kt`: `IdlePhase != ACTIVE`; with idle power-save off, 5 min
   no touch, `IDLE_FALLBACK_MS`). Companion apps first, Sheet Tracker last; a failed companion is skipped.
-  Needs install-unknown-apps permission (never opens that screen unattended). Failure: toast, log, retry after next scan.
-- Emergency shows `EmergencyUpdateOverlay` (`UpdateManager.emergencyInstalling`) for `EMERGENCY_NOTICE_MS` = 3 s.
+  Needs install-unknown-apps permission (never opens that screen unattended). Failure: logged every time, toast
+  only on the first failure of a package version; `failedAuto` (`FailedAutoInstall`, `shouldRetryAfterFailure`)
+  blocks that version until `UPDATE_RESCAN_INTERVAL_MS` passes or a newer version appears; success clears it.
+  Idle detection only sees touches in the main window: typing or a dialog for 5+ minutes counts as idle.
+- Emergency shows `EmergencyUpdateOverlay` (`UpdateManager.emergencyInstalling`) for `EMERGENCY_NOTICE_MS` = 3 s;
+  it hides once the first install is committed, capped at `EMERGENCY_OVERLAY_MAX_MS` = 60 s; the run continues.
 - `PreInstallFlush` (registry of synchronous save hooks) runs before the batch and again right before the Sheet
   Tracker step; a failed hook postpones General, Emergency installs anyway. Registered: `clock-in`, `pdf-markup`
   (`MainActivity`), `hardwoods-progress` (`NavGraph`). New unsaved-state stores must register a quick hook here.
@@ -114,7 +121,10 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   `consume` always deletes it and honors it only if installed version > `fromVersionCode`; a failed install clears it.
   `AppUpdatedReceiver` (MY_PACKAGE_REPLACED) reopens `MainActivity` only with `SYSTEM_ALERT_WINDOW` ("Appear on top",
   asked by `OverlayPermissionPrompt`, at most daily). `MainActivity` posts the snapshot to `ResumeRequests`;
-  `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids only; no zoom, scroll or drafts.
+  `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids only; no zoom, scroll or drafts. `consume` runs
+  before the migration-screen early return. A Jobs route whose job folder is gone under `basePath`
+  (`shouldReplayJobsRoute`) lands on the tab root; the Legacy host waits for its NavHost graph first.
+  Manual button self-updates write no resume file (only the unattended Sheet Tracker step does).
 - Install log: `Y:\Ready Jobs\.appupdates\<tabletId>\install-log.ndjson` (`timestamp`, `packageName`, `result`,
   `versionCode`, `urgency`, `error`).
 - Bootstrap: tablets on a build older than this feature need one manual update; after that it is automatic.
