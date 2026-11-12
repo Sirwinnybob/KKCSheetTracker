@@ -154,6 +154,55 @@ class ResumeStoreTest {
     }
 
     @Test
+    fun fillRouteEncodesReservedCharactersInPathAndQuery() {
+        val args = mapOf("folderName" to "a&b/c%d+e", "mixName" to "a&b/c%d+e")
+        val route = fillRoute("job/{folderName}?mixName={mixName}") { args[it] }
+
+        assertEquals("job/a%26b%2Fc%25d%2Be?mixName=a%26b%2Fc%25d%2Be", route)
+    }
+
+    @Test
+    fun fillRouteMatchesTheAppsOwnViewerRouteBuilder() {
+        val folder = "530a Smith & Co/x+y%"
+        val pdf = "Sheet 1+2.pdf"
+        val args = mapOf("folderName" to folder, "pdfFilename" to pdf, "startPage" to "3")
+
+        assertEquals(
+            com.kkc.sheettracker.navigation.viewerRoute(folder, pdf, 3),
+            fillRoute("viewer/{folderName}/{pdfFilename}/{startPage}?mixName={mixName}") { args[it] },
+        )
+    }
+
+    @Test
+    fun writeReplacesAnExistingFile() {
+        val store = ResumeStore(storeFile())
+        store.write(ResumeSnapshot(1L, "jobs", "jobs"))
+        store.write(ResumeSnapshot(2L, "supply", "supply"))
+
+        assertEquals(ResumeSnapshot(2L, "supply", "supply"), store.peek())
+        assertFalse(File(tmp.root, "resume.json.tmp").exists())
+    }
+
+    @Test
+    fun failedWriteLeavesNoTempFile() {
+        // The target is a non-empty folder, so the final move fails.
+        val target = storeFile()
+        assertTrue(target.mkdirs())
+        File(target, "keep").writeText("x")
+        val store = ResumeStore(target)
+
+        var threw = false
+        try {
+            store.write(ResumeSnapshot(1L, "jobs", "jobs"))
+        } catch (_: java.io.IOException) {
+            threw = true
+        }
+
+        assertTrue("write must report the failure to its caller", threw)
+        assertFalse(File(tmp.root, "resume.json.tmp").exists())
+    }
+
+    @Test
     fun fillRouteLeavesPlainRoutesUntouched() {
         assertEquals("jobs", fillRoute("jobs") { null })
     }

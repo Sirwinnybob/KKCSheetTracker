@@ -1,9 +1,9 @@
 package com.kkc.sheettracker.update
 
 import android.content.Context
+import com.kkc.sheettracker.navigation.viewerRouteSegment
 import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -33,9 +33,14 @@ class ResumeStore(private val file: File) {
         val source = tmp.toPath()
         val target = file.toPath()
         try {
-            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+            try {
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            // Gone after a successful move; after a failed one, do not leave it behind.
+            tmp.delete()
         }
     }
 
@@ -87,8 +92,6 @@ object ResumeContext {
 
 private val PLACEHOLDER = Regex("\\{([^}]+)\\}")
 
-private fun encodeRouteSegment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
-
 /**
  * Turns a nav route pattern such as `viewer/{folderName}/{page}?mix={mix}` into a concrete route.
  * Path placeholders must resolve (otherwise null); query parts whose argument is null are dropped.
@@ -105,7 +108,7 @@ fun fillRoute(pattern: String, argLookup: (String) -> String?): String? {
             unresolved = true
             ""
         } else {
-            encodeRouteSegment(value)
+            viewerRouteSegment(value)
         }
     }
     if (unresolved) return null
@@ -114,7 +117,7 @@ fun fillRoute(pattern: String, argLookup: (String) -> String?): String? {
     val keptQuery = query.split('&').mapNotNull { part ->
         val match = PLACEHOLDER.find(part) ?: return@mapNotNull part
         val value = argLookup(match.groupValues[1]) ?: return@mapNotNull null
-        PLACEHOLDER.replace(part) { encodeRouteSegment(value) }
+        PLACEHOLDER.replace(part) { viewerRouteSegment(value) }
     }
     return if (keptQuery.isEmpty()) filledPath else filledPath + "?" + keptQuery.joinToString("&")
 }

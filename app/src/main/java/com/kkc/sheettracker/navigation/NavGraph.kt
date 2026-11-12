@@ -4349,7 +4349,8 @@ internal fun jobPacketViewerQuery(document: JobPdfRef): String {
     return if (query.isEmpty()) "" else query.joinToString(prefix = "?", separator = "&")
 }
 
-private fun encodeQueryValue(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+/** Same encoding as every other route builder (spaces as %20; see [viewerRouteSegment]). */
+private fun encodeQueryValue(value: String): String = viewerRouteSegment(value)
 
 internal fun assemblyViewerRoute(
     jobFolderName: String,
