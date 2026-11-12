@@ -21,13 +21,18 @@ private const val UPDATE_MARKER = "update"
 
 /**
  * Parses the feed manifest into `stable` entries keyed by package name. The file arrives via
- * Syncthing, so it may be empty, partially written or BOM-prefixed; any failure yields an empty map.
+ * Syncthing, so it may be empty, partially written or BOM-prefixed; an unreadable file yields an
+ * empty map. One malformed app entry is skipped on its own; the other entries still count.
  */
 internal fun parseFeedManifest(text: String): Map<String, FeedEntry> {
-    return try {
-        val apps = JSONObject(text.removePrefix("﻿").trim()).getJSONArray("apps")
-        val entries = LinkedHashMap<String, FeedEntry>()
-        for (i in 0 until apps.length()) {
+    val apps = try {
+        JSONObject(text.removePrefix("\uFEFF").trim()).getJSONArray("apps")
+    } catch (_: Exception) {
+        return emptyMap()
+    }
+    val entries = LinkedHashMap<String, FeedEntry>()
+    for (i in 0 until apps.length()) {
+        try {
             val app = apps.getJSONObject(i)
             if (app.getString("rolloutChannel") != STABLE_CHANNEL) continue
             val entry = FeedEntry(
@@ -40,16 +45,20 @@ internal fun parseFeedManifest(text: String): Map<String, FeedEntry> {
                 apkFile = app.getString("apkFile"),
             )
             entries[entry.packageName] = entry
+        } catch (_: Exception) {
+            // Skip only this entry.
         }
-        entries
-    } catch (_: Exception) {
-        emptyMap()
     }
+    return entries
 }
 
 /**
  * Null when the APK is not newer than the installed build. EMERGENCY when the installed build is
  * below the manifest's `minRequiredVersionCode`; otherwise (including no manifest entry) GENERAL.
+ *
+ * The floor is per package, not per APK: when [entry]'s `versionCode` differs from [apkVersionCode]
+ * (e.g. the manifest synced ahead of or behind the APK file), the entry's `minRequiredVersionCode`
+ * still drives urgency. A tablet below the package's floor must catch up with whatever newer APK it has.
  */
 internal fun classifyUpdate(installedVersionCode: Long, apkVersionCode: Long, entry: FeedEntry?): UpdateUrgency? {
     if (apkVersionCode <= installedVersionCode) return null

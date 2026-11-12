@@ -69,9 +69,31 @@ class FeedManifestTest {
 
     @Test
     fun bomPrefixedManifestParses() {
-        val result = parseFeedManifest("﻿" + manifest(appJson()))
+        val result = parseFeedManifest("\uFEFF" + manifest(appJson()))
 
         assertEquals(setOf(pkg), result.keys)
+    }
+
+    @Test
+    fun malformedEntrySkipsOnlyThatEntry() {
+        val missingSha = """{"packageName":"com.example.timecard","versionCode":5,"apkFile":"tc.apk",""" +
+            """"minRequiredVersionCode":0,"update":"General","rolloutChannel":"stable"}"""
+        val badVersion = """{"packageName":"com.kkc.vnccast","versionCode":"abc","apkFile":"v.apk","sha256":"00",""" +
+            """"minRequiredVersionCode":0,"update":"General","rolloutChannel":"stable"}"""
+
+        val result = parseFeedManifest(manifest(missingSha, appJson(), badVersion))
+
+        assertEquals(setOf(pkg), result.keys)
+        assertEquals(90114L, result.getValue(pkg).versionCode)
+    }
+
+    @Test
+    fun sourceUsesUnicodeEscapeForTheBom() {
+        val source = com.kkc.sheettracker.testutil.SourceFiles
+            .mainSource("com/kkc/sheettracker/update/FeedManifest.kt").readText()
+
+        assertTrue("literal BOM character in FeedManifest.kt", !source.contains('\uFEFF'))
+        assertTrue(source.contains("\"\\uFEFF\""))
     }
 
     @Test
