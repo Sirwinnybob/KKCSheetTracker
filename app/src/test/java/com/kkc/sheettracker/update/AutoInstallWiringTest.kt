@@ -235,4 +235,20 @@ class AutoInstallWiringTest {
         assertTrue("overlay rendered when emergencyInstalling", overlay >= 0)
         assertTrue("overlay drawn after every other root element", overlay > activity.indexOf("if (showSyncNotRunningModal)"))
     }
+
+    @Test
+    fun emergencyOverlayIsItsOwnNonDismissableFullScreenWindow() {
+        val overlay = SourceFiles.mainSource("com/kkc/sheettracker/ui/components/EmergencyUpdateOverlay.kt").readText()
+        val propsStart = overlay.indexOf("val emergencyOverlayDialogProperties = DialogProperties(")
+        assertTrue(propsStart >= 0)
+        val props = overlay.substring(propsStart, overlay.indexOf("\n)", propsStart))
+        assertTrue("Back does not dismiss", props.contains("dismissOnBackPress = false"))
+        assertTrue("a tap does not dismiss", props.contains("dismissOnClickOutside = false"))
+        assertTrue("full screen", props.contains("usePlatformDefaultWidth = false"))
+        val body = body(overlay, "fun EmergencyUpdateOverlay()")
+        assertTrue("rendered as a dialog window, above already-open dialogs",
+            body.contains("Dialog(onDismissRequest = { }, properties = emergencyOverlayDialogProperties)"))
+        assertTrue("immersive like the app's other dialogs", body.contains("ImmersiveDialogDecor()"))
+        assertTrue("scrim swallows every touch", body.contains("PointerEventPass.Initial") && body.contains("it.consume()"))
+    }
 }

@@ -681,7 +681,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // Keep last: covers every screen (viewer included) and swallows touches.
+                    // The "Appear on top" prompt waits while one of these root dialogs is open, then re-checks.
+                    val rootComposeDialogShowing =
+                        (showSyncthingSetupPrompt && syncthingApiKey.isBlank()) ||
+                            showViewOnlyNotice ||
+                            showSyncNotRunningModal ||
+                            updateManager.emergencyInstalling
+                    LaunchedEffect(rootComposeDialogShowing) {
+                        overlayPermissionPrompt.composeDialogShowing = rootComposeDialogShowing
+                        if (!rootComposeDialogShowing) overlayPermissionPrompt.maybeShow(blocked = pendingOnboardingStep != null)
+                    }
+
+                    // Keep last: its own dialog window, above every screen and already-open dialog; swallows touches.
+                    // Leaves composition (and closes) as soon as emergencyInstalling turns false.
                     if (updateManager.emergencyInstalling) EmergencyUpdateOverlay()
                 }
             }
