@@ -55,6 +55,29 @@ internal fun mayInstallSelfStep(batch: UpdateUrgency, flushFailed: List<String>,
         UpdateUrgency.GENERAL -> flushFailed.isEmpty() && idle != null && isIdleForUpdate(idle)
     }
 
+/** Foreground rescan interval; also the earliest retry of an auto install that failed. */
+internal const val UPDATE_RESCAN_INTERVAL_MS = 20 * 60 * 1000L
+
+/** Last failed unattended install of one package: the version tried and when (elapsedRealtime). */
+internal data class FailedAutoInstall(val versionCode: Long, val atElapsedMs: Long)
+
+/**
+ * Whether an auto run may try [candidateVersionCode] again: nothing failed, a newer version
+ * appeared, or [retryIntervalMs] has passed since the failure (never loop faster than the scan).
+ */
+internal fun shouldRetryAfterFailure(
+    failed: FailedAutoInstall?,
+    candidateVersionCode: Long,
+    nowMs: Long,
+    retryIntervalMs: Long,
+): Boolean = failed == null ||
+    candidateVersionCode > failed.versionCode ||
+    nowMs - failed.atElapsedMs >= retryIntervalMs
+
+/** Toast only the first time a given package version fails; later failures are only logged. */
+internal fun isFirstAutoFailure(previous: FailedAutoInstall?, versionCode: Long): Boolean =
+    previous == null || previous.versionCode != versionCode
+
 /** Lets only one install attempt run at a time. */
 internal class InstallInFlightGuard {
     private val inFlight = AtomicBoolean(false)

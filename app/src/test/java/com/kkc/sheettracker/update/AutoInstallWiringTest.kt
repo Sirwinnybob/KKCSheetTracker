@@ -109,6 +109,19 @@ class AutoInstallWiringTest {
     }
 
     @Test
+    fun failedVersionIsRetriedAtMostOncePerScanIntervalAndToastedOnce() {
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        assertTrue("tick skips recently failed versions", tick.contains("shouldRetryAfterFailure(") && tick.contains("UPDATE_RESCAN_INTERVAL_MS"))
+        val failed = body(manager, "private fun autoStepFailed(")
+        val first = failed.indexOf("isFirstAutoFailure(")
+        val record = failed.indexOf("failedAuto[packageName] = FailedAutoInstall(")
+        val toast = failed.indexOf("Toast.makeText(")
+        assertTrue("first-failure check precedes the record update", first >= 0 && record > first)
+        assertTrue("toast guarded by the first-failure check", toast > first && failed.substring(first, toast).contains("if ("))
+        assertTrue("success clears the record", body(manager, "override fun onInstallSuccess(").contains("failedAuto.remove(packageName)"))
+    }
+
+    @Test
     fun selfInstallFailureClearsTheResumeFileAndLogs() {
         val failed = body(manager, "private fun autoStepFailed(")
         assertTrue(failed.contains("ResumeStore.forContext(activity).clear()"))

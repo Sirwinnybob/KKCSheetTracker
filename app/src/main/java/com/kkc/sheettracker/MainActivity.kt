@@ -138,7 +138,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val EXTRA_VIEW_ONLY_MODE = "extra_view_only_mode"
         const val SYNCTHING_PROMPT_INTERVAL_MS = 12 * 60 * 60 * 1000L
-        const val UPDATE_RESCAN_INTERVAL_MS = 20 * 60 * 1000L
+        // Shared with UpdateManager: a failed auto install is retried no faster than this.
+        const val UPDATE_RESCAN_INTERVAL_MS = com.kkc.sheettracker.update.UPDATE_RESCAN_INTERVAL_MS
         const val AUTO_INSTALL_TICK_MS = 5_000L
     }
 

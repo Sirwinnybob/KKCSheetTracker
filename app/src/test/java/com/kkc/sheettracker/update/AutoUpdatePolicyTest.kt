@@ -128,6 +128,37 @@ class AutoUpdatePolicyTest {
     }
 
     @Test
+    fun nothingRecordedAllowsAutoInstall() {
+        assertTrue(shouldRetryAfterFailure(null, candidateVersionCode = 5, nowMs = 0L, retryIntervalMs = UPDATE_RESCAN_INTERVAL_MS))
+    }
+
+    @Test
+    fun failedVersionIsBlockedUntilTheRetryIntervalPasses() {
+        val failed = FailedAutoInstall(versionCode = 5, atElapsedMs = 1_000L)
+        assertFalse("right after the failure", shouldRetryAfterFailure(failed, 5, 1_000L, UPDATE_RESCAN_INTERVAL_MS))
+        assertFalse("one ms short", shouldRetryAfterFailure(failed, 5, 1_000L + UPDATE_RESCAN_INTERVAL_MS - 1, UPDATE_RESCAN_INTERVAL_MS))
+        assertTrue("interval passed", shouldRetryAfterFailure(failed, 5, 1_000L + UPDATE_RESCAN_INTERVAL_MS, UPDATE_RESCAN_INTERVAL_MS))
+    }
+
+    @Test
+    fun newerVersionIsAllowedImmediatelyAfterAFailure() {
+        val failed = FailedAutoInstall(versionCode = 5, atElapsedMs = 1_000L)
+        assertTrue(shouldRetryAfterFailure(failed, 6, 1_000L, UPDATE_RESCAN_INTERVAL_MS))
+    }
+
+    @Test
+    fun toastOnlyOnTheFirstFailurePerVersion() {
+        assertTrue(isFirstAutoFailure(null, 5))
+        assertFalse(isFirstAutoFailure(FailedAutoInstall(5, 0L), 5))
+        assertTrue(isFirstAutoFailure(FailedAutoInstall(5, 0L), 6))
+    }
+
+    @Test
+    fun retryIntervalIsTheTwentyMinuteScanInterval() {
+        assertEquals(20 * 60 * 1000L, UPDATE_RESCAN_INTERVAL_MS)
+    }
+
+    @Test
     fun emergencySelfStepInstallsEvenWhenBusyOrFlushFailed() {
         assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, listOf("clock-in"), snapshot(phase = IdlePhase.ACTIVE)))
         assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, emptyList(), null))

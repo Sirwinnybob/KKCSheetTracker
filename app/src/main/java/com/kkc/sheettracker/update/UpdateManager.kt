@@ -252,6 +252,7 @@ class UpdateManager(
 
     override fun onInstallSuccess(packageName: String) {
         mainHandler.post {
+            failedAuto.remove(packageName)
             val run = autoRun
             if (run != null && run.current?.packageName == packageName) {
                 autoStepSucceeded(run, packageName)
@@ -337,6 +338,8 @@ class UpdateManager(
 
     /** A failed auto run waits for the next completed scan before trying again (never faster than the scan interval). */
     private var autoRetryAfterScan = false
+    /** Per package: the last failed auto install. Retried only after [UPDATE_RESCAN_INTERVAL_MS] or for a newer version. */
+    private val failedAuto = HashMap<String, FailedAutoInstall>()
     private var manualInstallHoldUntilMs = 0L
     private var permissionBlockLogged = false
 
@@ -358,7 +361,12 @@ class UpdateManager(
                 null
             }
             val externals = pendingExternalUpdates
-            val steps = updateAllSteps(selfStep, externals)
+            // A persistently failing install (signature mismatch, low storage, cancelled dialog) must not
+            // retry on every return to the app: skip it until the scan interval passes or a newer version appears.
+            val now = SystemClock.elapsedRealtime()
+            val steps = updateAllSteps(selfStep, externals).filter {
+                shouldRetryAfterFailure(failedAuto[it.packageName], it.targetVersionCode, now, UPDATE_RESCAN_INTERVAL_MS)
+            }
             if (steps.isEmpty()) return
             val urgencyByPackage = HashMap<String, UpdateUrgency>()
             externals.forEach { urgencyByPackage[it.packageName] = it.urgency }
@@ -539,8 +547,15 @@ class UpdateManager(
                 AppLog.w(TAG, "Could not clear resume file: ${e.message}")
             }
         }
-        Toast.makeText(activity, "Auto-update failed: ${step?.label ?: packageName} ($message)", Toast.LENGTH_LONG).show()
-        // Retried only after the next completed scan; a failed companion app is skipped for this run.
+        val versionCode = step?.targetVersionCode
+        if (versionCode != null) {
+            val firstFailure = isFirstAutoFailure(failedAuto[packageName], versionCode)
+            failedAuto[packageName] = FailedAutoInstall(versionCode, SystemClock.elapsedRealtime())
+            if (firstFailure) {
+                Toast.makeText(activity, "Auto-update failed: ${step.label} ($message)", Toast.LENGTH_LONG).show()
+            }
+        }
+        // That version waits UPDATE_RESCAN_INTERVAL_MS before another try; a failed companion app is skipped for this run.
         autoRetryAfterScan = true
         advanceAutoRun(run, AutoStepResult.FAILED, packageName)
     }
