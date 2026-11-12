@@ -20,7 +20,13 @@ class AutoInstallWiringTest {
             if (source[i] == '(') parens++
             if (source[i] == ')' && --parens == 0) { close = i; break }
         }
-        val open = source.indexOf('{', close)
+        return block(source, close)
+    }
+
+    /** The `{ ... }` block opening at the first brace at or after [from], through its matching brace. */
+    private fun block(source: String, from: Int): String {
+        assertTrue("anchor not found", from >= 0)
+        val open = source.indexOf('{', from)
         var depth = 0
         for (i in open until source.length) {
             when (source[i]) {
@@ -28,7 +34,7 @@ class AutoInstallWiringTest {
                 '}' -> if (--depth == 0) return source.substring(open, i + 1)
             }
         }
-        error("unbalanced braces after `$signature`")
+        error("unbalanced braces after index $from")
     }
 
     @Test
@@ -195,7 +201,7 @@ class AutoInstallWiringTest {
         assertTrue("cap scheduled when the overlay goes up", start.contains("mainHandler.postDelayed(cap, EMERGENCY_OVERLAY_MAX_MS)"))
         val step = body(manager, "private fun installAutoStep(")
         val launched = step.indexOf("onLaunched = {")
-        assertTrue("first committed install hides the overlay", launched >= 0 && step.substring(launched, minOf(step.length, launched + 400)).contains("hideEmergencyOverlay(run)"))
+        assertTrue("first committed install hides the overlay", block(step, launched).contains("hideEmergencyOverlay(run)"))
         assertTrue(body(manager, "private fun hideEmergencyOverlay(").contains("emergencyInstalling = false"))
         assertTrue("run end drops the cap", body(manager, "private fun endAutoRun(").contains("overlayCap"))
     }
@@ -221,8 +227,8 @@ class AutoInstallWiringTest {
     fun mainActivityTicksAndDrawsTheOverlayLast() {
         val tick = activity.indexOf("updateManager.autoInstallTick(")
         assertTrue(tick >= 0)
-        val before = activity.substring(maxOf(0, tick - 400), tick)
-        assertTrue("tick runs in a STARTED loop", before.contains("repeatOnLifecycle(Lifecycle.State.STARTED)") && before.contains("while (true)"))
+        val loop = block(activity, activity.lastIndexOf("repeatOnLifecycle(Lifecycle.State.STARTED)", tick))
+        assertTrue("tick runs in a STARTED loop", loop.contains("while (true)") && loop.contains("updateManager.autoInstallTick("))
         assertTrue(activity.contains("IdleSnapshot("))
         assertTrue(activity.contains("idleActivityTracker.msSinceInteraction()"))
         val overlay = activity.indexOf("if (updateManager.emergencyInstalling) EmergencyUpdateOverlay()")

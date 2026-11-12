@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.navigation
 
+import com.kkc.sheettracker.testutil.SourceFiles
 import com.kkc.sheettracker.ui.components.NavDestination
 import com.kkc.sheettracker.update.ResumeSnapshot
 import org.junit.Assert.assertEquals
@@ -7,7 +8,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ResumeReplayTest {
     private val visible = listOf(NavDestination.JOBS, NavDestination.TIMECARD, NavDestination.SUPPLY)
@@ -81,11 +81,11 @@ class ResumeReplayTest {
         val multi = source.substring(multiStart, legacyStart)
         val legacy = source.substring(legacyStart, legacyEnd)
         for ((name, host) in listOf("multi" to multi, "legacy" to legacy)) {
-            val replay = host.substring(host.indexOf("ResumeReplayEffect("))
-            assertTrue("$name host checks the job folder", replay.substring(0, 2500).contains("shouldReplayJobsRoute("))
-            assertTrue("$name host checks under basePath", replay.substring(0, 2500).contains("File(basePath,"))
+            val replay = bracedBlock(host, host.indexOf("ResumeReplayEffect("))
+            assertTrue("$name host checks the job folder", replay.contains("shouldReplayJobsRoute("))
+            assertTrue("$name host checks under basePath", replay.contains("File(basePath,"))
         }
-        val legacyReplay = legacy.substring(legacy.indexOf("ResumeReplayEffect("))
+        val legacyReplay = bracedBlock(legacy, legacy.indexOf("ResumeReplayEffect("))
         val wait = legacyReplay.indexOf("snapshotFlow { backStackEntry }.first { it != null }")
         val navigate = legacyReplay.indexOf("navController.navigate(")
         assertTrue("legacy replay waits for its NavHost graph before navigating", wait in 0 until navigate)
@@ -114,33 +114,44 @@ class ResumeReplayTest {
         assertTrue("multi capture effect must stay keyed on jobsBackStack", multiEffect >= 0)
         assertTrue(
             "multi resume capture must live in the jobsBackStack-keyed effect",
-            multi.indexOf("ResumeContext.update", multiEffect) in multiEffect..(multiEffect + 3000)
+            bracedBlock(multi, multiEffect).contains("ResumeContext.update(")
         )
     }
 
     @Test
     fun resumeEffectIsKeyedOnUnitSoTakeCannotCancelAReplay() {
-        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
-        var text: String? = null
-        repeat(6) {
-            listOf("app/src/main", "src/main").map { File(dir, "$it/java/com/kkc/sheettracker/navigation/ResumeReplay.kt") }
-                .firstOrNull { it.exists() }?.let { text = it.readText() }
-            dir = dir.parentFile ?: dir
-        }
-        val source = text ?: error("ResumeReplay.kt not found")
+        val source = navigationSource("ResumeReplay.kt")
         assertTrue("effect must be keyed on Unit", source.contains("LaunchedEffect(Unit)"))
         assertTrue("effect must not be keyed on pending", !source.contains("LaunchedEffect(pending)"))
     }
 
-    private fun navGraphSource(): String {
-        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
-        repeat(6) {
-            val candidate = File(dir, "app/src/main/java/com/kkc/sheettracker/navigation/NavGraph.kt")
-            if (candidate.exists()) return candidate.readText()
-            val direct = File(dir, "src/main/java/com/kkc/sheettracker/navigation/NavGraph.kt")
-            if (direct.exists()) return direct.readText()
-            dir = dir.parentFile ?: return@repeat
+    @Test
+    fun bracedBlockStopsAtTheMatchingBrace() {
+        val text = "before f(a) { x { \"\${y}\" } } after { z }"
+        assertEquals("{ x { \"\${y}\" } }", bracedBlock(text, text.indexOf("f(")))
+    }
+
+    private fun navGraphSource(): String = navigationSource("NavGraph.kt")
+
+    /** Reads a main-source file of the navigation package (the lookup stops at the first match). */
+    private fun navigationSource(fileName: String): String =
+        SourceFiles.mainSource("com/kkc/sheettracker/navigation/$fileName").readText()
+
+    /**
+     * The `{ ... }` block that opens at the first brace at or after [from], through its matching
+     * closing brace, so an assertion only sees that one effect or lambda.
+     */
+    private fun bracedBlock(text: String, from: Int): String {
+        require(from >= 0) { "anchor not found" }
+        val open = text.indexOf('{', from)
+        require(open >= 0) { "no block after anchor" }
+        var depth = 0
+        for (i in open until text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return text.substring(open, i + 1)
+            }
         }
-        error("NavGraph.kt not found")
+        error("unbalanced block")
     }
 }
