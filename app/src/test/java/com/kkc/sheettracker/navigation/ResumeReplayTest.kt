@@ -118,6 +118,20 @@ class ResumeReplayTest {
         )
     }
 
+    @Test
+    fun resumeEffectIsKeyedOnUnitSoTakeCannotCancelAReplay() {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        var text: String? = null
+        repeat(6) {
+            listOf("app/src/main", "src/main").map { File(dir, "$it/java/com/kkc/sheettracker/navigation/ResumeReplay.kt") }
+                .firstOrNull { it.exists() }?.let { text = it.readText() }
+            dir = dir.parentFile ?: dir
+        }
+        val source = text ?: error("ResumeReplay.kt not found")
+        assertTrue("effect must be keyed on Unit", source.contains("LaunchedEffect(Unit)"))
+        assertTrue("effect must not be keyed on pending", !source.contains("LaunchedEffect(pending)"))
+    }
+
     private fun navGraphSource(): String {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
         repeat(6) {

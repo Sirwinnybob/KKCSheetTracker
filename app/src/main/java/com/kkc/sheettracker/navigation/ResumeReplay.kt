@@ -3,13 +3,13 @@ package com.kkc.sheettracker.navigation
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import com.kkc.sheettracker.logging.AppLog
 import com.kkc.sheettracker.ui.components.NavDestination
 import com.kkc.sheettracker.update.ResumeRequests
 import com.kkc.sheettracker.update.ResumeSnapshot
+import kotlinx.coroutines.flow.filterNotNull
 
 private const val RESUME_TAG = "KKC_RESUME"
 
@@ -79,18 +79,40 @@ internal fun ResumeReplayEffect(
     visibleDestinations: List<NavDestination>,
     replay: suspend (tab: TopLevelTab, route: String) -> Unit
 ) {
-    val pending by ResumeRequests.pending.collectAsState()
     val latestVisible by rememberUpdatedState(visibleDestinations)
     val latestReplay by rememberUpdatedState(replay)
-    LaunchedEffect(pending) {
-        if (pending == null) return@LaunchedEffect
-        val snapshot = ResumeRequests.take() ?: return@LaunchedEffect
-        val tab = resolveResumeTab(snapshot, latestVisible)
-        if (tab == null) {
-            AppLog.d(RESUME_TAG, "resume_skipped tab=${snapshot.tab}")
-            return@LaunchedEffect
-        }
-        AppLog.d(RESUME_TAG, "resume tab=${tab.route} route=${snapshot.route}")
-        latestReplay(tab, snapshot.route)
+    // Keyed on Unit, not on the pending value: take() sets pending back to null, and a key change
+    // would cancel a replay that is still suspended (job-folder IO check, NavHost graph wait).
+    LaunchedEffect(Unit) {
+        collectResumeRequests({ latestVisible }) { tab, route -> latestReplay(tab, route) }
     }
+}
+
+/**
+ * Claims each snapshot posted to [ResumeRequests] (a request already pending when collection starts
+ * is picked up immediately) and replays it. The collector is not restarted when the holder goes
+ * back to null, so a suspended [replay] is never cancelled by its own [ResumeRequests.take].
+ */
+internal suspend fun collectResumeRequests(
+    visibleDestinations: () -> List<NavDestination>,
+    replay: suspend (tab: TopLevelTab, route: String) -> Unit
+) {
+    ResumeRequests.pending.filterNotNull().collect {
+        consumeAndReplay(visibleDestinations(), replay)
+    }
+}
+
+/** Takes the pending snapshot (the single-consumer claim) and replays it, or logs the skip. */
+internal suspend fun consumeAndReplay(
+    visibleDestinations: List<NavDestination>,
+    replay: suspend (tab: TopLevelTab, route: String) -> Unit
+) {
+    val snapshot = ResumeRequests.take() ?: return
+    val tab = resolveResumeTab(snapshot, visibleDestinations)
+    if (tab == null) {
+        AppLog.d(RESUME_TAG, "resume_skipped tab=${snapshot.tab}")
+        return
+    }
+    AppLog.d(RESUME_TAG, "resume tab=${tab.route} route=${snapshot.route}")
+    replay(tab, snapshot.route)
 }
