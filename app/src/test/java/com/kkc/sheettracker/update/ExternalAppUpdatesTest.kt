@@ -163,6 +163,15 @@ class ExternalAppUpdatesTest {
         assertTrue(offers.isEmpty())
     }
 
+    @Test fun missingHasherFailsClosedInsteadOfThrowing() {
+        val candidate = apk(apps[1].packageName, 164)
+        val offers = findExternalAppUpdates(
+            listOf(apps[1]), { 162L }, { listOf(candidate) },
+            feedEntryFor = { entry(it, 164, 0, sha = "expected") },
+        )
+        assertTrue("an unhashed candidate whose version matches the entry reads as corrupt", offers.isEmpty())
+    }
+
     @Test fun offersSplitIntoUpdatesAndAvailableApps() {
         val installed = ExternalAppUpdate("com.example.timecard", "Hours Tracker", temporary.newFile(), 163, "1.63", isInstalled = true)
         val missing = ExternalAppUpdate("com.kkc.vnccast", "VNC Cast", temporary.newFile(), 5, "0.5", isInstalled = false)

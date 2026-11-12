@@ -23,7 +23,8 @@ internal fun splitExternalOffers(offers: List<ExternalAppUpdate>): ExternalOffer
  * A version of -1 means absent; null means the installed version could not be determined.
  * [feedEntryFor] gives the feed manifest entry for a package (null: no manifest, unverified, General).
  * A candidate whose SHA-256 contradicts its entry is dropped; [sha256Of] is called only for a
- * candidate whose version matches the entry.
+ * candidate whose version matches the entry. Without a [sha256Of] the hash reads as "" (fail closed:
+ * a candidate whose version matches its entry is treated as corrupt and dropped, never thrown on).
  */
 internal fun findExternalAppUpdates(
     apps: List<ExternalApp>,
@@ -31,7 +32,7 @@ internal fun findExternalAppUpdates(
     apkInfosFor: (String) -> List<ApkInfo>,
     installedVersionNameFor: (String) -> String? = { null },
     feedEntryFor: (String) -> FeedEntry? = { null },
-    sha256Of: (java.io.File) -> String = { error("sha256Of is required with feedEntryFor") },
+    sha256Of: (java.io.File) -> String = { "" },
 ): List<ExternalAppUpdate> = apps.mapNotNull { app ->
     val installedVersion = installedVersionFor(app.packageName) ?: return@mapNotNull null
     val entry = feedEntryFor(app.packageName)
