@@ -20,8 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import com.kkc.sheettracker.BuildConfig
 import com.kkc.sheettracker.logging.AppLog
 import java.io.File
+import java.security.MessageDigest
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 data class ExternalApp(
@@ -38,6 +41,8 @@ data class ExternalAppUpdate(
     val isInstalled: Boolean = true,
     /** Version name currently on the tablet; null when not installed or it could not be read. */
     val installedVersionName: String? = null,
+    /** From the feed manifest; GENERAL when there is no manifest entry. */
+    val urgency: UpdateUrgency = UpdateUrgency.GENERAL,
 )
 
 data class ApkInfo(
@@ -64,6 +69,13 @@ class UpdateManager(
         // Generous: the user can back out of the installer while a large APK is still committing.
         private const val STEP_CONFIRM_GRACE_MS = 20_000L
         private const val STEP_CONFIRM_POLL_MS = 250L
+        private const val FEED_MANIFEST_FILE = "manifest.json"
+        private const val FEED_APPS_DIR = "apps"
+        private const val EMERGENCY_NOTICE_MS = 3_000L
+        // An unattended step that never reports back (e.g. a system confirm dialog left open) must not hold the guard forever.
+        private const val AUTO_STEP_TIMEOUT_MS = 10 * 60_000L
+        // After a manual single-app install, give its installer time before an auto run may start.
+        private const val MANUAL_INSTALL_HOLD_MS = 2 * 60_000L
     }
 
     private val externalApps = listOf(
@@ -74,6 +86,7 @@ class UpdateManager(
 
     private val updateScanGate = UpdateScanGate()
     private val apkInfoCache = ConcurrentHashMap<ApkArchiveFingerprint, ApkInfo>()
+    private val sha256Cache = ConcurrentHashMap<ApkArchiveFingerprint, String>()
 
     @Volatile
     var resolvedUpdatePath: String? = null
@@ -94,13 +107,35 @@ class UpdateManager(
     val pendingExternalUpdate: ExternalAppUpdate?
         get() = pendingExternalUpdates.firstOrNull()
 
+    /** Urgency of [pendingUpdateApk] from the feed manifest; null when there is no self update. */
+    var pendingSelfUrgency by mutableStateOf<UpdateUrgency?>(null)
+        private set
+
+    /** True while an Emergency auto-install runs; MainActivity draws the blocking overlay. */
+    var emergencyInstalling by mutableStateOf(false)
+        private set
+
     fun installPendingUpdate() {
+        if (refuseWhileAutoRun()) return
+        noteManualInstall()
         pendingUpdateApk?.let { installApk(it, targetPackage = activity.packageName) }
     }
 
     fun installExternalUpdate(update: ExternalAppUpdate) {
+        if (refuseWhileAutoRun()) return
+        noteManualInstall()
         installApk(update.apkFile, targetPackage = update.packageName)
         pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != update.packageName }
+    }
+
+    private fun refuseWhileAutoRun(): Boolean {
+        if (autoRun == null) return false
+        Toast.makeText(activity, "An update is already installing", Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun noteManualInstall() {
+        manualInstallHoldUntilMs = SystemClock.elapsedRealtime() + MANUAL_INSTALL_HOLD_MS
     }
 
     // ── Update All: one app at a time, this app last ───────────────────────────────
@@ -120,14 +155,22 @@ class UpdateManager(
      * install stops the run.
      */
     fun installAll() {
+        if (refuseWhileAutoRun()) return
         // A run whose installer never opened (install-permission screen dismissed) is stale; replace it.
         val running = updateAllQueue
         if (running != null && (running.launched || stepCheckRunning)) return
+        // A stale manual run already holds the guard; otherwise the guard keeps a manual and an auto run apart.
+        if (running == null && !installGuard.tryStart()) {
+            Toast.makeText(activity, "An update is already installing", Toast.LENGTH_SHORT).show()
+            return
+        }
         val selfStep = pendingUpdateApk?.let { apk ->
             getSelfApkInfo(apk)?.let { UpdateStep(activity.packageName, "KKC Sheet Tracker", apk, it.versionCode) }
         }
         val steps = updateAllSteps(selfStep, pendingExternalUpdates)
         if (steps.isEmpty()) {
+            updateAllQueue = null
+            installGuard.finish()
             Toast.makeText(activity, "Nothing to update", Toast.LENGTH_SHORT).show()
             return
         }
@@ -145,9 +188,13 @@ class UpdateManager(
     /** Call from the activity's onDestroy: stop polling and drop the run with the activity. */
     fun cancelUpdateAll() {
         mainHandler.removeCallbacksAndMessages(null)
+        val hadRun = updateAllQueue != null || autoRun != null
         updateAllQueue = null
         stepCheckRunning = false
         launchOnResume = false
+        autoRun = null
+        emergencyInstalling = false
+        if (hadRun) installGuard.finish()
         if (PackageInstallReceiver.callback === this) {
             PackageInstallReceiver.callback = null
         }
@@ -199,13 +246,21 @@ class UpdateManager(
                 queue.launched = true
             }
         }
+        // An unattended step may still need the system confirm dialog once (app first installed another
+        // way); the receiver already opened it, and the run waits for the result or the step timeout.
     }
 
     override fun onInstallSuccess(packageName: String) {
         mainHandler.post {
+            val run = autoRun
+            if (run != null && run.current?.packageName == packageName) {
+                autoStepSucceeded(run, packageName)
+                return@post
+            }
             val queue = updateAllQueue
             if (queue != null && queue.current?.packageName == packageName) {
                 AppLog.d(TAG, "Install succeeded for queued package: $packageName")
+                logInstallResult(packageName, "success", queue.current?.targetVersionCode, null, null)
                 stepCheckRunning = false
                 pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != packageName }
                 when {
@@ -215,6 +270,7 @@ class UpdateManager(
                 }
             } else {
                 AppLog.d(TAG, "Install succeeded for package: $packageName")
+                logInstallResult(packageName, "success", null, null, null)
                 pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != packageName }
                 Toast.makeText(activity, "Updated $packageName successfully", Toast.LENGTH_SHORT).show()
                 checkForUpdates(checkSelf = true)
@@ -224,13 +280,20 @@ class UpdateManager(
 
     override fun onInstallFailed(packageName: String, message: String) {
         mainHandler.post {
+            val run = autoRun
+            if (run != null && run.current?.packageName == packageName) {
+                autoStepFailed(run, packageName, message)
+                return@post
+            }
             val queue = updateAllQueue
             if (queue != null && queue.current?.packageName == packageName) {
                 AppLog.w(TAG, "Install failed for queued package $packageName: $message")
+                logInstallResult(packageName, "failed", queue.current?.targetVersionCode, null, message)
                 stepCheckRunning = false
                 finishUpdateAll("Update All stopped: ${queue.current?.label} failed ($message)")
             } else {
                 AppLog.w(TAG, "Install failed for package $packageName: $message")
+                logInstallResult(packageName, "failed", null, null, message)
                 Toast.makeText(activity, "Update failed: $message", Toast.LENGTH_LONG).show()
                 checkForUpdates(checkSelf = true)
             }
@@ -246,17 +309,262 @@ class UpdateManager(
     }
 
     private fun finishUpdateAll(message: String?) {
+        if (updateAllQueue != null) installGuard.finish()
         updateAllQueue = null
         stepCheckRunning = false
         launchOnResume = false
         if (message != null) Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
 
+    // ── Auto-install: General waits for idle, Emergency goes now; silent, same order as Update All ──
+
+    /** One unattended run. [queue] is null while the pre-install flush (and Emergency notice) runs. */
+    private class AutoRun(val urgency: UpdateUrgency, val urgencyByPackage: Map<String, UpdateUrgency>) {
+        var queue: UpdateAllQueue? = null
+        var timeout: Runnable? = null
+        val current: UpdateStep? get() = queue?.current
+    }
+
+    /** Shared by manual Update All and auto runs: at most one install run at a time. */
+    private val installGuard = InstallInFlightGuard()
+    private var autoRun: AutoRun? = null
+
+    /** A failed auto run waits for the next completed scan before trying again (never faster than the scan interval). */
+    private var autoRetryAfterScan = false
+    private var manualInstallHoldUntilMs = 0L
+    private var permissionBlockLogged = false
+
+    /**
+     * Called on the main thread every few seconds while the activity is started. Starts an unattended
+     * run when updates are pending and [shouldInstallNow] allows it; otherwise does nothing.
+     */
+    internal fun autoInstallTick(idle: IdleSnapshot) {
+        if (updateAllQueue != null || autoRun != null || autoRetryAfterScan) return
+        if (SystemClock.elapsedRealtime() < manualInstallHoldUntilMs) return
+        if (!installGuard.tryStart()) return
+        var started = false
+        try {
+            val selfApk = pendingUpdateApk
+            val selfVersion = pendingSelfUpdateVersionCode
+            val selfStep = if (selfApk != null && selfVersion != null && selfVersion > BuildConfig.VERSION_CODE.toLong()) {
+                UpdateStep(activity.packageName, "KKC Sheet Tracker", selfApk, selfVersion)
+            } else {
+                null
+            }
+            val externals = pendingExternalUpdates
+            val steps = updateAllSteps(selfStep, externals)
+            if (steps.isEmpty()) return
+            val urgencyByPackage = HashMap<String, UpdateUrgency>()
+            externals.forEach { urgencyByPackage[it.packageName] = it.urgency }
+            if (selfStep != null) urgencyByPackage[selfStep.packageName] = pendingSelfUrgency ?: UpdateUrgency.GENERAL
+            val batch = batchUrgency(steps.map { urgencyByPackage[it.packageName] ?: UpdateUrgency.GENERAL })
+            if (!shouldInstallNow(batch, idle) || batch == null) return
+            // Unattended: never open the "install unknown apps" settings screen.
+            if (!activity.packageManager.canRequestPackageInstalls()) {
+                if (!permissionBlockLogged) {
+                    AppLog.w(TAG, "Auto-install skipped: install-unknown-apps permission not granted")
+                    permissionBlockLogged = true
+                }
+                return
+            }
+            permissionBlockLogged = false
+            startAutoRun(AutoRun(batch, urgencyByPackage), steps)
+            started = true
+        } finally {
+            if (!started) installGuard.finish()
+        }
+    }
+
+    private fun startAutoRun(run: AutoRun, steps: List<UpdateStep>) {
+        autoRun = run
+        val emergency = run.urgency == UpdateUrgency.EMERGENCY
+        if (emergency) emergencyInstalling = true
+        AppLog.d(TAG, "Auto-install ${run.urgency}: ${steps.joinToString { "${it.packageName}->${it.targetVersionCode}" }}")
+        Thread {
+            var verified = emptyList<UpdateStep>()
+            var dropped = emptyList<UpdateStep>()
+            var flushFailed = emptyList<String>()
+            try {
+                // Re-check the files right before installing: a newer manifest may have synced since the scan.
+                val partition = steps.partition { isStillInstallable(it) }
+                verified = partition.first
+                dropped = partition.second
+                // Blocks up to ~800 ms per hook; this is why the run starts on a worker thread.
+                flushFailed = PreInstallFlush.runAll()
+                if (emergency) Thread.sleep(EMERGENCY_NOTICE_MS)
+            } catch (t: Throwable) {
+                AppLog.e(TAG, "Auto-install preparation failed", t)
+                verified = emptyList()
+            }
+            activity.runOnUiThread {
+                if (autoRun !== run) return@runOnUiThread
+                dropAutoCandidates(dropped)
+                when {
+                    flushFailed.isNotEmpty() && !emergency -> {
+                        // General can wait: never replace the process while a save may be unfinished.
+                        AppLog.w(TAG, "Auto-install postponed: flush failed for $flushFailed")
+                        autoRetryAfterScan = true
+                        endAutoRun(run)
+                    }
+                    verified.isEmpty() -> endAutoRun(run)
+                    else -> {
+                        if (flushFailed.isNotEmpty()) AppLog.w(TAG, "Emergency install continues; flush failed for $flushFailed")
+                        run.queue = UpdateAllQueue(verified)
+                        launchAutoStep(run)
+                    }
+                }
+            }
+        }.apply { name = "AutoInstallPrepare"; isDaemon = true }.start()
+    }
+
+    /** Background: the APK is still there and its SHA-256 does not contradict the feed manifest. */
+    private fun isStillInstallable(step: UpdateStep): Boolean {
+        if (!step.apkFile.isFile) return false
+        val entry = readFeedManifest(step.apkFile.parentFile)[step.packageName]
+        val verdict = verifyApk({ sha256Of(step.apkFile) }, step.targetVersionCode, entry)
+        if (verdict == ApkVerdict.CORRUPT) AppLog.w(TAG, "Dropping ${step.apkFile.name}: SHA-256 does not match manifest")
+        return verdict != ApkVerdict.CORRUPT
+    }
+
+    /** Main thread: forget candidates that failed the pre-install check until the next scan finds them again. */
+    private fun dropAutoCandidates(dropped: List<UpdateStep>) {
+        for (step in dropped) {
+            if (step.packageName == activity.packageName) {
+                if (pendingUpdateApk == step.apkFile) clearPendingSelfUpdate()
+            } else {
+                pendingExternalUpdates = pendingExternalUpdates.filter { it.apkFile != step.apkFile }
+            }
+        }
+    }
+
+    private fun launchAutoStep(run: AutoRun) {
+        val queue = run.queue ?: return endAutoRun(run)
+        val step = queue.current ?: return endAutoRun(run)
+        AppLog.d(TAG, "Auto-install step ${queue.position}/${queue.total}: ${step.packageName} -> ${step.targetVersionCode}")
+        if (step.packageName == activity.packageName) {
+            // This install replaces the process; the relaunch reads this file to put the user back.
+            try {
+                ResumeStore.forContext(activity).write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not write resume file; installing anyway: ${e.message}")
+            }
+        }
+        val timeout = Runnable {
+            if (autoRun === run && run.current == step) autoStepFailed(run, step.packageName, "No install result after ${AUTO_STEP_TIMEOUT_MS / 60_000} min")
+        }
+        run.timeout = timeout
+        mainHandler.postDelayed(timeout, AUTO_STEP_TIMEOUT_MS)
+        installApk(
+            step.apkFile,
+            targetPackage = step.packageName,
+            interactive = false,
+            onLaunched = { queue.launched = true },
+            onFailed = { message ->
+                if (autoRun === run && run.current == step) autoStepFailed(run, step.packageName, message)
+            },
+        )
+    }
+
+    private fun autoStepSucceeded(run: AutoRun, packageName: String) {
+        val queue = run.queue ?: return
+        val step = queue.current ?: return
+        run.timeout?.let(mainHandler::removeCallbacks)
+        logInstallResult(packageName, "success", step.targetVersionCode, run.urgencyByPackage[packageName], null)
+        pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != packageName }
+        if (queue.advance() == null) {
+            endAutoRun(run)
+            checkForUpdates(checkSelf = true)
+        } else {
+            launchAutoStep(run)
+        }
+    }
+
+    private fun autoStepFailed(run: AutoRun, packageName: String, message: String) {
+        val step = run.current
+        run.timeout?.let(mainHandler::removeCallbacks)
+        AppLog.w(TAG, "Auto-install failed for $packageName: $message")
+        logInstallResult(packageName, "failed", step?.targetVersionCode, run.urgencyByPackage[packageName], message)
+        if (packageName == activity.packageName) {
+            // The process survived, so no relaunch will consume it; a leftover file must not replay later.
+            try {
+                ResumeStore.forContext(activity).clear()
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not clear resume file: ${e.message}")
+            }
+        }
+        Toast.makeText(activity, "Auto-update failed: ${step?.label ?: packageName} ($message)", Toast.LENGTH_LONG).show()
+        autoRetryAfterScan = true
+        endAutoRun(run)
+    }
+
+    /** Ends [run] however it finished: hides the overlay and releases the guard it won. */
+    private fun endAutoRun(run: AutoRun) {
+        if (autoRun !== run) return
+        run.timeout?.let(mainHandler::removeCallbacks)
+        autoRun = null
+        emergencyInstalling = false
+        installGuard.finish()
+    }
+
+    private fun logInstallResult(packageName: String, result: String, versionCode: Long?, urgency: UpdateUrgency?, error: String?) {
+        val line = formatInstallLogLine(Instant.now().toString(), packageName, result, versionCode, urgency, error)
+        val appsDir = resolvedUpdatePath?.let { File(it).parentFile }?.takeIf { it.name == FEED_APPS_DIR }
+        val tablet = tabletId
+        // The feed folder may sit on slow synced storage; keep the write off the main thread.
+        Thread { appendInstallLog(appsDir, tablet, line) }.apply { name = "InstallLog"; isDaemon = true }.start()
+    }
+
+    private fun clearPendingSelfUpdate() {
+        pendingUpdateApk = null
+        pendingSelfUpdateVersionCode = null
+        pendingSelfUrgency = null
+    }
+
+    /** Reads `manifest.json` from the `apps` folder holding [packageDir]; empty when absent or unreadable. */
+    private fun readFeedManifest(packageDir: File?): Map<String, FeedEntry> {
+        val appsDir = packageDir?.parentFile?.takeIf { it.name == FEED_APPS_DIR } ?: return emptyMap()
+        return try {
+            val file = File(appsDir, FEED_MANIFEST_FILE)
+            if (file.isFile) parseFeedManifest(file.readText()) else emptyMap()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not read feed manifest: ${e.message}")
+            emptyMap()
+        }
+    }
+
+    /** Lowercase hex SHA-256, cached per file fingerprint. An unreadable file yields "" (mismatch, so CORRUPT). */
+    private fun sha256Of(file: File): String {
+        val fingerprint = ApkArchiveFingerprint.from(file)
+        sha256Cache[fingerprint]?.let { return it }
+        val digest = MessageDigest.getInstance("SHA-256")
+        try {
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not hash ${file.name}: ${e.message}")
+            return ""
+        }
+        val hex = digest.digest().joinToString("") { "%02x".format(it) }
+        sha256Cache[fingerprint] = hex
+        return hex
+    }
+
     private data class UpdateScanResult(
         val selfUpdateDir: File?,
         val selfApk: File?,
-        val externalUpdates: List<ExternalAppUpdate>
+        val externalUpdates: List<ExternalAppUpdate>,
+        val selfUrgency: UpdateUrgency? = null,
+        /** Self APKs whose SHA-256 contradicts the manifest this scan; a pending one is forgotten. */
+        val corruptSelfApks: Set<File> = emptySet(),
     )
+
+    private data class SelfUpdateCandidate(val apk: File?, val urgency: UpdateUrgency?, val corrupt: Set<File>)
 
     /**
      * Runs the storage walk + APK-archive parsing off the main thread (each foreground triggered a
@@ -281,23 +589,28 @@ class UpdateManager(
     /** Background: directory walks + APK parsing only — no Compose state writes, no dialogs. */
     private fun scanForUpdates(checkSelf: Boolean): UpdateScanResult {
         val selfUpdateDir = findUpdateDirectory()
-        val selfApk = if (checkSelf && selfUpdateDir != null) {
-            computeSelfUpdateApk(selfUpdateDir)
+        val self = if (checkSelf && selfUpdateDir != null) {
+            computeSelfUpdateApk(selfUpdateDir, readFeedManifest(selfUpdateDir))
         } else {
-            null
+            SelfUpdateCandidate(null, null, emptySet())
         }
         val externalUpdates = computeExternalUpdates()
-        return UpdateScanResult(selfUpdateDir, selfApk, externalUpdates)
+        return UpdateScanResult(selfUpdateDir, self.apk, externalUpdates, self.urgency, self.corrupt)
     }
 
     /** Main thread: apply the scan results (Compose state + manual-path dialog). */
     private fun applyUpdateScan(scan: UpdateScanResult, checkSelf: Boolean) {
-        // Preserve prior behavior: pendingUpdateApk is only ever set, never cleared by a scan.
+        // Preserve prior behavior: pendingUpdateApk is only ever set by a scan, never cleared,
+        // except when the manifest proves the pending file corrupt.
+        if (pendingUpdateApk != null && pendingUpdateApk in scan.corruptSelfApks) clearPendingSelfUpdate()
         scan.selfApk?.let { apk ->
             pendingUpdateApk = apk
             pendingSelfUpdateVersionCode = getSelfApkInfo(apk)?.versionCode
+            pendingSelfUrgency = scan.selfUrgency
         }
         pendingExternalUpdates = scan.externalUpdates
+        // A completed scan is the retry point for a failed or postponed auto run.
+        autoRetryAfterScan = false
         if (checkSelf && scan.selfUpdateDir == null) {
             showManualPathDialog()
         }
@@ -330,6 +643,8 @@ class UpdateManager(
         }
 
         if (newestApk != null) {
+            if (refuseWhileAutoRun()) return
+            noteManualInstall()
             AppLog.d(TAG, "Reinstalling ${newestApk.name} v$newestVersionCode")
             installApk(newestApk, targetPackage = activity.packageName)
         } else {
@@ -361,40 +676,59 @@ class UpdateManager(
     private fun findReleaseUpdateDirectory(packageName: String): File? =
         resolveUpdateDir(debug = false, packageName = packageName, recordResolved = false)
 
-    /** Pure: returns the newest valid self-update APK in [updateDir], or null. No state writes. */
-    private fun computeSelfUpdateApk(updateDir: File): File? {
-        if (!updateDir.exists() || !updateDir.isDirectory) return null
+    /**
+     * Pure: the newest valid self-update APK in [updateDir] (or null) with its urgency. APKs whose
+     * SHA-256 contradicts [manifest] are skipped and reported. No state writes.
+     */
+    private fun computeSelfUpdateApk(updateDir: File, manifest: Map<String, FeedEntry>): SelfUpdateCandidate {
+        if (!updateDir.exists() || !updateDir.isDirectory) return SelfUpdateCandidate(null, null, emptySet())
         val apkFiles = UpdateDirectories.apks(updateDir)
-        if (apkFiles.isNullOrEmpty()) return null
+        if (apkFiles.isNullOrEmpty()) return SelfUpdateCandidate(null, null, emptySet())
 
+        val entry = manifest[activity.packageName]
         val currentVersionCode = getCurrentVersionCode()
+        val corrupt = mutableSetOf<File>()
         var newestApk: File? = null
         var newestVersionCode = -1L
         for (apk in apkFiles) {
             val apkVersion = getSelfApkInfo(apk)?.versionCode ?: -1L
-            if (apkVersion > currentVersionCode &&
-                (apkVersion > newestVersionCode ||
-                    (apkVersion == newestVersionCode &&
-                        (newestApk == null || apk.lastModified() > newestApk.lastModified())))
+            if (apkVersion <= currentVersionCode) continue
+            if (verifyApk({ sha256Of(apk) }, apkVersion, entry) == ApkVerdict.CORRUPT) {
+                AppLog.w(TAG, "Skipping ${apk.name}: SHA-256 does not match manifest")
+                corrupt += apk
+                continue
+            }
+            if (apkVersion > newestVersionCode ||
+                (apkVersion == newestVersionCode &&
+                    (newestApk == null || apk.lastModified() > newestApk.lastModified()))
             ) {
                 newestVersionCode = apkVersion
                 newestApk = apk
             }
         }
-        return newestApk
+        val urgency = newestApk?.let { classifyUpdate(currentVersionCode, newestVersionCode, entry) }
+        return SelfUpdateCandidate(newestApk, urgency, corrupt)
     }
 
     /** Each external app is scanned only in its own package feed (or the legacy shared folder). */
     private fun computeExternalUpdates(): List<ExternalAppUpdate> {
+        val directories = HashMap<String, File?>()
+        fun directoryFor(packageName: String) = directories.getOrPut(packageName) { findReleaseUpdateDirectory(packageName) }
+        val manifests = HashMap<String, Map<String, FeedEntry>>()
         return findExternalAppUpdates(
             externalApps,
             ::getInstalledVersionCode,
             apkInfosFor = { packageName ->
-                val directory = findReleaseUpdateDirectory(packageName)
+                val directory = directoryFor(packageName)
                 if (directory == null) emptyList()
                 else UpdateDirectories.apks(directory).mapNotNull { getApkInfo(it) }
             },
             installedVersionNameFor = ::getInstalledVersionName,
+            feedEntryFor = { packageName ->
+                val directory = directoryFor(packageName) ?: return@findExternalAppUpdates null
+                manifests.getOrPut(directory.parentFile?.absolutePath ?: "") { readFeedManifest(directory) }[packageName]
+            },
+            sha256Of = ::sha256Of,
         )
     }
 
@@ -505,14 +839,25 @@ class UpdateManager(
         return getApkInfo(apkFile)?.takeIf { it.packageName == activity.packageName }
     }
 
-    /** [onLaunched] runs once the PackageInstaller session is committed or confirmation is launched. */
+    /**
+     * [onLaunched] runs once the PackageInstaller session is committed or confirmation is launched.
+     * [interactive] false (auto-install) never opens the install-permission screen; [onFailed] runs on
+     * the main thread when the install cannot start (permission missing, copy or commit error).
+     */
     private fun installApk(
         apkFile: File,
         targetPackage: String? = null,
-        onLaunched: () -> Unit = {}
+        interactive: Boolean = true,
+        onLaunched: () -> Unit = {},
+        onFailed: (String) -> Unit = {},
     ) {
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            onRequestInstallPermission { installApk(apkFile, targetPackage, onLaunched) }
+            if (!interactive) {
+                AppLog.w(TAG, "Unattended install of ${apkFile.name} skipped: install-unknown-apps permission not granted")
+                onFailed("Install permission not granted")
+                return
+            }
+            onRequestInstallPermission { installApk(apkFile, targetPackage, interactive, onLaunched, onFailed) }
             return
         }
         Thread {
@@ -582,9 +927,12 @@ class UpdateManager(
             } catch (e: Exception) {
                 AppLog.e(TAG, "Install failed", e)
                 activity.runOnUiThread {
-                    Toast.makeText(activity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
-                    // An Update All run can't confirm a step that never opened; stop instead of stalling.
-                    if (updateAllQueue != null) finishUpdateAll(null)
+                    if (interactive) {
+                        Toast.makeText(activity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        // An Update All run can't confirm a step that never opened; stop instead of stalling.
+                        if (updateAllQueue != null) finishUpdateAll(null)
+                    }
+                    onFailed(e.message ?: e.javaClass.simpleName)
                 }
             }
         }.apply { name = "ApkInstallSession"; isDaemon = true }.start()

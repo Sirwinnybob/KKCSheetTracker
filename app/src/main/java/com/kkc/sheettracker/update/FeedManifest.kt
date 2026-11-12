@@ -2,7 +2,7 @@ package com.kkc.sheettracker.update
 
 import org.json.JSONObject
 
-internal enum class UpdateUrgency { GENERAL, EMERGENCY }
+enum class UpdateUrgency { GENERAL, EMERGENCY }
 
 /** One `stable` entry of the update feed's `manifest.json`, as written by `tools\publish_app_update.ps1`. */
 internal data class FeedEntry(

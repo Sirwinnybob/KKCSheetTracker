@@ -99,6 +99,8 @@ import com.kkc.sheettracker.update.ResumeStore
 import com.kkc.sheettracker.update.UpdateManager
 import com.kkc.sheettracker.ui.viewer.awaitPendingMarkupSaves
 import com.kkc.sheettracker.update.ExternalAppUpdate
+import com.kkc.sheettracker.update.IdleSnapshot
+import com.kkc.sheettracker.ui.components.EmergencyUpdateOverlay
 import com.kkc.sheettracker.update.hasPendingUpdateNotification
 import java.io.File
 import kotlinx.coroutines.delay
@@ -135,6 +137,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_VIEW_ONLY_MODE = "extra_view_only_mode"
         const val SYNCTHING_PROMPT_INTERVAL_MS = 12 * 60 * 60 * 1000L
         const val UPDATE_RESCAN_INTERVAL_MS = 20 * 60 * 1000L
+        const val AUTO_INSTALL_TICK_MS = 5_000L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -331,6 +334,21 @@ class MainActivity : ComponentActivity() {
         )
         idleActivityTracker = IdleActivityTracker(config = idlePowerSaveConfig)
         idleActivityTracker.start()
+        // Auto-install: Emergency goes on the next tick, General waits for idle (UpdateManager decides).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(AUTO_INSTALL_TICK_MS)
+                    updateManager.autoInstallTick(
+                        IdleSnapshot(
+                            phase = idleActivityTracker.phase.value,
+                            idleSaveEnabled = idlePowerSaveConfig.value.enabled,
+                            msSinceInteraction = idleActivityTracker.msSinceInteraction()
+                        )
+                    )
+                }
+            }
+        }
 
         CpuSpikeMonitor.noteStartupStage("repositories_start")
         val baseDir = File(basePath)
@@ -653,6 +671,9 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    // Keep last: covers every screen (viewer included) and swallows touches.
+                    if (updateManager.emergencyInstalling) EmergencyUpdateOverlay()
                 }
             }
         }

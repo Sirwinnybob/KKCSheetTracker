@@ -1,0 +1,108 @@
+package com.kkc.sheettracker.update
+
+import com.kkc.sheettracker.testutil.SourceFiles
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Source-text checks for the General/Emergency auto-install wiring (Activity/PackageInstaller can't run on the JVM). */
+class AutoInstallWiringTest {
+
+    private val manager by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText() }
+    private val activity by lazy { SourceFiles.mainSource("com/kkc/sheettracker/MainActivity.kt").readText() }
+
+    private fun body(source: String, signature: String): String {
+        val start = source.indexOf(signature)
+        assertTrue("missing `$signature`", start >= 0)
+        // Skip the parameter list by paren depth (defaults like `() -> Unit = {}` contain parens and braces).
+        var parens = 0
+        var close = -1
+        for (i in source.indexOf('(', start) until source.length) {
+            if (source[i] == '(') parens++
+            if (source[i] == ')' && --parens == 0) { close = i; break }
+        }
+        val open = source.indexOf('{', close)
+        var depth = 0
+        for (i in open until source.length) {
+            when (source[i]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return source.substring(open, i + 1)
+            }
+        }
+        error("unbalanced braces after `$signature`")
+    }
+
+    @Test
+    fun scanReadsTheFeedManifestVerifiesAndClassifies() {
+        assertTrue("reads manifest.json next to the package folders", manager.contains("\"manifest.json\""))
+        assertTrue("only an `apps` parent holds the manifest", manager.contains("\"apps\""))
+        assertTrue(manager.contains("parseFeedManifest("))
+        assertTrue(manager.contains("verifyApk("))
+        assertTrue(manager.contains("classifyUpdate("))
+        assertTrue("hashes with SHA-256", manager.contains("MessageDigest.getInstance(\"SHA-256\")"))
+        assertTrue("corrupt APKs are dropped", manager.contains("ApkVerdict.CORRUPT"))
+    }
+
+    @Test
+    fun unattendedInstallNeverOpensThePermissionScreen() {
+        assertTrue(manager.contains("interactive: Boolean = true"))
+        val install = body(manager, "private fun installApk(")
+        val permissionCheck = install.indexOf("canRequestPackageInstalls()")
+        val prompt = install.indexOf("onRequestInstallPermission")
+        val skip = install.indexOf("if (!interactive)")
+        assertTrue(permissionCheck >= 0 && prompt > permissionCheck)
+        assertTrue("non-interactive branch must come before the settings prompt", skip in permissionCheck until prompt)
+        assertTrue("non-interactive branch must return", install.substring(skip, prompt).contains("return"))
+
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        assertTrue("tick never calls the settings prompt", !tick.contains("onRequestInstallPermission"))
+        assertTrue("tick checks the permission itself", tick.contains("canRequestPackageInstalls()"))
+    }
+
+    @Test
+    fun tickIsGuardedAndReleasesTheGuard() {
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        assertTrue(tick.contains("installGuard.tryStart()"))
+        assertTrue("guard released in a finally when no run starts", tick.contains("finally"))
+        assertTrue(tick.contains("installGuard.finish()"))
+        assertTrue("never alongside a manual Update All run", tick.contains("updateAllQueue != null"))
+        assertTrue(tick.contains("batchUrgency("))
+        assertTrue(tick.contains("shouldInstallNow("))
+        assertTrue("manual Update All refuses while an auto run is active", body(manager, "fun installAll()").contains("refuseWhileAutoRun()"))
+        assertTrue(body(manager, "private fun refuseWhileAutoRun()").contains("autoRun == null"))
+        assertTrue("manual Update All also takes the guard", body(manager, "fun installAll()").contains("installGuard.tryStart()"))
+        assertTrue("the run end releases the guard", body(manager, "private fun endAutoRun(").contains("installGuard.finish()"))
+        assertTrue("the run end hides the overlay", body(manager, "private fun endAutoRun(").contains("emergencyInstalling = false"))
+    }
+
+    @Test
+    fun runFlushesOffMainThenInstallsSilently() {
+        assertTrue(manager.contains("PreInstallFlush.runAll()"))
+        assertTrue(manager.contains("emergencyInstalling = true"))
+        val step = body(manager, "private fun launchAutoStep(")
+        val write = step.indexOf(".write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))")
+        val install = step.indexOf("installApk(")
+        assertTrue("resume file written before the self install", write in 0 until install)
+        assertTrue("auto steps install non-interactively", step.contains("interactive = false"))
+    }
+
+    @Test
+    fun selfInstallFailureClearsTheResumeFileAndLogs() {
+        val failed = body(manager, "private fun autoStepFailed(")
+        assertTrue(failed.contains("ResumeStore.forContext(activity).clear()"))
+        assertTrue(manager.contains("appendInstallLog("))
+        assertTrue(manager.contains("formatInstallLogLine("))
+    }
+
+    @Test
+    fun mainActivityTicksAndDrawsTheOverlayLast() {
+        val tick = activity.indexOf("updateManager.autoInstallTick(")
+        assertTrue(tick >= 0)
+        val before = activity.substring(maxOf(0, tick - 400), tick)
+        assertTrue("tick runs in a STARTED loop", before.contains("repeatOnLifecycle(Lifecycle.State.STARTED)") && before.contains("while (true)"))
+        assertTrue(activity.contains("IdleSnapshot("))
+        assertTrue(activity.contains("idleActivityTracker.msSinceInteraction()"))
+        val overlay = activity.indexOf("if (updateManager.emergencyInstalling) EmergencyUpdateOverlay()")
+        assertTrue("overlay rendered when emergencyInstalling", overlay >= 0)
+        assertTrue("overlay drawn after every other root element", overlay > activity.indexOf("if (showSyncNotRunningModal)"))
+    }
+}

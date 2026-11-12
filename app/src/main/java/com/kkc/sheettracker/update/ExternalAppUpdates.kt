@@ -19,21 +19,36 @@ internal fun splitExternalOffers(offers: List<ExternalAppUpdate>): ExternalOffer
     return ExternalOffers(updates, available)
 }
 
-/** A version of -1 means absent; null means the installed version could not be determined. */
+/**
+ * A version of -1 means absent; null means the installed version could not be determined.
+ * [feedEntryFor] gives the feed manifest entry for a package (null: no manifest, unverified, General).
+ * A candidate whose SHA-256 contradicts its entry is dropped; [sha256Of] is called only for a
+ * candidate whose version matches the entry.
+ */
 internal fun findExternalAppUpdates(
     apps: List<ExternalApp>,
     installedVersionFor: (String) -> Long?,
     apkInfosFor: (String) -> List<ApkInfo>,
     installedVersionNameFor: (String) -> String? = { null },
+    feedEntryFor: (String) -> FeedEntry? = { null },
+    sha256Of: (java.io.File) -> String = { error("sha256Of is required with feedEntryFor") },
 ): List<ExternalAppUpdate> = apps.mapNotNull { app ->
     val installedVersion = installedVersionFor(app.packageName) ?: return@mapNotNull null
+    val entry = feedEntryFor(app.packageName)
     val newest = apkInfosFor(app.packageName)
         .filter { it.packageName == app.packageName && it.versionCode > installedVersion }
+        .filter { verifyApk({ sha256Of(it.file) }, it.versionCode, entry) != ApkVerdict.CORRUPT }
         .maxWithOrNull(compareBy<ApkInfo> { it.versionCode }.thenBy { it.file.lastModified() })
         ?: return@mapNotNull null
+    val isInstalled = installedVersion != -1L
     ExternalAppUpdate(
         app.packageName, app.appName, newest.file, newest.versionCode, newest.versionName,
-        isInstalled = installedVersion != -1L,
-        installedVersionName = if (installedVersion != -1L) installedVersionNameFor(app.packageName) else null,
+        isInstalled = isInstalled,
+        installedVersionName = if (isInstalled) installedVersionNameFor(app.packageName) else null,
+        urgency = if (isInstalled) {
+            classifyUpdate(installedVersion, newest.versionCode, entry) ?: UpdateUrgency.GENERAL
+        } else {
+            UpdateUrgency.GENERAL
+        },
     )
 }

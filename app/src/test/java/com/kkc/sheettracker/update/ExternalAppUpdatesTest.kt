@@ -117,6 +117,52 @@ class ExternalAppUpdatesTest {
         assertFalse(hasPendingUpdateNotification(false, emptyList()))
     }
 
+    @Test fun urgencyDefaultsToGeneral() {
+        val update = ExternalAppUpdate("com.example.timecard", "Hours Tracker", temporary.newFile(), 163, "1.63")
+        assertEquals(UpdateUrgency.GENERAL, update.urgency)
+    }
+
+    private fun entry(packageName: String, version: Long, minRequired: Long, sha: String = "abc") =
+        FeedEntry(packageName, version, minRequired, sha, "$packageName-$version.apk")
+
+    @Test fun installedBelowMinRequiredIsAnEmergency() {
+        val candidate = apk(apps[1].packageName, 163)
+        val offer = findExternalAppUpdates(
+            listOf(apps[1]), { 162L }, { listOf(candidate) },
+            feedEntryFor = { entry(it, 163, 163) }, sha256Of = { "abc" },
+        ).single()
+        assertEquals(UpdateUrgency.EMERGENCY, offer.urgency)
+    }
+
+    @Test fun carriedForwardMinRequiredBelowInstalledIsGeneral() {
+        val candidate = apk(apps[1].packageName, 163)
+        val offer = findExternalAppUpdates(
+            listOf(apps[1]), { 162L }, { listOf(candidate) },
+            feedEntryFor = { entry(it, 163, 150) }, sha256Of = { "abc" },
+        ).single()
+        assertEquals(UpdateUrgency.GENERAL, offer.urgency)
+    }
+
+    @Test fun corruptCandidateIsDroppedAndAnOlderUnverifiedOneIsOffered() {
+        val corrupt = apk(apps[1].packageName, 164)
+        val older = apk(apps[1].packageName, 163)
+        val offer = findExternalAppUpdates(
+            listOf(apps[1]), { 162L }, { listOf(corrupt, older) },
+            feedEntryFor = { entry(it, 164, 0, sha = "expected") },
+            sha256Of = { if (it == corrupt.file) "different" else error("only the manifest version is hashed") },
+        ).single()
+        assertEquals(older.file, offer.apkFile)
+    }
+
+    @Test fun onlyCorruptCandidateMeansNoOffer() {
+        val corrupt = apk(apps[1].packageName, 164)
+        val offers = findExternalAppUpdates(
+            listOf(apps[1]), { 162L }, { listOf(corrupt) },
+            feedEntryFor = { entry(it, 164, 0, sha = "expected") }, sha256Of = { "different" },
+        )
+        assertTrue(offers.isEmpty())
+    }
+
     @Test fun offersSplitIntoUpdatesAndAvailableApps() {
         val installed = ExternalAppUpdate("com.example.timecard", "Hours Tracker", temporary.newFile(), 163, "1.63", isInstalled = true)
         val missing = ExternalAppUpdate("com.kkc.vnccast", "VNC Cast", temporary.newFile(), 5, "0.5", isInstalled = false)
