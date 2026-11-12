@@ -40,6 +40,9 @@ internal class UpdateAllQueue(private val steps: List<UpdateStep>) {
     /** True once the current step's installer actually opened (not just the install-permission detour). */
     var launched = false
 
+    /** The current step's install passed the permission check and is copying/committing (installer not open yet). */
+    var installStarting = false
+
     /** The app went to the background after the installer opened, i.e. the installer is in front. */
     private var leftForeground = false
 
@@ -64,6 +67,7 @@ internal class UpdateAllQueue(private val steps: List<UpdateStep>) {
     fun advance(): UpdateStep? {
         index++
         launched = false
+        installStarting = false
         leftForeground = false
         return current
     }

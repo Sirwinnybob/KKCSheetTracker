@@ -79,10 +79,77 @@ class AutoInstallWiringTest {
         assertTrue(manager.contains("PreInstallFlush.runAll()"))
         assertTrue(manager.contains("emergencyInstalling = true"))
         val step = body(manager, "private fun installAutoStep(")
-        val write = step.indexOf(".write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))")
+        val write = step.indexOf("writeSelfResumeFile()")
         val install = step.indexOf("installApk(")
         assertTrue("resume file written before the self install", write in 0 until install)
         assertTrue("auto steps install non-interactively", step.contains("interactive = false"))
+        val helper = body(manager, "private fun writeSelfResumeFile(")
+        assertTrue(helper.contains(".write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))"))
+        assertTrue("write failure is caught and logged", helper.contains("catch (e: Exception)"))
+        assertTrue("process flag raised with the file", helper.contains("SelfInstallInFlight.markStarted()"))
+    }
+
+    @Test
+    fun manualSelfUpdatesAlsoWriteTheResumeFile() {
+        assertTrue(body(manager, "fun installPendingUpdate()").contains("writeSelfResumeFile"))
+        val launch = body(manager, "private fun launchCurrentStep()")
+        assertTrue("Update All self step writes the resume file", launch.contains("writeSelfResumeFile()") && launch.contains("activity.packageName"))
+        val clear = body(manager, "private fun clearSelfResumeFile(")
+        assertTrue(clear.contains("ResumeStore.forContext(activity).clear()"))
+        assertTrue(clear.contains("SelfInstallInFlight.clear()"))
+        val failed = body(manager, "override fun onInstallFailed(")
+        assertTrue("a failed manual self install clears the file", failed.contains("clearSelfResumeFile()"))
+    }
+
+    @Test
+    fun resumeConsumeIsSkippedWhileASelfInstallIsInFlight() {
+        val consume = activity.indexOf("ResumeStore.forContext(this).consume(")
+        val line = activity.substring(activity.lastIndexOf('\n', consume), consume)
+        assertTrue("consume guarded by the in-flight flag", line.contains("if (!SelfInstallInFlight.active)"))
+    }
+
+    @Test
+    fun installResultsAreMatchedToTheStepsSession() {
+        val receiver = SourceFiles.mainSource("com/kkc/sheettracker/update/PackageInstallReceiver.kt").readText()
+        assertTrue(receiver.contains("getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NO_SESSION_ID)"))
+        assertTrue(receiver.contains("onInstallSuccess(targetPackage, sessionId)"))
+        assertTrue(receiver.contains("onInstallFailed(targetPackage, reason, sessionId)"))
+        assertTrue(body(manager, "override fun onInstallSuccess(").contains("isResultForCurrentAutoStep("))
+        assertTrue(body(manager, "override fun onInstallFailed(").contains("isResultForCurrentAutoStep("))
+        assertTrue("the step records its session", body(manager, "private fun installAutoStep(").contains("onSessionCreated = {"))
+    }
+
+    @Test
+    fun installChecksForAnUnfinishedSessionAndVerifiesTheCachedCopy() {
+        val install = body(manager, "private fun installApk(")
+        val sessions = install.indexOf("packageInstaller.mySessions")
+        val conflict = install.indexOf("sessionConflictFor(")
+        val copy = install.indexOf("apkFile.copyTo(updateApk")
+        val verify = install.indexOf("verifyApk(", copy)
+        val create = install.indexOf("packageInstaller.createSession(")
+        assertTrue("existing sessions checked before a new one", sessions in 0 until create && conflict in 0 until create)
+        assertTrue("the cached copy is hashed after the copy and before the session", copy in 0 until verify && verify < create)
+        assertTrue(install.contains("computeSha256(updateApk)"))
+    }
+
+    @Test
+    fun preparationIsBoundedAndPostponementsAreLogged() {
+        val start = body(manager, "private fun startAutoRun(")
+        assertTrue("prepare timeout armed", start.contains("mainHandler.postDelayed(prepareTimeout, AUTO_STEP_TIMEOUT_MS)"))
+        assertTrue("prepare timeout ends the run", start.substring(start.indexOf("val prepareTimeout")).contains("endAutoRun(run)"))
+        assertTrue(start.contains("prepareOutcome("))
+        assertTrue("postponed run logged", start.contains("logPostponed("))
+        assertTrue(body(manager, "private fun launchAutoStep(").contains("logPostponed("))
+        assertTrue(body(manager, "private fun logPostponed(").contains("\"postponed\""))
+    }
+
+    @Test
+    fun staleManualUpdateAllIsDroppedByTheTick() {
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val stale = tick.indexOf("isStaleManualRun(")
+        val drop = tick.indexOf("finishUpdateAll(null)")
+        val gate = tick.indexOf("mayStartAutoRun(")
+        assertTrue(stale >= 0 && drop > stale && gate > drop)
     }
 
     @Test
@@ -145,7 +212,7 @@ class AutoInstallWiringTest {
     @Test
     fun selfInstallFailureClearsTheResumeFileAndLogs() {
         val failed = body(manager, "private fun autoStepFailed(")
-        assertTrue(failed.contains("ResumeStore.forContext(activity).clear()"))
+        assertTrue(failed.contains("clearSelfResumeFile()"))
         assertTrue(manager.contains("appendInstallLog("))
         assertTrue(manager.contains("formatInstallLogLine("))
     }

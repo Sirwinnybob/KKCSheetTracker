@@ -84,6 +84,25 @@ class ResumeStore(private val file: File) {
     }
 }
 
+/**
+ * Process-wide: a Sheet Tracker self install has written `resume.json` and is under way, so the process
+ * is about to be replaced. An activity recreated in that window must not consume (delete) the file.
+ * Raised with the resume file, cleared when the self install fails; the process dying ends it.
+ */
+object SelfInstallInFlight {
+    @Volatile
+    var active: Boolean = false
+        private set
+
+    fun markStarted() {
+        active = true
+    }
+
+    fun clear() {
+        active = false
+    }
+}
+
 /** Live "where am I" updated by the nav host; read by the pre-install step to build the snapshot. */
 object ResumeContext {
     @Volatile private var tab: String = "dashboard"

@@ -183,6 +183,73 @@ class AutoUpdatePolicyTest {
         assertEquals(20 * 60 * 1000L, UPDATE_RESCAN_INTERVAL_MS)
     }
 
+    // ── Auto run decisions extracted from UpdateManager ──
+
+    @Test
+    fun tickStartsOnlyWhenNothingElseHoldsTheTablet() {
+        assertTrue(mayStartAutoRun(false, false, false, nowMs = 10_000L, manualHoldUntilMs = 5_000L))
+        assertFalse("manual Update All active", mayStartAutoRun(true, false, false, 10_000L, 0L))
+        assertFalse("auto run active", mayStartAutoRun(false, true, false, 10_000L, 0L))
+        assertFalse("waiting for the next scan", mayStartAutoRun(false, false, true, 10_000L, 0L))
+        assertFalse("manual install hold", mayStartAutoRun(false, false, false, 10_000L, 10_001L))
+    }
+
+    @Test
+    fun generalRunIsPostponedWhenAFlushFailed() {
+        assertEquals(PrepareOutcome.POSTPONE, prepareOutcome(UpdateUrgency.GENERAL, listOf("pdf-markup"), verifiedSteps = 2))
+        assertEquals(PrepareOutcome.POSTPONE, prepareOutcome(UpdateUrgency.GENERAL, listOf("pdf-markup"), verifiedSteps = 0))
+    }
+
+    @Test
+    fun emergencyRunContinuesDespiteAFailedFlush() {
+        assertEquals(PrepareOutcome.INSTALL, prepareOutcome(UpdateUrgency.EMERGENCY, listOf("clock-in"), verifiedSteps = 1))
+    }
+
+    @Test
+    fun runWithNothingVerifiedEnds() {
+        assertEquals(PrepareOutcome.NOTHING_TO_INSTALL, prepareOutcome(UpdateUrgency.GENERAL, emptyList(), verifiedSteps = 0))
+        assertEquals(PrepareOutcome.NOTHING_TO_INSTALL, prepareOutcome(UpdateUrgency.EMERGENCY, listOf("x"), verifiedSteps = 0))
+        assertEquals(PrepareOutcome.INSTALL, prepareOutcome(UpdateUrgency.GENERAL, emptyList(), verifiedSteps = 1))
+    }
+
+    @Test
+    fun resultCountsOnlyForTheCurrentStepsSession() {
+        val pkg = "com.example.timecard"
+        assertTrue(isResultForCurrentAutoStep(pkg, currentSessionId = 7, resultPackage = pkg, resultSessionId = 7))
+        assertFalse("late result of an earlier session", isResultForCurrentAutoStep(pkg, 7, pkg, 6))
+        assertFalse("session not created yet", isResultForCurrentAutoStep(pkg, null, pkg, 6))
+        assertFalse("another package", isResultForCurrentAutoStep(pkg, 7, "com.kkc.vnccast", 7))
+        assertFalse("no current step", isResultForCurrentAutoStep(null, null, pkg, 7))
+        assertTrue("unknown result session falls back to the package", isResultForCurrentAutoStep(pkg, 7, pkg, NO_SESSION_ID))
+    }
+
+    @Test
+    fun staleManualRunIsDroppedOnlyOnceInstallsAreAllowed() {
+        assertTrue(isStaleManualRun(launched = false, installStarting = false, stepCheckRunning = false, canInstall = true))
+        assertFalse("still blocked on the permission", isStaleManualRun(false, false, false, canInstall = false))
+        assertFalse("installer opened", isStaleManualRun(true, false, false, true))
+        assertFalse("install copying after the permission was granted", isStaleManualRun(false, true, false, true))
+        assertFalse("confirming the step", isStaleManualRun(false, false, true, true))
+    }
+
+    @Test
+    fun existingSessionForThePackageBlocksOrIsAbandoned() {
+        val pkg = "com.kkc.sheettracker"
+        assertEquals(SessionConflict.None, sessionConflictFor(pkg, emptyList()))
+        assertEquals(
+            SessionConflict.None,
+            sessionConflictFor(pkg, listOf(ExistingSession(1, "com.example.timecard", active = true), ExistingSession(2, null, active = false))),
+        )
+        assertEquals(
+            SessionConflict.InProgress(3),
+            sessionConflictFor(pkg, listOf(ExistingSession(4, pkg, active = false), ExistingSession(3, pkg, active = true))),
+        )
+        assertEquals(
+            SessionConflict.Stale(listOf(4, 5)),
+            sessionConflictFor(pkg, listOf(ExistingSession(4, pkg, active = false), ExistingSession(5, pkg, active = false))),
+        )
+    }
+
     @Test
     fun emergencySelfStepInstallsEvenWhenBusyOrFlushFailed() {
         assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, listOf("clock-in"), snapshot(phase = IdlePhase.ACTIVE)))

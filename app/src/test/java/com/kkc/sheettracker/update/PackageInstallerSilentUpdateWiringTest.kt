@@ -98,28 +98,34 @@ class PackageInstallerSilentUpdateWiringTest {
     @Test
     fun packageInstallReceiverDispatchesCallbacks() {
         var successPackage: String? = null
+        var successSession: Int? = null
         var failedPackage: String? = null
         var failedMessage: String? = null
+        var failedSession: Int? = null
 
         val testCallback = object : PackageInstallCallback {
-            override fun onUserActionRequired(packageName: String, intent: android.content.Intent) {}
-            override fun onInstallSuccess(packageName: String) {
+            override fun onUserActionRequired(packageName: String, intent: android.content.Intent, sessionId: Int) {}
+            override fun onInstallSuccess(packageName: String, sessionId: Int) {
                 successPackage = packageName
+                successSession = sessionId
             }
-            override fun onInstallFailed(packageName: String, message: String) {
+            override fun onInstallFailed(packageName: String, message: String, sessionId: Int) {
                 failedPackage = packageName
                 failedMessage = message
+                failedSession = sessionId
             }
         }
 
         PackageInstallReceiver.callback = testCallback
 
-        testCallback.onInstallSuccess("com.example.timecard")
+        testCallback.onInstallSuccess("com.example.timecard", 11)
         org.junit.Assert.assertEquals("com.example.timecard", successPackage)
+        org.junit.Assert.assertEquals(11, successSession)
 
-        testCallback.onInstallFailed("com.kkc.vnccast", "Corrupted APK")
+        testCallback.onInstallFailed("com.kkc.vnccast", "Corrupted APK", 12)
         org.junit.Assert.assertEquals("com.kkc.vnccast", failedPackage)
         org.junit.Assert.assertEquals("Corrupted APK", failedMessage)
+        org.junit.Assert.assertEquals(12, failedSession)
 
         PackageInstallReceiver.callback = null
     }

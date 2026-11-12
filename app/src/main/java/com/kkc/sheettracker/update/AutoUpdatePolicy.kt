@@ -78,6 +78,75 @@ internal fun shouldRetryAfterFailure(
 internal fun isFirstAutoFailure(previous: FailedAutoInstall?, versionCode: Long): Boolean =
     previous == null || previous.versionCode != versionCode
 
+/**
+ * Cheap pre-checks of the auto-install tick: no manual Update All or auto run in progress, no failed or
+ * postponed run waiting for the next scan, and no recent manual single-app install still in its hold.
+ */
+internal fun mayStartAutoRun(
+    updateAllActive: Boolean,
+    autoRunActive: Boolean,
+    retryAfterScan: Boolean,
+    nowMs: Long,
+    manualHoldUntilMs: Long,
+): Boolean = !updateAllActive && !autoRunActive && !retryAfterScan && nowMs >= manualHoldUntilMs
+
+internal enum class PrepareOutcome { POSTPONE, NOTHING_TO_INSTALL, INSTALL }
+
+/**
+ * After the pre-install check and flush of an auto run. General never replaces the process while a save
+ * may be unfinished, so a failed flush postpones it; Emergency continues. Nothing verified ends the run.
+ */
+internal fun prepareOutcome(urgency: UpdateUrgency, flushFailed: List<String>, verifiedSteps: Int): PrepareOutcome = when {
+    flushFailed.isNotEmpty() && urgency != UpdateUrgency.EMERGENCY -> PrepareOutcome.POSTPONE
+    verifiedSteps == 0 -> PrepareOutcome.NOTHING_TO_INSTALL
+    else -> PrepareOutcome.INSTALL
+}
+
+/** PackageInstaller session id when a status broadcast carries none. */
+internal const val NO_SESSION_ID = -1
+
+/**
+ * Whether an install result belongs to the current auto step: same package and the session this step
+ * created. A late result from an earlier session of the same package does not count. A result without a
+ * session id falls back to the package match (the previous behavior).
+ */
+internal fun isResultForCurrentAutoStep(
+    currentPackage: String?,
+    currentSessionId: Int?,
+    resultPackage: String,
+    resultSessionId: Int,
+): Boolean {
+    if (currentPackage == null || currentPackage != resultPackage) return false
+    if (resultSessionId == NO_SESSION_ID) return true
+    return currentSessionId != null && currentSessionId == resultSessionId
+}
+
+/**
+ * A manual Update All whose installer never opened (install-permission screen left without granting) is
+ * stale once installs are allowed again: nothing will ever advance it, so it must not block auto runs.
+ * [installStarting] covers the copy/commit after the permission was granted, before the installer opens.
+ */
+internal fun isStaleManualRun(launched: Boolean, installStarting: Boolean, stepCheckRunning: Boolean, canInstall: Boolean): Boolean =
+    !launched && !installStarting && !stepCheckRunning && canInstall
+
+/** One of this app's unfinished PackageInstaller sessions ([PackageInstaller.SessionInfo] reduced). */
+internal data class ExistingSession(val sessionId: Int, val appPackageName: String?, val active: Boolean)
+
+internal sealed class SessionConflict {
+    object None : SessionConflict()
+    /** An earlier session for the package is still committing: do not start a second one. */
+    data class InProgress(val sessionId: Int) : SessionConflict()
+    /** Earlier sessions for the package that make no progress (left over): abandon them, then install. */
+    data class Stale(val sessionIds: List<Int>) : SessionConflict()
+}
+
+/** What to do about this app's existing sessions for [targetPackage] before creating a new one. */
+internal fun sessionConflictFor(targetPackage: String, sessions: List<ExistingSession>): SessionConflict {
+    val mine = sessions.filter { it.appPackageName == targetPackage }
+    mine.firstOrNull { it.active }?.let { return SessionConflict.InProgress(it.sessionId) }
+    return if (mine.isEmpty()) SessionConflict.None else SessionConflict.Stale(mine.map { it.sessionId })
+}
+
 /** Lets only one install attempt run at a time. */
 internal class InstallInFlightGuard {
     private val inFlight = AtomicBoolean(false)

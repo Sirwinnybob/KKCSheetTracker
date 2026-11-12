@@ -31,8 +31,9 @@ class PackageInstallReceiver : BroadcastReceiver() {
             ?: intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
             ?: ""
         val statusMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NO_SESSION_ID)
 
-        AppLog.d(TAG, "Install callback: status=$status ($statusMessage), package=$targetPackage")
+        AppLog.d(TAG, "Install callback: status=$status ($statusMessage), package=$targetPackage, session=$sessionId")
 
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -47,36 +48,37 @@ class PackageInstallReceiver : BroadcastReceiver() {
                     confirmationIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try {
                         context.startActivity(confirmationIntent)
-                        callback?.onUserActionRequired(targetPackage, confirmationIntent)
+                        callback?.onUserActionRequired(targetPackage, confirmationIntent, sessionId)
                     } catch (e: Exception) {
                         AppLog.e(TAG, "Failed to start user action confirmation intent for $targetPackage", e)
-                        callback?.onInstallFailed(targetPackage, "Failed to launch installer UI: ${e.message}")
+                        callback?.onInstallFailed(targetPackage, "Failed to launch installer UI: ${e.message}", sessionId)
                     }
                 } else {
                     AppLog.e(TAG, "STATUS_PENDING_USER_ACTION received without EXTRA_INTENT for $targetPackage")
-                    callback?.onInstallFailed(targetPackage, "Missing confirmation intent")
+                    callback?.onInstallFailed(targetPackage, "Missing confirmation intent", sessionId)
                 }
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
                 AppLog.d(TAG, "Install succeeded for $targetPackage")
-                callback?.onInstallSuccess(targetPackage)
+                callback?.onInstallSuccess(targetPackage, sessionId)
             }
 
             else -> {
                 val reason = if (statusMessage.isNotBlank()) statusMessage else "Status code $status"
                 AppLog.w(TAG, "Install failed for $targetPackage: $reason")
-                callback?.onInstallFailed(targetPackage, reason)
+                callback?.onInstallFailed(targetPackage, reason, sessionId)
             }
         }
     }
 }
 
 /**
- * Listener for PackageInstaller status events, implemented by [UpdateManager].
+ * Listener for PackageInstaller status events, implemented by [UpdateManager]. [sessionId] is the
+ * PackageInstaller session the status belongs to ([NO_SESSION_ID] when the broadcast carries none).
  */
 interface PackageInstallCallback {
-    fun onUserActionRequired(packageName: String, intent: Intent)
-    fun onInstallSuccess(packageName: String)
-    fun onInstallFailed(packageName: String, message: String)
+    fun onUserActionRequired(packageName: String, intent: Intent, sessionId: Int)
+    fun onInstallSuccess(packageName: String, sessionId: Int)
+    fun onInstallFailed(packageName: String, message: String, sessionId: Int)
 }

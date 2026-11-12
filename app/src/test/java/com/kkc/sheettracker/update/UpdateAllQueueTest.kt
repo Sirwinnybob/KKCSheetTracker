@@ -102,6 +102,15 @@ class UpdateAllQueueTest {
     }
 
     @Test
+    fun advancingResetsInstallStarting() {
+        val queue = UpdateAllQueue(listOf(self, self.copy(packageName = "other")))
+        assertFalse(queue.installStarting)
+        queue.installStarting = true
+        queue.advance()
+        assertFalse(queue.installStarting)
+    }
+
+    @Test
     fun updateAllIsWiredToTheSequentialQueue() {
         val activity = SourceFiles.mainSource("com/kkc/sheettracker/MainActivity.kt").readText()
         val manager = SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText()

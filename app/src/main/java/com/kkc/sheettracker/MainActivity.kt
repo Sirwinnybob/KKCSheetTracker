@@ -97,6 +97,7 @@ import com.kkc.sheettracker.update.PreInstallFlush
 import com.kkc.sheettracker.update.ResumeRequests
 import com.kkc.sheettracker.update.OverlayPermissionPrompt
 import com.kkc.sheettracker.update.ResumeStore
+import com.kkc.sheettracker.update.SelfInstallInFlight
 import com.kkc.sheettracker.update.UpdateManager
 import com.kkc.sheettracker.ui.viewer.awaitPendingMarkupSaves
 import com.kkc.sheettracker.update.ExternalAppUpdate
@@ -268,7 +269,8 @@ class MainActivity : ComponentActivity() {
         }
         // After a self-update relaunch: put the user back where they were (file is always deleted).
         // Consumed before the migration screen's early return so a leftover file never replays on a later launch.
-        ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())?.let(ResumeRequests::post)
+        // Skipped while a self install is in flight: an activity recreated before the process dies must keep the file.
+        if (!SelfInstallInFlight.active) ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())?.let(ResumeRequests::post)
         val migrationMarkerPath = File(basePath, ".appupdates/migration_complete.json")
         val migrationReady = migrationMarkerPath.isFile
         val persistedViewOnlyOptIn = prefs.getBoolean("allow_view_only_without_migration", false)

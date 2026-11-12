@@ -95,6 +95,16 @@ class ResumeStoreTest {
     }
 
     @Test
+    fun selfInstallFlagIsSetUntilCleared() {
+        SelfInstallInFlight.clear()
+        assertFalse(SelfInstallInFlight.active)
+        SelfInstallInFlight.markStarted()
+        assertTrue(SelfInstallInFlight.active)
+        SelfInstallInFlight.clear()
+        assertFalse(SelfInstallInFlight.active)
+    }
+
+    @Test
     fun malformedFileReturnsNullAndIsDeleted() {
         storeFile().writeText("{ not json")
         val store = ResumeStore(storeFile())

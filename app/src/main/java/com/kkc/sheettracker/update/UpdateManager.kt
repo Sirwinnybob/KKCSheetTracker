@@ -120,7 +120,31 @@ class UpdateManager(
     fun installPendingUpdate() {
         if (refuseWhileAutoRun()) return
         noteManualInstall()
-        pendingUpdateApk?.let { installApk(it, targetPackage = activity.packageName) }
+        // A manual self-update relaunches too: the resume file is written once the install really starts.
+        pendingUpdateApk?.let { installApk(it, targetPackage = activity.packageName, onStarted = ::writeSelfResumeFile) }
+    }
+
+    /**
+     * Right before a Sheet Tracker install replaces the process: remembers where the user is so the
+     * relaunch can put them back, and raises [SelfInstallInFlight] so a recreated activity keeps the file.
+     */
+    private fun writeSelfResumeFile() {
+        SelfInstallInFlight.markStarted()
+        try {
+            ResumeStore.forContext(activity).write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not write resume file; installing anyway: ${e.message}")
+        }
+    }
+
+    /** The self install failed and the process survived: no relaunch will consume the file, so drop it now. */
+    private fun clearSelfResumeFile() {
+        SelfInstallInFlight.clear()
+        try {
+            ResumeStore.forContext(activity).clear()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not clear resume file: ${e.message}")
+        }
     }
 
     fun installExternalUpdate(update: ExternalAppUpdate) {
@@ -160,7 +184,7 @@ class UpdateManager(
         if (refuseWhileAutoRun()) return
         // A run whose installer never opened (install-permission screen dismissed) is stale; replace it.
         val running = updateAllQueue
-        if (running != null && (running.launched || stepCheckRunning)) return
+        if (running != null && (running.launched || running.installStarting || stepCheckRunning)) return
         // A stale manual run already holds the guard; otherwise the guard keeps a manual and an auto run apart.
         if (running == null && !installGuard.tryStart()) {
             Toast.makeText(activity, "An update is already installing", Toast.LENGTH_SHORT).show()
@@ -241,8 +265,8 @@ class UpdateManager(
         mainHandler.post(check)
     }
 
-    override fun onUserActionRequired(packageName: String, intent: Intent) {
-        AppLog.d(TAG, "User action required for package: $packageName")
+    override fun onUserActionRequired(packageName: String, intent: Intent, sessionId: Int) {
+        AppLog.d(TAG, "User action required for package: $packageName (session $sessionId)")
         updateAllQueue?.let { queue ->
             if (queue.current?.packageName == packageName) {
                 queue.launched = true
@@ -252,12 +276,16 @@ class UpdateManager(
         // way); the receiver already opened it, and the run waits for the result or the step timeout.
     }
 
-    override fun onInstallSuccess(packageName: String) {
+    override fun onInstallSuccess(packageName: String, sessionId: Int) {
         mainHandler.post {
             failedAuto.remove(packageName)
             val run = autoRun
             if (run != null && run.current?.packageName == packageName) {
-                autoStepSucceeded(run, packageName)
+                if (isResultForCurrentAutoStep(run.current?.packageName, run.currentSessionId(), packageName, sessionId)) {
+                    autoStepSucceeded(run, packageName)
+                } else {
+                    AppLog.w(TAG, "Ignoring success of earlier session $sessionId for $packageName")
+                }
                 return@post
             }
             val queue = updateAllQueue
@@ -281,13 +309,19 @@ class UpdateManager(
         }
     }
 
-    override fun onInstallFailed(packageName: String, message: String) {
+    override fun onInstallFailed(packageName: String, message: String, sessionId: Int) {
         mainHandler.post {
             val run = autoRun
             if (run != null && run.current?.packageName == packageName) {
-                autoStepFailed(run, packageName, message)
+                if (isResultForCurrentAutoStep(run.current?.packageName, run.currentSessionId(), packageName, sessionId)) {
+                    autoStepFailed(run, packageName, message)
+                } else {
+                    AppLog.w(TAG, "Ignoring failure of earlier session $sessionId for $packageName: $message")
+                }
                 return@post
             }
+            // A manual self install that failed (or was cancelled) leaves the process running.
+            if (packageName == activity.packageName) clearSelfResumeFile()
             val queue = updateAllQueue
             if (queue != null && queue.current?.packageName == packageName) {
                 AppLog.w(TAG, "Install failed for queued package $packageName: $message")
@@ -308,7 +342,15 @@ class UpdateManager(
         val step = queue.current ?: return finishUpdateAll(null)
         Toast.makeText(activity, "Updating ${step.label} (${queue.position} of ${queue.total})", Toast.LENGTH_SHORT).show()
         AppLog.d(TAG, "Update All step ${queue.position}/${queue.total}: ${step.packageName} -> ${step.targetVersionCode}")
-        installApk(step.apkFile, targetPackage = step.packageName, onLaunched = { queue.launched = true })
+        installApk(
+            step.apkFile,
+            targetPackage = step.packageName,
+            onStarted = {
+                queue.installStarting = true
+                if (step.packageName == activity.packageName) writeSelfResumeFile()
+            },
+            onLaunched = { queue.launched = true },
+        )
     }
 
     private fun finishUpdateAll(message: String?) {
@@ -329,7 +371,12 @@ class UpdateManager(
         var overlayCap: Runnable? = null
         /** A step failed; the run skips it, and the end of the run triggers no immediate rescan (no tight retry loop). */
         var anyFailed = false
+        /** The PackageInstaller session of a step; set on the install worker thread right after the session exists. */
+        @Volatile var session: Pair<UpdateStep, Int>? = null
         val current: UpdateStep? get() = queue?.current
+
+        /** The current step's session id, or null while its session has not been created. */
+        fun currentSessionId(): Int? = session?.takeIf { it.first == current }?.second
     }
 
     /** Current idle state, read right before the Sheet Tracker step of a General run. Set by MainActivity. */
@@ -352,8 +399,15 @@ class UpdateManager(
      * run when updates are pending and [shouldInstallNow] allows it; otherwise does nothing.
      */
     internal fun autoInstallTick(idle: IdleSnapshot) {
-        if (updateAllQueue != null || autoRun != null || autoRetryAfterScan) return
-        if (SystemClock.elapsedRealtime() < manualInstallHoldUntilMs) return
+        val manual = updateAllQueue
+        if (manual != null &&
+            isStaleManualRun(manual.launched, manual.installStarting, stepCheckRunning, activity.packageManager.canRequestPackageInstalls())
+        ) {
+            // Update All left at the install-permission screen; installs are allowed now, so it holds the guard for nothing.
+            AppLog.w(TAG, "Dropping a manual Update All whose installer never opened")
+            finishUpdateAll(null)
+        }
+        if (!mayStartAutoRun(updateAllQueue != null, autoRun != null, autoRetryAfterScan, SystemClock.elapsedRealtime(), manualInstallHoldUntilMs)) return
         if (!installGuard.tryStart()) return
         var started = false
         try {
@@ -403,6 +457,16 @@ class UpdateManager(
             mainHandler.postDelayed(cap, EMERGENCY_OVERLAY_MAX_MS)
         }
         AppLog.d(TAG, "Auto-install ${run.urgency}: ${steps.joinToString { "${it.packageName}->${it.targetVersionCode}" }}")
+        // A preparation stuck on slow storage must not hold the guard forever (steps arm their own timeout).
+        val prepareTimeout = Runnable {
+            if (autoRun === run && run.queue == null) {
+                AppLog.w(TAG, "Auto-install preparation not finished after ${AUTO_STEP_TIMEOUT_MS / 60_000} min; ending the run")
+                autoRetryAfterScan = true
+                endAutoRun(run)
+            }
+        }
+        run.timeout = prepareTimeout
+        mainHandler.postDelayed(prepareTimeout, AUTO_STEP_TIMEOUT_MS)
         Thread {
             var verified = emptyList<UpdateStep>()
             var dropped = emptyList<UpdateStep>()
@@ -421,16 +485,19 @@ class UpdateManager(
             }
             activity.runOnUiThread {
                 if (autoRun !== run) return@runOnUiThread
+                run.timeout?.let(mainHandler::removeCallbacks)
+                run.timeout = null
                 dropAutoCandidates(dropped)
-                when {
-                    flushFailed.isNotEmpty() && !emergency -> {
+                when (prepareOutcome(run.urgency, flushFailed, verified.size)) {
+                    PrepareOutcome.POSTPONE -> {
                         // General can wait: never replace the process while a save may be unfinished.
                         AppLog.w(TAG, "Auto-install postponed: flush failed for $flushFailed")
+                        logPostponed(run, verified.ifEmpty { steps }, flushFailed)
                         autoRetryAfterScan = true
                         endAutoRun(run)
                     }
-                    verified.isEmpty() -> endAutoRun(run)
-                    else -> {
+                    PrepareOutcome.NOTHING_TO_INSTALL -> endAutoRun(run)
+                    PrepareOutcome.INSTALL -> {
                         if (flushFailed.isNotEmpty()) AppLog.w(TAG, "Emergency install continues; flush failed for $flushFailed")
                         run.queue = UpdateAllQueue(verified)
                         launchAutoStep(run)
@@ -482,6 +549,7 @@ class UpdateManager(
                 val idle = idleSnapshotProvider?.invoke()
                 if (!mayInstallSelfStep(run.urgency, flushFailed, idle)) {
                     AppLog.w(TAG, "Sheet Tracker auto-install postponed (flush failed: $flushFailed, idle: $idle)")
+                    if (flushFailed.isNotEmpty()) logPostponed(run, listOf(step), flushFailed)
                     autoRetryAfterScan = true
                     endAutoRun(run)
                     return@runOnUiThread
@@ -493,23 +561,19 @@ class UpdateManager(
     }
 
     private fun installAutoStep(run: AutoRun, queue: UpdateAllQueue, step: UpdateStep) {
-        if (step.packageName == activity.packageName) {
-            // This install replaces the process; the relaunch reads this file to put the user back.
-            try {
-                ResumeStore.forContext(activity).write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))
-            } catch (e: Exception) {
-                AppLog.w(TAG, "Could not write resume file; installing anyway: ${e.message}")
-            }
-        }
+        // This install replaces the process; the relaunch reads this file to put the user back.
+        if (step.packageName == activity.packageName) writeSelfResumeFile()
         val timeout = Runnable {
             if (autoRun === run && run.current == step) autoStepFailed(run, step.packageName, "No install result after ${AUTO_STEP_TIMEOUT_MS / 60_000} min")
         }
+        run.timeout?.let(mainHandler::removeCallbacks)
         run.timeout = timeout
         mainHandler.postDelayed(timeout, AUTO_STEP_TIMEOUT_MS)
         installApk(
             step.apkFile,
             targetPackage = step.packageName,
             interactive = false,
+            onSessionCreated = { sessionId -> run.session = step to sessionId },
             onLaunched = {
                 queue.launched = true
                 // The ~3 s notice has been shown; the rest of the run continues without blocking the screen.
@@ -552,14 +616,8 @@ class UpdateManager(
         run.timeout?.let(mainHandler::removeCallbacks)
         AppLog.w(TAG, "Auto-install failed for $packageName: $message")
         logInstallResult(packageName, "failed", step?.targetVersionCode, run.urgencyByPackage[packageName], message)
-        if (packageName == activity.packageName) {
-            // The process survived, so no relaunch will consume it; a leftover file must not replay later.
-            try {
-                ResumeStore.forContext(activity).clear()
-            } catch (e: Exception) {
-                AppLog.w(TAG, "Could not clear resume file: ${e.message}")
-            }
-        }
+        // The process survived, so no relaunch will consume it; a leftover file must not replay later.
+        if (packageName == activity.packageName) clearSelfResumeFile()
         val versionCode = step?.targetVersionCode
         if (versionCode != null) {
             val firstFailure = isFirstAutoFailure(failedAuto[packageName], versionCode)
@@ -599,6 +657,14 @@ class UpdateManager(
         Thread { appendInstallLog(appsDir, tablet, line) }.apply { name = "InstallLog"; isDaemon = true }.start()
     }
 
+    /** Makes a General run postponed by a failed pre-install flush visible in the tablet's install log. */
+    private fun logPostponed(run: AutoRun, steps: List<UpdateStep>, flushFailed: List<String>) {
+        val reason = "pre-install flush failed: ${flushFailed.joinToString()}"
+        for (step in steps) {
+            logInstallResult(step.packageName, "postponed", step.targetVersionCode, run.urgencyByPackage[step.packageName], reason)
+        }
+    }
+
     private fun clearPendingSelfUpdate() {
         pendingUpdateApk = null
         pendingSelfUpdateVersionCode = null
@@ -621,6 +687,13 @@ class UpdateManager(
     private fun sha256Of(file: File): String {
         val fingerprint = ApkArchiveFingerprint.from(file)
         sha256Cache[fingerprint]?.let { return it }
+        val hex = computeSha256(file)
+        if (hex.isNotEmpty()) sha256Cache[fingerprint] = hex
+        return hex
+    }
+
+    /** Uncached lowercase hex SHA-256; "" when the file cannot be read (a mismatch, so CORRUPT). */
+    private fun computeSha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         try {
             file.inputStream().use { input ->
@@ -635,9 +708,7 @@ class UpdateManager(
             AppLog.w(TAG, "Could not hash ${file.name}: ${e.message}")
             return ""
         }
-        val hex = digest.digest().joinToString("") { "%02x".format(it) }
-        sha256Cache[fingerprint] = hex
-        return hex
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private data class UpdateScanResult(
@@ -928,11 +999,16 @@ class UpdateManager(
      * [onLaunched] runs once the PackageInstaller session is committed or confirmation is launched.
      * [interactive] false (auto-install) never opens the install-permission screen; [onFailed] runs on
      * the main thread when the install cannot start (permission missing, copy or commit error).
+     * [onStarted] runs on the main thread once the permission check passed, right before the install
+     * work begins. [onSessionCreated] runs on the install worker thread with the session id this
+     * install reports under (a new session, or an earlier one of this app still committing the package).
      */
     private fun installApk(
         apkFile: File,
         targetPackage: String? = null,
         interactive: Boolean = true,
+        onStarted: () -> Unit = {},
+        onSessionCreated: (Int) -> Unit = {},
         onLaunched: () -> Unit = {},
         onFailed: (String) -> Unit = {},
     ) {
@@ -942,10 +1018,39 @@ class UpdateManager(
                 onFailed("Install permission not granted")
                 return
             }
-            onRequestInstallPermission { installApk(apkFile, targetPackage, interactive, onLaunched, onFailed) }
+            onRequestInstallPermission { installApk(apkFile, targetPackage, interactive, onStarted, onSessionCreated, onLaunched, onFailed) }
             return
         }
+        onStarted()
         Thread {
+            val packageInstaller = activity.packageManager.packageInstaller
+            // An activity recreated mid-install may try the same package again: never run two sessions for it.
+            if (targetPackage != null) {
+                val existing = try {
+                    packageInstaller.mySessions.map { ExistingSession(it.sessionId, it.appPackageName, it.isActive) }
+                } catch (e: Exception) {
+                    AppLog.w(TAG, "Could not list install sessions: ${e.message}")
+                    emptyList()
+                }
+                when (val conflict = sessionConflictFor(targetPackage, existing)) {
+                    is SessionConflict.InProgress -> {
+                        // Wait for that session's result instead of starting a second one.
+                        AppLog.w(TAG, "Install of $targetPackage already committing in session ${conflict.sessionId}; waiting for it")
+                        onSessionCreated(conflict.sessionId)
+                        activity.runOnUiThread { onLaunched() }
+                        return@Thread
+                    }
+                    is SessionConflict.Stale -> conflict.sessionIds.forEach { id ->
+                        try {
+                            packageInstaller.abandonSession(id)
+                            AppLog.w(TAG, "Abandoned leftover install session $id for $targetPackage")
+                        } catch (e: Exception) {
+                            AppLog.w(TAG, "Failed to abandon leftover session $id: ${e.message}")
+                        }
+                    }
+                    SessionConflict.None -> Unit
+                }
+            }
             val cacheDir = activity.cacheDir
             // Named per source file (not a fixed "update.apk") so that installing two APKs back
             // to back — e.g. Update All installing Hours Tracker then Sheet Tracker — can't have
@@ -964,7 +1069,17 @@ class UpdateManager(
                     ?: getApkInfo(updateApk)?.packageName
                     ?: activity.packageName
 
-                val packageInstaller = activity.packageManager.packageInstaller
+                // Verify the bytes that are actually installed (the cache copy), not only the feed file.
+                val copyVersion = getApkInfo(updateApk)?.versionCode
+                val entry = readFeedManifest(apkFile.parentFile)[detectedPackage]
+                if (copyVersion != null &&
+                    verifyApk({ computeSha256(updateApk) }, copyVersion, entry) == ApkVerdict.CORRUPT
+                ) {
+                    AppLog.w(TAG, "Refusing ${apkFile.name}: cached copy SHA-256 does not match the manifest")
+                    updateApk.delete()
+                    throw java.io.IOException("APK copy does not match the manifest SHA-256")
+                }
+
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
@@ -972,6 +1087,7 @@ class UpdateManager(
                 }
 
                 val sessionId = packageInstaller.createSession(params)
+                onSessionCreated(sessionId)
                 var committed = false
                 val session = packageInstaller.openSession(sessionId)
                 try {
@@ -1012,6 +1128,8 @@ class UpdateManager(
             } catch (e: Exception) {
                 AppLog.e(TAG, "Install failed", e)
                 activity.runOnUiThread {
+                    // A self install that never committed keeps the process: drop its resume file.
+                    if (targetPackage == activity.packageName) clearSelfResumeFile()
                     if (interactive) {
                         Toast.makeText(activity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
                         // An Update All run can't confirm a step that never opened; stop instead of stalling.
