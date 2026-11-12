@@ -37,6 +37,11 @@ try {
     $manifestPath = Join-Path $feed 'manifest.json'
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     Assert-That ($manifest.apps.Count -eq $ReleaseScripts.Count) 'Publishing another app lost a manifest entry'
+    foreach ($package in $packages) {
+        $entry = @($manifest.apps | Where-Object { $_.packageName -eq $package })
+        Assert-That ($entry.Count -eq 1) "Expected one manifest entry for $package"
+        Assert-That ([long]$entry[0].minRequiredVersionCode -eq 0) "Default (General) publish of $package must leave minRequiredVersionCode at 0"
+    }
     Assert-That ((Get-FileHash -LiteralPath (Join-Path $root 'dist\VNCCast.apk')).Hash -eq (Get-FileHash -LiteralPath $source).Hash) 'VNC Cast local distribution copy does not match the published APK'
     Assert-That (Test-Path -LiteralPath (Join-Path $legacy 'vnccast-v1.3-4-release.apk')) 'Release publishing removed an existing legacy APK'
     Assert-That ((Get-Content -LiteralPath (Join-Path $legacy 'vnccast-v1.3-4-release.apk') -Raw).Trim() -eq 'old VNC Cast') 'Release publishing changed an existing legacy APK'
@@ -48,6 +53,22 @@ try {
         $compatibilityRoot = Join-Path $root 'compatibility'
         & $vncScript -ProjectPath $root -UpdatesDir (Join-Path $compatibilityRoot '.Updates') -DistDirectory (Join-Path $root 'dist') -SkipBuild
         Assert-That (Test-Path -LiteralPath (Join-Path $compatibilityRoot '.appupdates\apps\com.kkc.vnccast\com.kkc.vnccast-v1.0.3-3.apk')) 'VNC Cast UpdatesDir option did not place the canonical feed beside the supplied path'
+    }
+    for ($i=0; $i -lt $ReleaseScripts.Count; $i++) {
+        Set-Content -LiteralPath (Join-Path $root 'app\build.gradle.kts') -Value "android { defaultConfig { versionCode = 3; versionName = `"1.0.3`" } }"
+        @{
+            applicationId=$packages[$i]; variantName='release'
+            elements=@(@{versionCode=3; versionName='1.0.3'; outputFile='app-release.apk'})
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $releaseRoot 'output-metadata.json')
+        $arguments = @{ProjectPath=$root; FeedRoot=$feed; SkipBuild=$true; Update='Emergency'}
+        if ($packages[$i] -eq 'com.kkc.vnccast') { $arguments.DistDirectory = Join-Path $root 'dist' }
+        & $ReleaseScripts[$i] @arguments
+    }
+    $emergency = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    foreach ($package in $packages) {
+        $entry = @($emergency.apps | Where-Object { $_.packageName -eq $package })
+        Assert-That ($entry.Count -eq 1) "Expected one manifest entry for $package after Emergency publish"
+        Assert-That ([long]$entry[0].minRequiredVersionCode -eq 3) "-Update Emergency for $package must raise minRequiredVersionCode to the published versionCode"
     }
     $before = (Get-FileHash -LiteralPath $manifestPath).Hash
     Set-Content -LiteralPath (Join-Path $root 'app\build.gradle.kts') -Value 'versionCode = 4; versionName = "1.0.4"'
