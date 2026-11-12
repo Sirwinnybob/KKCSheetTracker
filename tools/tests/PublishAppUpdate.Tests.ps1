@@ -31,6 +31,10 @@ try {
     $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
     Assert-That ($entry.versionCode -eq 2) 'Manifest version mismatch'
     Assert-That ($entry.sha256 -eq (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()) 'Manifest hash mismatch'
+    # The first publish ran on an empty feed (no manifest.json yet): default General gives floor 0.
+    Assert-That (@($manifest.apps).Count -eq 1) 'First publish must start from an empty manifest'
+    Assert-That ([long]$entry.minRequiredVersionCode -eq 0) 'First General publish on an empty manifest must give minRequiredVersionCode 0'
+    Assert-That ($entry.update -eq 'General') 'First publish must default to update=General'
 
     # Missing sources and rejected downgrades must preserve the published version.
     $arguments.SourceApk = Join-Path $testRoot 'missing.apk'
@@ -55,7 +59,7 @@ try {
 
     # General/Emergency flag: General carries the previous floor forward, Emergency raises it to the new version.
     $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
-    Assert-That ($entry.minRequiredVersionCode -eq 0) 'First/default General publishes must keep minRequiredVersionCode at 0'
+    Assert-That ($entry.minRequiredVersionCode -eq 0) 'A General publish after a General publish must keep minRequiredVersionCode at 0'
     Assert-That ($entry.update -eq 'General') 'General publish must mark the entry update=General'
     $arguments.VersionCode = 4
     $arguments.VersionName = '1.0.4'
@@ -93,6 +97,21 @@ try {
     Assert-That ($entry.minRequiredVersionCode -eq 0) 'General publish must ignore a legacy (unmarked) entry floor'
     Assert-That ($entry.update -eq 'General') 'General publish over a legacy entry must add update=General'
     Assert-That (@($manifest.apps | Where-Object packageName -eq $package)[0].minRequiredVersionCode -eq 4) 'Publishing another package changed this floor'
+
+    # Older legacy entries may lack the minRequiredVersionCode property entirely; General still gives floor 0.
+    $barePackage = 'com.example.bare'
+    $manifest.apps = @($manifest.apps) + @([pscustomobject]@{
+        packageName=$barePackage; versionCode=9; versionName='1.0.9'; apkFile='bare-9.apk'; sha256='00'
+        rolloutChannel='stable'; publishedAt='2026-11-01T00:00:00Z'; allowDowngrade=$false
+    })
+    $manifest | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath (Join-Path $feed 'manifest.json') -Encoding UTF8
+    & $Publisher -SourceApk $source -FeedRoot $feed -PackageName $barePackage -VersionCode 10 -VersionName '1.0.10'
+    $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
+    $entry = @($manifest.apps | Where-Object packageName -eq $barePackage)[0]
+    Assert-That ($entry.versionCode -eq 10) 'General publish over an entry without minRequiredVersionCode did not publish v10'
+    Assert-That ($null -ne $entry.PSObject.Properties['minRequiredVersionCode']) 'General publish must write minRequiredVersionCode'
+    Assert-That ([long]$entry.minRequiredVersionCode -eq 0) 'General publish over an entry without minRequiredVersionCode must give floor 0'
+    Assert-That ($entry.update -eq 'General') 'General publish over an entry without minRequiredVersionCode must add update=General'
 
     # The publisher no longer accepts bridge-output parameters.
     $bridgeArguments = @{
