@@ -41,6 +41,57 @@ class ResumeReplayTest {
         assertNull(resolveResumeTab(snap("bogus"), visible))
     }
 
+    private val jobPatterns = listOf(
+        "jobs",
+        "job/{folderName}",
+        "assembly/job/{folderName}",
+        "viewer/{folderName}/{page}?mix={mix}",
+        "manage_code/{folderName}?material={material}&machine={machine}",
+        "settings",
+    )
+
+    @Test
+    fun folderNameIsExtractedAndDecodedFromAConcreteJobsRoute() {
+        assertEquals("530a Smith", resumeJobFolder("job/530a%20Smith", jobPatterns))
+        assertEquals("530a Smith", resumeJobFolder("assembly/job/530a%20Smith", jobPatterns))
+        assertEquals("A+B", resumeJobFolder("viewer/A%2BB/3?mix=2", jobPatterns))
+        assertEquals("612", resumeJobFolder("manage_code/612?material=MDF", jobPatterns))
+    }
+
+    @Test
+    fun routesWithoutAFolderNameYieldNull() {
+        assertNull(resumeJobFolder("jobs", jobPatterns))
+        assertNull(resumeJobFolder("unknown/route", jobPatterns))
+    }
+
+    @Test
+    fun replayOfAJobRouteNeedsTheJobFolderToStillExist() {
+        val existing = setOf("612")
+        assertTrue(shouldReplayJobsRoute("job/612", jobPatterns) { it in existing })
+        assertEquals(false, shouldReplayJobsRoute("job/999", jobPatterns) { it in existing })
+        assertTrue("no folder in the route: replay as is", shouldReplayJobsRoute("jobs", jobPatterns) { false })
+    }
+
+    @Test
+    fun bothHostsCheckTheJobFolderAndLegacyWaitsForItsGraph() {
+        val source = navGraphSource()
+        val multiStart = source.indexOf("private fun MultiBackStackNavigation(")
+        val legacyStart = source.indexOf("private fun LegacySingleStackNavigation(")
+        val legacyEnd = source.indexOf("private fun HoursTabHost(")
+        val multi = source.substring(multiStart, legacyStart)
+        val legacy = source.substring(legacyStart, legacyEnd)
+        for ((name, host) in listOf("multi" to multi, "legacy" to legacy)) {
+            val replay = host.substring(host.indexOf("ResumeReplayEffect("))
+            assertTrue("$name host checks the job folder", replay.substring(0, 2500).contains("shouldReplayJobsRoute("))
+            assertTrue("$name host checks under basePath", replay.substring(0, 2500).contains("File(basePath,"))
+        }
+        val legacyReplay = legacy.substring(legacy.indexOf("ResumeReplayEffect("))
+        val wait = legacyReplay.indexOf("snapshotFlow { backStackEntry }.first { it != null }")
+        val navigate = legacyReplay.indexOf("navController.navigate(")
+        assertTrue("legacy replay waits for its NavHost graph before navigating", wait in 0 until navigate)
+        assertTrue("legacy wait is bounded", legacyReplay.substring(0, wait).contains("withTimeoutOrNull("))
+    }
+
     @Test
     fun resumeCaptureIsKeyedOnTheBackStackEntryInBothHosts() {
         val source = navGraphSource()

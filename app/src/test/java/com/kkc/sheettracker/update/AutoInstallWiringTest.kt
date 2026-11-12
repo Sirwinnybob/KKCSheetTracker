@@ -122,6 +122,27 @@ class AutoInstallWiringTest {
     }
 
     @Test
+    fun emergencyOverlayEndsAtTheFirstCommittedInstallAndIsCappedAtOneMinute() {
+        assertTrue(manager.contains("EMERGENCY_OVERLAY_MAX_MS = 60_000L"))
+        val start = body(manager, "private fun startAutoRun(")
+        assertTrue("cap scheduled when the overlay goes up", start.contains("mainHandler.postDelayed(cap, EMERGENCY_OVERLAY_MAX_MS)"))
+        val step = body(manager, "private fun installAutoStep(")
+        val launched = step.indexOf("onLaunched = {")
+        assertTrue("first committed install hides the overlay", launched >= 0 && step.substring(launched, minOf(step.length, launched + 400)).contains("hideEmergencyOverlay(run)"))
+        assertTrue(body(manager, "private fun hideEmergencyOverlay(").contains("emergencyInstalling = false"))
+        assertTrue("run end drops the cap", body(manager, "private fun endAutoRun(").contains("overlayCap"))
+    }
+
+    @Test
+    fun resumeFileIsConsumedBeforeTheMigrationScreenEarlyReturn() {
+        val consume = activity.indexOf("ResumeStore.forContext(this).consume(")
+        val migrationReturn = activity.indexOf("if (!migrationReady && !forceViewOnlyMode)")
+        assertTrue(consume >= 0 && migrationReturn >= 0)
+        assertTrue("a leftover resume.json must not replay on a later launch", consume < migrationReturn)
+        assertTrue("consumed exactly once", activity.indexOf("ResumeStore.forContext(this).consume(", consume + 1) < 0)
+    }
+
+    @Test
     fun selfInstallFailureClearsTheResumeFileAndLogs() {
         val failed = body(manager, "private fun autoStepFailed(")
         assertTrue(failed.contains("ResumeStore.forContext(activity).clear()"))

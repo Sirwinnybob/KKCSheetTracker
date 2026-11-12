@@ -266,6 +266,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // After a self-update relaunch: put the user back where they were (file is always deleted).
+        // Consumed before the migration screen's early return so a leftover file never replays on a later launch.
+        ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())?.let(ResumeRequests::post)
         val migrationMarkerPath = File(basePath, ".appupdates/migration_complete.json")
         val migrationReady = migrationMarkerPath.isFile
         val persistedViewOnlyOptIn = prefs.getBoolean("allow_view_only_without_migration", false)
@@ -393,8 +396,6 @@ class MainActivity : ComponentActivity() {
         }
         handleNotificationIntent(intent)
         if (savedInstanceState == null) handleKkcNavIntent(intent)
-        // After a self-update relaunch: put the user back where they were (file is always deleted).
-        ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())?.let(ResumeRequests::post)
         scanCoordinator.refresh(RefreshReason.APP_START, force = true)
 
         setContent {

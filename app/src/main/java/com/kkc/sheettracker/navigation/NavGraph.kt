@@ -1293,6 +1293,15 @@ private fun MultiBackStackNavigation(
                 kotlinx.coroutines.withTimeoutOrNull(5_000L) {
                     androidx.compose.runtime.snapshotFlow { jobsBackStack }.first { it != null }
                 }
+                // A job deleted or archived since the snapshot: stay on the Jobs root.
+                val patterns = runCatching { routePatterns(jobsNavController.graph) }.getOrDefault(emptyList())
+                val jobExists = withContext(Dispatchers.IO) {
+                    shouldReplayJobsRoute(route, patterns) { folder -> File(basePath, folder).isDirectory }
+                }
+                if (!jobExists) {
+                    com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_job_missing route=$route")
+                    return@ResumeReplayEffect
+                }
                 runCatching { jobsNavController.navigate(route) }
                     .onFailure { com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
             }
@@ -4201,13 +4210,28 @@ private fun LegacySingleStackNavigation(
         ResumeReplayEffect(visibleDestinations = visibleDestinations) { tab, route ->
             // Same navigation the bottom bar uses; deep Jobs routes go on top of the Jobs root so
             // Back lands on the list. Any failure leaves the app wherever the tab switch landed.
+            // The NavHost sits inside Scaffold content, so its graph may not exist yet on the first frame.
+            val graphReady = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                androidx.compose.runtime.snapshotFlow { backStackEntry }.first { it != null }
+            }
+            if (graphReady == null) {
+                com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_graph_not_ready route=$route")
+                return@ResumeReplayEffect
+            }
+            val deepJobsRoute = tab == TopLevelTab.JOBS && route != TopLevelTab.JOBS.route
+            val patterns = if (deepJobsRoute) runCatching { routePatterns(navController.graph) }.getOrDefault(emptyList()) else emptyList()
+            // A job deleted or archived since the snapshot: replay only to the Jobs root.
+            val jobExists = !deepJobsRoute || withContext(Dispatchers.IO) {
+                shouldReplayJobsRoute(route, patterns) { folder -> File(basePath, folder).isDirectory }
+            }
+            if (!jobExists) com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_job_missing route=$route")
             runCatching {
                 navController.navigate(tab.route) {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = false }
                     launchSingleTop = true
                     restoreState = false
                 }
-                if (tab == TopLevelTab.JOBS && route != TopLevelTab.JOBS.route) navController.navigate(route)
+                if (deepJobsRoute && jobExists) navController.navigate(route)
             }.onFailure { com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
         }
 

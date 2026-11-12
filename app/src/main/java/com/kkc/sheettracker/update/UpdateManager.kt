@@ -72,6 +72,8 @@ class UpdateManager(
         private const val FEED_MANIFEST_FILE = "manifest.json"
         private const val FEED_APPS_DIR = "apps"
         private const val EMERGENCY_NOTICE_MS = 3_000L
+        // The overlay goes away once the first install is committed; this caps it whatever happens.
+        private const val EMERGENCY_OVERLAY_MAX_MS = 60_000L
         // An unattended step that never reports back (e.g. a system confirm dialog left open) must not hold the guard forever.
         private const val AUTO_STEP_TIMEOUT_MS = 10 * 60_000L
         // After a manual single-app install, give its installer time before an auto run may start.
@@ -323,6 +325,8 @@ class UpdateManager(
     private class AutoRun(val urgency: UpdateUrgency, val urgencyByPackage: Map<String, UpdateUrgency>) {
         var queue: UpdateAllQueue? = null
         var timeout: Runnable? = null
+        /** Hides the Emergency overlay after [EMERGENCY_OVERLAY_MAX_MS] even if no install has been committed. */
+        var overlayCap: Runnable? = null
         /** A step failed; the run skips it, and the end of the run triggers no immediate rescan (no tight retry loop). */
         var anyFailed = false
         val current: UpdateStep? get() = queue?.current
@@ -392,7 +396,12 @@ class UpdateManager(
     private fun startAutoRun(run: AutoRun, steps: List<UpdateStep>) {
         autoRun = run
         val emergency = run.urgency == UpdateUrgency.EMERGENCY
-        if (emergency) emergencyInstalling = true
+        if (emergency) {
+            emergencyInstalling = true
+            val cap = Runnable { hideEmergencyOverlay(run) }
+            run.overlayCap = cap
+            mainHandler.postDelayed(cap, EMERGENCY_OVERLAY_MAX_MS)
+        }
         AppLog.d(TAG, "Auto-install ${run.urgency}: ${steps.joinToString { "${it.packageName}->${it.targetVersionCode}" }}")
         Thread {
             var verified = emptyList<UpdateStep>()
@@ -501,7 +510,11 @@ class UpdateManager(
             step.apkFile,
             targetPackage = step.packageName,
             interactive = false,
-            onLaunched = { queue.launched = true },
+            onLaunched = {
+                queue.launched = true
+                // The ~3 s notice has been shown; the rest of the run continues without blocking the screen.
+                hideEmergencyOverlay(run)
+            },
             onFailed = { message ->
                 if (autoRun === run && run.current == step) autoStepFailed(run, step.packageName, message)
             },
@@ -560,10 +573,19 @@ class UpdateManager(
         advanceAutoRun(run, AutoStepResult.FAILED, packageName)
     }
 
+    /** Main thread: hides the Emergency overlay for [run] (no-op once another run owns the screen). */
+    private fun hideEmergencyOverlay(run: AutoRun) {
+        run.overlayCap?.let(mainHandler::removeCallbacks)
+        run.overlayCap = null
+        if (autoRun === run) emergencyInstalling = false
+    }
+
     /** Ends [run] however it finished: hides the overlay and releases the guard it won. */
     private fun endAutoRun(run: AutoRun) {
         if (autoRun !== run) return
         run.timeout?.let(mainHandler::removeCallbacks)
+        run.overlayCap?.let(mainHandler::removeCallbacks)
+        run.overlayCap = null
         autoRun = null
         emergencyInstalling = false
         installGuard.finish()
