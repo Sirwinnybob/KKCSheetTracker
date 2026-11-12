@@ -4,7 +4,10 @@ import org.json.JSONObject
 
 enum class UpdateUrgency { GENERAL, EMERGENCY }
 
-/** One `stable` entry of the update feed's `manifest.json`, as written by `tools\publish_app_update.ps1`. */
+/**
+ * One `stable` entry of the update feed's `manifest.json`, as written by `tools\publish_app_update.ps1`.
+ * [minRequiredVersionCode] is 0 for entries without the publisher's `update` marker (legacy entries).
+ */
 internal data class FeedEntry(
     val packageName: String,
     val versionCode: Long,
@@ -14,6 +17,7 @@ internal data class FeedEntry(
 )
 
 private const val STABLE_CHANNEL = "stable"
+private const val UPDATE_MARKER = "update"
 
 /**
  * Parses the feed manifest into `stable` entries keyed by package name. The file arrives via
@@ -29,7 +33,9 @@ internal fun parseFeedManifest(text: String): Map<String, FeedEntry> {
             val entry = FeedEntry(
                 packageName = app.getString("packageName"),
                 versionCode = app.getLong("versionCode"),
-                minRequiredVersionCode = app.getLong("minRequiredVersionCode"),
+                // Only entries with the publisher's `update` marker carry a meaningful floor; legacy
+                // entries wrote minRequiredVersionCode == versionCode and must classify General.
+                minRequiredVersionCode = if (app.has(UPDATE_MARKER)) app.getLong("minRequiredVersionCode") else 0L,
                 sha256 = app.getString("sha256"),
                 apkFile = app.getString("apkFile"),
             )

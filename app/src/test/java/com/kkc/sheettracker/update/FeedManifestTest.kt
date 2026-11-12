@@ -16,9 +16,11 @@ class FeedManifestTest {
         channel: String = "stable",
         sha: String = "abc123",
         apkFile: String = "kkc-90114.apk",
+        update: String? = "General",
     ): String =
         """{"packageName":"$packageName","versionCode":$versionCode,"versionName":"9.1.14",""" +
             """"apkFile":"$apkFile","sha256":"$sha","minRequiredVersionCode":$minRequired,""" +
+            (if (update != null) """"update":"$update",""" else "") +
             """"rolloutChannel":"$channel","publishedAt":"2026-11-12T00:00:00Z","allowDowngrade":false}"""
 
     private fun manifest(vararg apps: String): String = """{"apps":[${apps.joinToString(",")}]}"""
@@ -44,6 +46,25 @@ class FeedManifestTest {
             FeedEntry(pkg, 90114L, 90100L, "abc123", "kkc-90114.apk"),
             result.getValue(pkg),
         )
+    }
+
+    @Test
+    fun legacyEntryWithoutUpdateMarkerIgnoresFloorAndClassifiesGeneral() {
+        // Old publisher wrote minRequiredVersionCode == versionCode and no `update` marker.
+        val parsed = parseFeedManifest(manifest(appJson(versionCode = 90114, minRequired = 90114, update = null)))
+        val entry = parsed.getValue(pkg)
+
+        assertEquals(0L, entry.minRequiredVersionCode)
+        assertEquals(UpdateUrgency.GENERAL, classifyUpdate(90100, 90114, entry))
+    }
+
+    @Test
+    fun markedEmergencyEntryClassifiesEmergency() {
+        val parsed = parseFeedManifest(manifest(appJson(versionCode = 90114, minRequired = 90114, update = "Emergency")))
+        val entry = parsed.getValue(pkg)
+
+        assertEquals(90114L, entry.minRequiredVersionCode)
+        assertEquals(UpdateUrgency.EMERGENCY, classifyUpdate(90100, 90114, entry))
     }
 
     @Test

@@ -56,12 +56,14 @@ try {
     # General/Emergency flag: General carries the previous floor forward, Emergency raises it to the new version.
     $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
     Assert-That ($entry.minRequiredVersionCode -eq 0) 'First/default General publishes must keep minRequiredVersionCode at 0'
+    Assert-That ($entry.update -eq 'General') 'General publish must mark the entry update=General'
     $arguments.VersionCode = 4
     $arguments.VersionName = '1.0.4'
     & $Publisher @arguments -Update Emergency
     $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
     $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
     Assert-That ($entry.minRequiredVersionCode -eq 4) 'Emergency publish must set minRequiredVersionCode to its versionCode'
+    Assert-That ($entry.update -eq 'Emergency') 'Emergency publish must mark the entry update=Emergency'
     $arguments.VersionCode = 5
     $arguments.VersionName = '1.0.5'
     & $Publisher @arguments -Update General
@@ -76,6 +78,21 @@ try {
     Assert-That $failed 'Invalid -Update value was accepted'
     $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
     Assert-That (@($manifest.apps | Where-Object packageName -eq $package)[0].versionCode -eq 5) 'Rejected -Update value changed the manifest'
+
+    # Legacy entries (old publisher, no update marker, minRequiredVersionCode == versionCode) must not carry their floor.
+    $legacyPackage = 'com.example.legacy'
+    $manifest.apps = @($manifest.apps) + @([pscustomobject]@{
+        packageName=$legacyPackage; versionCode=7; versionName='1.0.7'; apkFile='legacy-7.apk'; sha256='00'
+        minRequiredVersionCode=7; rolloutChannel='stable'; publishedAt='2026-11-01T00:00:00Z'; allowDowngrade=$false
+    })
+    $manifest | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath (Join-Path $feed 'manifest.json') -Encoding UTF8
+    & $Publisher -SourceApk $source -FeedRoot $feed -PackageName $legacyPackage -VersionCode 8 -VersionName '1.0.8'
+    $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
+    $entry = @($manifest.apps | Where-Object packageName -eq $legacyPackage)[0]
+    Assert-That ($entry.versionCode -eq 8) 'General publish over a legacy entry did not publish v8'
+    Assert-That ($entry.minRequiredVersionCode -eq 0) 'General publish must ignore a legacy (unmarked) entry floor'
+    Assert-That ($entry.update -eq 'General') 'General publish over a legacy entry must add update=General'
+    Assert-That (@($manifest.apps | Where-Object packageName -eq $package)[0].minRequiredVersionCode -eq 4) 'Publishing another package changed this floor'
 
     # The publisher no longer accepts bridge-output parameters.
     $bridgeArguments = @{
