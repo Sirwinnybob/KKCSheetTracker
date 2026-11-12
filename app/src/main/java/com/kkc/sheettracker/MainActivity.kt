@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import android.content.Intent
 import android.net.Uri
@@ -59,6 +60,7 @@ import com.kkc.sheettracker.data.TrackerLamportClock
 import com.kkc.sheettracker.data.models.RefreshReason
 import com.kkc.sheettracker.data.ClockInState
 import com.kkc.sheettracker.data.IdleActivityTracker
+import com.kkc.sheettracker.data.InputResetThrottle
 import com.kkc.sheettracker.data.IdlePhase
 import com.kkc.sheettracker.data.IdlePowerSaveConfig
 import com.kkc.sheettracker.data.IdlePowerSaveStore
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var supplySubscriptionManager: SupplySubscriptionManager
     private var supplyLiveClient: SupplyLiveClient? = null
     private lateinit var idleActivityTracker: IdleActivityTracker
+    private val idleInputThrottle = InputResetThrottle()
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -723,14 +726,24 @@ class MainActivity : ComponentActivity() {
 
     // onUserInteraction only fires on touch-down; the perf monitor needs every touch/key event so a
     // long scroll or 3D orbit is not mistaken for "the user is idle and the screen keeps redrawing".
+    // Touch moves and keys also keep the idle tracker (General auto-update gate, dimming) active,
+    // throttled to once a second. Input inside dialog windows never reaches these overrides.
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         CpuSpikeMonitor.noteUserInput()
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_MOVE) noteThrottledInteraction()
         return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         CpuSpikeMonitor.noteUserInput()
+        noteThrottledInteraction()
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun noteThrottledInteraction() {
+        if (::idleActivityTracker.isInitialized && idleInputThrottle.shouldReset(SystemClock.elapsedRealtime())) {
+            idleActivityTracker.reset()
+        }
     }
 
     override fun onStart() {

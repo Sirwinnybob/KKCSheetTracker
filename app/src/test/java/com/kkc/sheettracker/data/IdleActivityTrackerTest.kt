@@ -17,6 +17,40 @@ class IdleActivityTrackerTest {
     )
 
     @Test
+    fun `input reset throttle passes the first event then at most once per interval`() {
+        val throttle = InputResetThrottle(intervalMs = 1_000L)
+        assertTrue(throttle.shouldReset(nowMs = 10_000L))
+        assertEquals(false, throttle.shouldReset(nowMs = 10_500L))
+        assertEquals(false, throttle.shouldReset(nowMs = 10_999L))
+        assertTrue(throttle.shouldReset(nowMs = 11_000L))
+        assertEquals(false, throttle.shouldReset(nowMs = 11_001L))
+    }
+
+    @Test
+    fun `input reset throttle passes the first event even at clock zero`() {
+        assertTrue(InputResetThrottle(intervalMs = 1_000L).shouldReset(nowMs = 0L))
+    }
+
+    @Test
+    fun `main activity resets idle on keys and touch moves through the throttle`() {
+        val activity = com.kkc.sheettracker.testutil.SourceFiles
+            .mainSource("com/kkc/sheettracker/MainActivity.kt").readText()
+        fun override(signature: String): String {
+            val start = activity.indexOf(signature)
+            assertTrue("missing $signature", start >= 0)
+            return activity.substring(start, activity.indexOf("\n    }", start))
+        }
+        val touch = override("override fun dispatchTouchEvent(")
+        assertTrue("perf monitor unchanged", touch.contains("CpuSpikeMonitor.noteUserInput()"))
+        assertTrue("touch MOVE resets idle", touch.contains("MotionEvent.ACTION_MOVE") && touch.contains("noteThrottledInteraction()"))
+        val key = override("override fun dispatchKeyEvent(")
+        assertTrue("perf monitor unchanged", key.contains("CpuSpikeMonitor.noteUserInput()"))
+        assertTrue("keys reset idle", key.contains("noteThrottledInteraction()"))
+        val note = override("private fun noteThrottledInteraction(")
+        assertTrue(note.contains("idleInputThrottle.shouldReset(") && note.contains("idleActivityTracker.reset()"))
+    }
+
+    @Test
     fun `stays active before idle timeout`() {
         assertEquals(IdlePhase.ACTIVE, computeIdlePhase(elapsedMs = 4_000L, config = config))
     }

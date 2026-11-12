@@ -26,6 +26,21 @@ internal fun computeIdlePhase(elapsedMs: Long, config: IdlePowerSaveConfig): Idl
 }
 
 /**
+ * Lets high-rate input (touch moves, key repeats) reset idle at most once per [intervalMs]. The first
+ * event always passes. Not thread-safe: call from the main thread only.
+ */
+class InputResetThrottle(private val intervalMs: Long = 1_000L) {
+    private var lastPassedAtMs: Long? = null
+
+    fun shouldReset(nowMs: Long): Boolean {
+        val last = lastPassedAtMs
+        if (last != null && nowMs - last < intervalMs) return false
+        lastPassedAtMs = nowMs
+        return true
+    }
+}
+
+/**
  * Ticks once a second comparing elapsed time since [reset] against [config]'s two thresholds.
  * [reset] itself also recomputes synchronously so a touch reverts phase to ACTIVE immediately,
  * without waiting for the next tick.
