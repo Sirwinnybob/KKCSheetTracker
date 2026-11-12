@@ -1,56 +1,79 @@
 package com.kkc.sheettracker.update
 
 import com.kkc.sheettracker.testutil.SourceFiles
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Document
+import org.w3c.dom.Element
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class PackageInstallerSilentUpdateWiringTest {
 
-    private fun readManifest(): String {
+    private val androidNs = "http://schemas.android.com/apk/res/android"
+
+    private fun manifestFile(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
-        var manifestFile: File? = null
         repeat(6) {
             val candidate = File(dir, "app/src/main/AndroidManifest.xml")
-            if (candidate.exists()) {
-                manifestFile = candidate
-                return@repeat
-            }
+            if (candidate.exists()) return candidate
             dir = dir.parentFile ?: return@repeat
         }
-        return manifestFile?.readText() ?: error("Could not find AndroidManifest.xml")
+        error("Could not find AndroidManifest.xml")
+    }
+
+    private fun readManifestDocument(): Document {
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        return factory.newDocumentBuilder().parse(manifestFile())
+    }
+
+    private fun Element.androidAttr(name: String): String = getAttributeNS(androidNs, name)
+
+    private fun Element.children(tag: String): List<Element> {
+        val nodes = getElementsByTagName(tag)
+        return (0 until nodes.length).map { nodes.item(it) as Element }
+    }
+
+    private fun usesPermissions(doc: Document): Set<String> =
+        doc.documentElement.children("uses-permission").map { it.androidAttr("name") }.toSet()
+
+    private fun receiver(doc: Document, className: String): Element {
+        val matches = doc.documentElement.children("receiver").filter {
+            it.androidAttr("name") == ".update.$className" ||
+                it.androidAttr("name") == "com.kkc.sheettracker.update.$className"
+        }
+        assertEquals("Manifest must register exactly one $className", 1, matches.size)
+        return matches.single()
     }
 
     @Test
     fun manifestDeclaresSilentUpdatePermissionAndReceiver() {
-        val manifest = readManifest()
+        val doc = readManifestDocument()
 
         assertTrue(
             "Manifest must declare UPDATE_PACKAGES_WITHOUT_USER_ACTION",
-            manifest.contains("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION")
+            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in usesPermissions(doc)
         )
-        assertTrue(
-            "Manifest must register PackageInstallReceiver",
-            manifest.contains("com.kkc.sheettracker.update.PackageInstallReceiver") ||
-                manifest.contains(".update.PackageInstallReceiver")
-        )
+        assertEquals("false", receiver(doc, "PackageInstallReceiver").androidAttr("exported"))
     }
 
     @Test
     fun manifestDeclaresOverlayPermissionAndAppUpdatedReceiver() {
-        val manifest = readManifest()
+        val doc = readManifestDocument()
 
         assertTrue(
             "Manifest must declare SYSTEM_ALERT_WINDOW so the app can reopen itself after an update",
-            manifest.contains("android.permission.SYSTEM_ALERT_WINDOW")
+            "android.permission.SYSTEM_ALERT_WINDOW" in usesPermissions(doc)
         )
+        val updated = receiver(doc, "AppUpdatedReceiver")
+        assertEquals("AppUpdatedReceiver must not be exported", "false", updated.androidAttr("exported"))
+        val actions = updated.children("intent-filter").flatMap { filter ->
+            filter.children("action").map { it.androidAttr("name") }
+        }
         assertTrue(
-            "Manifest must register AppUpdatedReceiver",
-            manifest.contains(".update.AppUpdatedReceiver")
-        )
-        assertTrue(
-            "AppUpdatedReceiver must listen for MY_PACKAGE_REPLACED",
-            manifest.contains("android.intent.action.MY_PACKAGE_REPLACED")
+            "MY_PACKAGE_REPLACED must sit inside AppUpdatedReceiver's <intent-filter>",
+            "android.intent.action.MY_PACKAGE_REPLACED" in actions
         )
     }
 

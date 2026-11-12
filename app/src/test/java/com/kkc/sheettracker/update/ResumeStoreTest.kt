@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.update
 
+import com.kkc.sheettracker.testutil.SourceFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -72,6 +73,25 @@ class ResumeStoreTest {
         assertFalse(shouldRelaunchAfterUpdate(snapshot, 90114L))
         assertFalse(shouldRelaunchAfterUpdate(snapshot, 90113L))
         assertTrue(shouldRelaunchAfterUpdate(snapshot, 90115L))
+    }
+
+    @Test
+    fun versionRuleAppliesOnlyToANewerInstall() {
+        val snapshot = ResumeSnapshot(90114L, "jobs", "job/530a")
+        assertTrue(resumeAppliesAfterUpdate(snapshot, 90115L))
+        assertFalse(resumeAppliesAfterUpdate(snapshot, 90114L))
+        assertFalse(resumeAppliesAfterUpdate(snapshot, 90113L))
+    }
+
+    @Test
+    fun consumeAndRelaunchShareOneVersionRule() {
+        val store = SourceFiles.mainSource("com/kkc/sheettracker/update/ResumeStore.kt").readText()
+        val receiver = SourceFiles.mainSource("com/kkc/sheettracker/update/AppUpdatedReceiver.kt").readText()
+        val comparison = Regex("""installedVersionCode\s*>\s*\w+\.fromVersionCode""")
+
+        assertEquals("the comparison lives in exactly one place", 1, comparison.findAll(store + receiver).count())
+        assertTrue(store.substringAfter("fun consume(").substringBefore("\n    }").contains("resumeAppliesAfterUpdate("))
+        assertTrue(receiver.substringAfter("fun shouldRelaunchAfterUpdate(").substringBefore("\n\n").contains("resumeAppliesAfterUpdate("))
     }
 
     @Test

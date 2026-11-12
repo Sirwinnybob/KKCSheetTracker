@@ -16,6 +16,13 @@ import kotlinx.coroutines.flow.getAndUpdate
 data class ResumeSnapshot(val fromVersionCode: Long, val tab: String, val route: String)
 
 /**
+ * The one version rule for a resume snapshot: it applies only when the installed build is newer than
+ * the build that wrote it. Shared by [ResumeStore.consume] and [shouldRelaunchAfterUpdate].
+ */
+fun resumeAppliesAfterUpdate(snapshot: ResumeSnapshot, installedVersionCode: Long): Boolean =
+    installedVersionCode > snapshot.fromVersionCode
+
+/**
  * Persists a [ResumeSnapshot] across a self-update. The file never expires; staleness is prevented
  * only by [consume], which always deletes the file and returns the snapshot only when the installed
  * version is newer than the one that wrote it.
@@ -29,10 +36,10 @@ class ResumeStore(private val file: File) {
             .put(KEY_ROUTE, s.route)
         file.absoluteFile.parentFile?.mkdirs()
         val tmp = File(file.absoluteFile.parentFile, file.name + ".tmp")
-        tmp.writeText(json.toString())
         val source = tmp.toPath()
         val target = file.toPath()
         try {
+            tmp.writeText(json.toString())
             try {
                 Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } catch (_: AtomicMoveNotSupportedException) {
@@ -47,7 +54,7 @@ class ResumeStore(private val file: File) {
     fun consume(installedVersionCode: Long): ResumeSnapshot? {
         val snapshot = peek()
         file.delete()
-        return snapshot?.takeIf { installedVersionCode > it.fromVersionCode }
+        return snapshot?.takeIf { resumeAppliesAfterUpdate(it, installedVersionCode) }
     }
 
     /** Reads the snapshot without deleting the file; null when missing or unreadable. */

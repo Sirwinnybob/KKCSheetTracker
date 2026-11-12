@@ -10,12 +10,15 @@ import com.kkc.sheettracker.logging.AppLog
 
 /** Same version rule as [ResumeStore.consume]: a leftover snapshot from this or a newer build must not relaunch. */
 fun shouldRelaunchAfterUpdate(snapshot: ResumeSnapshot?, installedVersionCode: Long): Boolean =
-    snapshot != null && installedVersionCode > snapshot.fromVersionCode
+    snapshot != null && resumeAppliesAfterUpdate(snapshot, installedVersionCode)
 
 /**
- * After a self-update the system kills the app and does not reopen it. When a resume snapshot is
- * waiting, reopen [MainActivity]; MainActivity consumes the snapshot itself. Starting an activity from
- * the background is only allowed while the app holds SYSTEM_ALERT_WINDOW.
+ * After a self-update the system kills the app and does not reopen it. On `MY_PACKAGE_REPLACED` this
+ * receiver peeks (does not consume) the resume snapshot and reopens [MainActivity] only when
+ * [shouldRelaunchAfterUpdate] passes, i.e. the snapshot exists and the now-installed build is newer than
+ * the build that wrote it; a leftover snapshot from this or a newer build never relaunches. MainActivity
+ * consumes the snapshot itself. Starting an activity from the background is only allowed while the app
+ * holds SYSTEM_ALERT_WINDOW, so without it the receiver only logs.
  */
 class AppUpdatedReceiver : BroadcastReceiver() {
 
