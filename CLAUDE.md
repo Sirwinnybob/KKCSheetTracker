@@ -87,6 +87,39 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   in the same session. Contract changes update both `KkcNavBarContract.kt` files and both
   `KkcNavBarContractTest` CANONICAL_KEYS lists, and bump `VERSION` on both sides.
 
+## Auto-update (General / Emergency)
+
+- Feed: `Y:\Ready Jobs\.appupdates\apps\manifest.json`, `stable` entries with `packageName`, `versionCode`,
+  `minRequiredVersionCode`, `sha256`, `apkFile` (`update/FeedManifest.kt`). Tablets read it plus the APK folder;
+  missing/unreadable manifest = General, no hash check; an APK whose SHA-256 contradicts it is dropped.
+- Urgency rule per package: installed `< minRequiredVersionCode` = Emergency; else installed `< versionCode` = General.
+  `deploy_update.ps1 -Update General|Emergency` (default General): Emergency sets `minRequiredVersionCode =
+  versionCode`; General carries the previous entry's value forward so a missed emergency stays urgent.
+- Canonical `tools\publish_app_update.ps1` + `deploy_update.ps1` live here; copies that MUST change in the same
+  session: `C:\Scripts\Hours Tracker\AndroidApp\tools\publish_app_update.ps1` + `deploy_release.ps1`,
+  `C:\Scripts\Assimp\AssimpAndroid\tools\publish_app_update.ps1` + `deploy_update.ps1`,
+  `C:\Scripts\VNCCast\tools\publish_app_update.ps1` + `deploy-android.ps1`. `tools\tests\DeploymentScripts.Tests.ps1`
+  and `PublishAppUpdate.Tests.ps1` guard them.
+- Tablet: only while the app is started. Scan on open + every `UPDATE_RESCAN_INTERVAL_MS` (20 min);
+  `MainActivity` calls `UpdateManager.autoInstallTick` every `AUTO_INSTALL_TICK_MS` (5 s). Emergency installs on the
+  next tick; General waits for idle (`AutoUpdatePolicy.kt`: `IdlePhase != ACTIVE`; with idle power-save off, 5 min
+  no touch, `IDLE_FALLBACK_MS`). Companion apps first, Sheet Tracker last; a failed companion is skipped.
+  Needs install-unknown-apps permission (never opens that screen unattended). Failure: toast, log, retry after next scan.
+- Emergency shows `EmergencyUpdateOverlay` (`UpdateManager.emergencyInstalling`) for `EMERGENCY_NOTICE_MS` = 3 s.
+- `PreInstallFlush` (registry of synchronous save hooks) runs before the batch and again right before the Sheet
+  Tracker step; a failed hook postpones General, Emergency installs anyway. Registered: `clock-in`, `pdf-markup`
+  (`MainActivity`), `hardwoods-progress` (`NavGraph`). New unsaved-state stores must register a quick hook here.
+- Resume: `ResumeStore` writes `filesDir/resume.json` (`fromVersionCode`, `tab`, `route`) only right before the
+  Sheet Tracker install; `ResumeContext` (kept by the nav hosts) supplies tab/route. Never expires; instead
+  `consume` always deletes it and honors it only if installed version > `fromVersionCode`; a failed install clears it.
+  `AppUpdatedReceiver` (MY_PACKAGE_REPLACED) reopens `MainActivity` only with `SYSTEM_ALERT_WINDOW` ("Appear on top",
+  asked by `OverlayPermissionPrompt`, at most daily). `MainActivity` posts the snapshot to `ResumeRequests`;
+  `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids only; no zoom, scroll or drafts.
+- Install log: `Y:\Ready Jobs\.appupdates\<tabletId>\install-log.ndjson` (`timestamp`, `packageName`, `result`,
+  `versionCode`, `urgency`, `error`).
+- Bootstrap: tablets on a build older than this feature need one manual update; after that it is automatic.
+  On-tablet verification: `docs/superpowers/plans/2026-11-12-auto-update-device-checklist.md`.
+
 ## Smart mix order
 
 - `com.kkc.sheettracker.data.mixorder` owns sheet geometry, qualification, scoring, learning records, training, and consolidation.
