@@ -92,4 +92,44 @@ class AutoUpdatePolicyTest {
         now = 9_000L
         assertEquals(500L, tracker.msSinceInteraction())
     }
+
+    // ── Auto run state machine ──
+
+    @Test
+    fun successContinuesWhileStepsRemain() {
+        assertEquals(AutoRunNext.NEXT_STEP, nextAutoStepAfter(AutoStepResult.SUCCESS, isSelf = false, hasNext = true))
+        assertEquals(AutoRunNext.END, nextAutoStepAfter(AutoStepResult.SUCCESS, isSelf = false, hasNext = false))
+        assertEquals(AutoRunNext.END, nextAutoStepAfter(AutoStepResult.SUCCESS, isSelf = true, hasNext = false))
+    }
+
+    @Test
+    fun failedExternalStepIsSkippedSoSheetTrackerStillInstalls() {
+        assertEquals(AutoRunNext.NEXT_STEP, nextAutoStepAfter(AutoStepResult.FAILED, isSelf = false, hasNext = true))
+        assertEquals(AutoRunNext.END, nextAutoStepAfter(AutoStepResult.FAILED, isSelf = false, hasNext = false))
+    }
+
+    @Test
+    fun failedSelfStepEndsTheRun() {
+        assertEquals(AutoRunNext.END, nextAutoStepAfter(AutoStepResult.FAILED, isSelf = true, hasNext = true))
+        assertEquals(AutoRunNext.END, nextAutoStepAfter(AutoStepResult.FAILED, isSelf = true, hasNext = false))
+    }
+
+    @Test
+    fun generalSelfStepNeedsACleanFlushAndAFreshIdleTablet() {
+        val idle = snapshot(phase = IdlePhase.DIMMED)
+        assertTrue(mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), idle))
+        assertFalse("flush failed", mayInstallSelfStep(UpdateUrgency.GENERAL, listOf("pdf-markup"), idle))
+        assertFalse("user came back", mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), snapshot(phase = IdlePhase.ACTIVE)))
+        assertFalse("no snapshot available", mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), null))
+        assertFalse(
+            "idle save off and touched recently",
+            mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), snapshot(idleSaveEnabled = false, msSinceInteraction = 1_000L))
+        )
+    }
+
+    @Test
+    fun emergencySelfStepInstallsEvenWhenBusyOrFlushFailed() {
+        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, listOf("clock-in"), snapshot(phase = IdlePhase.ACTIVE)))
+        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, emptyList(), null))
+    }
 }

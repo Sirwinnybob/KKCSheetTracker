@@ -335,17 +335,20 @@ class MainActivity : ComponentActivity() {
         idleActivityTracker = IdleActivityTracker(config = idlePowerSaveConfig)
         idleActivityTracker.start()
         // Auto-install: Emergency goes on the next tick, General waits for idle (UpdateManager decides).
+        // The provider also lets a General run re-check idle right before the Sheet Tracker step.
+        val currentIdleSnapshot = {
+            IdleSnapshot(
+                phase = idleActivityTracker.phase.value,
+                idleSaveEnabled = idlePowerSaveConfig.value.enabled,
+                msSinceInteraction = idleActivityTracker.msSinceInteraction()
+            )
+        }
+        updateManager.idleSnapshotProvider = currentIdleSnapshot
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     delay(AUTO_INSTALL_TICK_MS)
-                    updateManager.autoInstallTick(
-                        IdleSnapshot(
-                            phase = idleActivityTracker.phase.value,
-                            idleSaveEnabled = idlePowerSaveConfig.value.enabled,
-                            msSinceInteraction = idleActivityTracker.msSinceInteraction()
-                        )
-                    )
+                    updateManager.autoInstallTick(currentIdleSnapshot())
                 }
             }
         }

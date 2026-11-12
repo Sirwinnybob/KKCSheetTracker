@@ -78,11 +78,34 @@ class AutoInstallWiringTest {
     fun runFlushesOffMainThenInstallsSilently() {
         assertTrue(manager.contains("PreInstallFlush.runAll()"))
         assertTrue(manager.contains("emergencyInstalling = true"))
-        val step = body(manager, "private fun launchAutoStep(")
+        val step = body(manager, "private fun installAutoStep(")
         val write = step.indexOf(".write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()))")
         val install = step.indexOf("installApk(")
         assertTrue("resume file written before the self install", write in 0 until install)
         assertTrue("auto steps install non-interactively", step.contains("interactive = false"))
+    }
+
+    @Test
+    fun selfStepFlushesAgainAndRechecksIdleRightBeforeInstalling() {
+        val launch = body(manager, "private fun launchAutoStep(")
+        val flush = launch.indexOf("PreInstallFlush.runAll()")
+        val gate = launch.indexOf("mayInstallSelfStep(")
+        val install = launch.lastIndexOf("installAutoStep(")
+        assertTrue("fresh flush on a worker thread", flush >= 0 && launch.substring(0, flush).contains("Thread {"))
+        assertTrue("gate after the flush, install after the gate", flush < gate && gate < install)
+        assertTrue("fresh idle snapshot", launch.contains("idleSnapshotProvider?.invoke()"))
+        assertTrue("postponed run retries after the next scan", launch.contains("autoRetryAfterScan = true"))
+        assertTrue(activity.contains("updateManager.idleSnapshotProvider = "))
+    }
+
+    @Test
+    fun failedStepAdvancesThroughThePureDecision() {
+        val failed = body(manager, "private fun autoStepFailed(")
+        assertTrue(failed.contains("autoRetryAfterScan = true"))
+        assertTrue("a failed companion app does not end the run by itself", failed.contains("advanceAutoRun(run, AutoStepResult.FAILED"))
+        val advance = body(manager, "private fun advanceAutoRun(")
+        assertTrue(advance.contains("nextAutoStepAfter("))
+        assertTrue("no immediate rescan after a failure", advance.contains("if (!run.anyFailed) checkForUpdates("))
     }
 
     @Test

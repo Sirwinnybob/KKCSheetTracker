@@ -322,8 +322,14 @@ class UpdateManager(
     private class AutoRun(val urgency: UpdateUrgency, val urgencyByPackage: Map<String, UpdateUrgency>) {
         var queue: UpdateAllQueue? = null
         var timeout: Runnable? = null
+        /** A step failed; the run skips it, and the end of the run triggers no immediate rescan (no tight retry loop). */
+        var anyFailed = false
         val current: UpdateStep? get() = queue?.current
     }
+
+    /** Current idle state, read right before the Sheet Tracker step of a General run. Set by MainActivity. */
+    @Volatile
+    internal var idleSnapshotProvider: (() -> IdleSnapshot)? = null
 
     /** Shared by manual Update All and auto runs: at most one install run at a time. */
     private val installGuard = InstallInFlightGuard()
@@ -441,6 +447,35 @@ class UpdateManager(
         val queue = run.queue ?: return endAutoRun(run)
         val step = queue.current ?: return endAutoRun(run)
         AppLog.d(TAG, "Auto-install step ${queue.position}/${queue.total}: ${step.packageName} -> ${step.targetVersionCode}")
+        if (step.packageName != activity.packageName) {
+            installAutoStep(run, queue, step)
+            return
+        }
+        // Companion installs may have taken minutes: flush again now (off the main thread) and, for
+        // General, make sure the tablet is still idle before the install replaces the process.
+        Thread {
+            val flushFailed = try {
+                PreInstallFlush.runAll()
+            } catch (t: Throwable) {
+                AppLog.e(TAG, "Pre-install flush threw", t)
+                listOf("flush")
+            }
+            activity.runOnUiThread {
+                if (autoRun !== run || run.current != step) return@runOnUiThread
+                val idle = idleSnapshotProvider?.invoke()
+                if (!mayInstallSelfStep(run.urgency, flushFailed, idle)) {
+                    AppLog.w(TAG, "Sheet Tracker auto-install postponed (flush failed: $flushFailed, idle: $idle)")
+                    autoRetryAfterScan = true
+                    endAutoRun(run)
+                    return@runOnUiThread
+                }
+                if (flushFailed.isNotEmpty()) AppLog.w(TAG, "Emergency install continues; flush failed for $flushFailed")
+                installAutoStep(run, queue, step)
+            }
+        }.apply { name = "AutoInstallSelfFlush"; isDaemon = true }.start()
+    }
+
+    private fun installAutoStep(run: AutoRun, queue: UpdateAllQueue, step: UpdateStep) {
         if (step.packageName == activity.packageName) {
             // This install replaces the process; the relaunch reads this file to put the user back.
             try {
@@ -471,16 +506,28 @@ class UpdateManager(
         run.timeout?.let(mainHandler::removeCallbacks)
         logInstallResult(packageName, "success", step.targetVersionCode, run.urgencyByPackage[packageName], null)
         pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != packageName }
-        if (queue.advance() == null) {
-            endAutoRun(run)
-            checkForUpdates(checkSelf = true)
-        } else {
-            launchAutoStep(run)
+        advanceAutoRun(run, AutoStepResult.SUCCESS, packageName)
+    }
+
+    private fun advanceAutoRun(run: AutoRun, result: AutoStepResult, packageName: String) {
+        val queue = run.queue ?: return endAutoRun(run)
+        val hasNext = queue.position < queue.total
+        when (nextAutoStepAfter(result, isSelf = packageName == activity.packageName, hasNext = hasNext)) {
+            AutoRunNext.NEXT_STEP -> {
+                queue.advance()
+                launchAutoStep(run)
+            }
+            AutoRunNext.END -> {
+                endAutoRun(run)
+                // After a failure the next regular scan is the retry point; rescanning now would retry at once.
+                if (!run.anyFailed) checkForUpdates(checkSelf = true)
+            }
         }
     }
 
     private fun autoStepFailed(run: AutoRun, packageName: String, message: String) {
         val step = run.current
+        run.anyFailed = true
         run.timeout?.let(mainHandler::removeCallbacks)
         AppLog.w(TAG, "Auto-install failed for $packageName: $message")
         logInstallResult(packageName, "failed", step?.targetVersionCode, run.urgencyByPackage[packageName], message)
@@ -493,8 +540,9 @@ class UpdateManager(
             }
         }
         Toast.makeText(activity, "Auto-update failed: ${step?.label ?: packageName} ($message)", Toast.LENGTH_LONG).show()
+        // Retried only after the next completed scan; a failed companion app is skipped for this run.
         autoRetryAfterScan = true
-        endAutoRun(run)
+        advanceAutoRun(run, AutoStepResult.FAILED, packageName)
     }
 
     /** Ends [run] however it finished: hides the overlay and releases the guard it won. */

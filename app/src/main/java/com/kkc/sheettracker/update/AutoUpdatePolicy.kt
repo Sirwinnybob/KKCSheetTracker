@@ -30,6 +30,31 @@ internal fun shouldInstallNow(batch: UpdateUrgency?, idle: IdleSnapshot): Boolea
     UpdateUrgency.GENERAL -> isIdleForUpdate(idle)
 }
 
+internal enum class AutoStepResult { SUCCESS, FAILED }
+
+internal enum class AutoRunNext { NEXT_STEP, END }
+
+/**
+ * What an unattended run does after a step. A failed companion app is skipped so it cannot block
+ * Sheet Tracker (always last); Sheet Tracker's own failure ends the run. (Manual Update All stops on any failure.)
+ */
+internal fun nextAutoStepAfter(result: AutoStepResult, isSelf: Boolean, hasNext: Boolean): AutoRunNext = when {
+    result == AutoStepResult.FAILED && isSelf -> AutoRunNext.END
+    hasNext -> AutoRunNext.NEXT_STEP
+    else -> AutoRunNext.END
+}
+
+/**
+ * Gate right before the Sheet Tracker install, which replaces the process. General needs a clean
+ * fresh flush and a tablet that is still idle ([idle] taken at that moment; null means unknown).
+ * Emergency installs regardless.
+ */
+internal fun mayInstallSelfStep(batch: UpdateUrgency, flushFailed: List<String>, idle: IdleSnapshot?): Boolean =
+    when (batch) {
+        UpdateUrgency.EMERGENCY -> true
+        UpdateUrgency.GENERAL -> flushFailed.isEmpty() && idle != null && isIdleForUpdate(idle)
+    }
+
 /** Lets only one install attempt run at a time. */
 internal class InstallInFlightGuard {
     private val inFlight = AtomicBoolean(false)
