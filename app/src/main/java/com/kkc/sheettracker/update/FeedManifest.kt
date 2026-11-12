@@ -1,0 +1,63 @@
+package com.kkc.sheettracker.update
+
+import org.json.JSONObject
+
+internal enum class UpdateUrgency { GENERAL, EMERGENCY }
+
+/** One `stable` entry of the update feed's `manifest.json`, as written by `tools\publish_app_update.ps1`. */
+internal data class FeedEntry(
+    val packageName: String,
+    val versionCode: Long,
+    val minRequiredVersionCode: Long,
+    val sha256: String,
+    val apkFile: String,
+)
+
+private const val STABLE_CHANNEL = "stable"
+
+/**
+ * Parses the feed manifest into `stable` entries keyed by package name. The file arrives via
+ * Syncthing, so it may be empty, partially written or BOM-prefixed; any failure yields an empty map.
+ */
+internal fun parseFeedManifest(text: String): Map<String, FeedEntry> {
+    return try {
+        val apps = JSONObject(text.removePrefix("﻿").trim()).getJSONArray("apps")
+        val entries = LinkedHashMap<String, FeedEntry>()
+        for (i in 0 until apps.length()) {
+            val app = apps.getJSONObject(i)
+            if (app.getString("rolloutChannel") != STABLE_CHANNEL) continue
+            val entry = FeedEntry(
+                packageName = app.getString("packageName"),
+                versionCode = app.getLong("versionCode"),
+                minRequiredVersionCode = app.getLong("minRequiredVersionCode"),
+                sha256 = app.getString("sha256"),
+                apkFile = app.getString("apkFile"),
+            )
+            entries[entry.packageName] = entry
+        }
+        entries
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+/**
+ * Null when the APK is not newer than the installed build. EMERGENCY when the installed build is
+ * below the manifest's `minRequiredVersionCode`; otherwise (including no manifest entry) GENERAL.
+ */
+internal fun classifyUpdate(installedVersionCode: Long, apkVersionCode: Long, entry: FeedEntry?): UpdateUrgency? {
+    if (apkVersionCode <= installedVersionCode) return null
+    if (entry != null && installedVersionCode < entry.minRequiredVersionCode) return UpdateUrgency.EMERGENCY
+    return UpdateUrgency.GENERAL
+}
+
+internal enum class ApkVerdict { OK, UNVERIFIED, CORRUPT }
+
+/**
+ * OK when the APK matches the manifest entry's version and hash; UNVERIFIED when there is no entry
+ * or the versions differ (the hash is not computed); CORRUPT when versions match but hashes differ.
+ */
+internal fun verifyApk(apkSha256: () -> String, apkVersionCode: Long, entry: FeedEntry?): ApkVerdict {
+    if (entry == null || entry.versionCode != apkVersionCode) return ApkVerdict.UNVERIFIED
+    return if (apkSha256().equals(entry.sha256, ignoreCase = true)) ApkVerdict.OK else ApkVerdict.CORRUPT
+}
