@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.update
 
+import com.kkc.sheettracker.testutil.SourceFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CountDownLatch
@@ -38,6 +39,43 @@ class PreInstallFlushTest {
         PreInstallFlush.runAll()
 
         assertEquals(listOf("new"), ran)
+    }
+
+    @Test
+    fun unregisterRemovesTheSameRegistration() {
+        val ran = mutableListOf<String>()
+        val hook: () -> Unit = { ran += "store" }
+        PreInstallFlush.register("store", hook)
+
+        PreInstallFlush.unregister("store", hook)
+        PreInstallFlush.runAll()
+
+        assertEquals(emptyList<String>(), ran)
+    }
+
+    @Test
+    fun unregisterOfAReplacedHookKeepsTheNewerRegistration() {
+        val ran = mutableListOf<String>()
+        val old: () -> Unit = { ran += "old" }
+        val new: () -> Unit = { ran += "new" }
+        PreInstallFlush.register("store", old)
+        PreInstallFlush.register("store", new)
+
+        // The old composition disposes after the new one registered: it must not remove the new hook.
+        PreInstallFlush.unregister("store", old)
+        PreInstallFlush.runAll()
+
+        assertEquals(listOf("new"), ran)
+    }
+
+    @Test
+    fun hardwoodsHookIsUnregisteredWhenItsCompositionGoesAway() {
+        val nav = SourceFiles.mainSource("com/kkc/sheettracker/navigation/NavGraph.kt").readText()
+        val effect = nav.indexOf("DisposableEffect(hardwoodsFlush)")
+        assertTrue("hook registered in a DisposableEffect keyed on the hook", effect >= 0)
+        val window = nav.substring(effect, nav.indexOf("onDispose", effect) + 120)
+        assertTrue(window.contains("PreInstallFlush.register(\"hardwoods-progress\", hardwoodsFlush)"))
+        assertTrue(window.contains("PreInstallFlush.unregister(\"hardwoods-progress\", hardwoodsFlush)"))
     }
 
     @Test

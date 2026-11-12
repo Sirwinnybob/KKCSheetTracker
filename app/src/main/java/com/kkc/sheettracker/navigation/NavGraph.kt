@@ -253,9 +253,16 @@ fun AppNavigation(
     val sharedHardwoodsProgressStore = hardwoodsProgressStore ?: remember(basePath, tabletId, isViewOnlyMode) {
         HardwoodsProgressStore(File(basePath), tabletId, readOnly = isViewOnlyMode)
     }
-    // Registered by name, so a recreated store replaces the old hook (no leak). Captures the store only.
-    remember(sharedHardwoodsProgressStore) {
-        PreInstallFlush.register("hardwoods-progress") { sharedHardwoodsProgressStore.awaitPendingWrites(800L) }
+    // Registered by name, so a recreated store replaces the old hook. Unregistered when this
+    // composition goes away (only if it is still this hook), so the registry never keeps the store alive.
+    val hardwoodsFlush: () -> Unit = remember(sharedHardwoodsProgressStore) {
+        val store = sharedHardwoodsProgressStore
+        val hook: () -> Unit = { store.awaitPendingWrites(800L) }
+        hook
+    }
+    DisposableEffect(hardwoodsFlush) {
+        PreInstallFlush.register("hardwoods-progress", hardwoodsFlush)
+        onDispose { PreInstallFlush.unregister("hardwoods-progress", hardwoodsFlush) }
     }
     val sharedSpecialtyProgressStore = specialtyProgressStore ?: remember(basePath, tabletId, isViewOnlyMode) {
         SpecialtyProgressStore(File(basePath), tabletId, readOnly = isViewOnlyMode)

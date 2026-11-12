@@ -27,6 +27,14 @@ object PreInstallFlush {
         entries.add(Entry(name, flush))
     }
 
+    /**
+     * Removes the hook registered under [name] only if it is still this exact [flush] instance, so a
+     * disposing owner cannot remove a newer owner's registration of the same name.
+     */
+    fun unregister(name: String, flush: () -> Unit) {
+        entries.removeAll { it.name == name && it.flush === flush }
+    }
+
     /** Runs every hook in registration order, even after one throws. Returns the names that threw. */
     fun runAll(): List<String> {
         val failed = mutableListOf<String>()
