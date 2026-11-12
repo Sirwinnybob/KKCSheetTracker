@@ -175,7 +175,9 @@ import com.kkc.sheettracker.ui.components.contrastOn
 import com.kkc.sheettracker.ui.components.rememberKKCPillStyle
 import com.kkc.sheettracker.ui.theme.kkcZebraTint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -581,14 +583,22 @@ fun SheetViewerScreen(
             "SheetViewer persist job=$jobFolderName pdf=$pdfFilename page=$page strokes=${strokesToSave.size} deleted=${deletedToSave.size}"
         )
         // Same single-writer dispatcher as UnifiedReferenceViewer: ordered saves the updater can await.
-        scope.launch(markupSaveDispatcher) {
-            store.savePageMarkup(
-                jobFolderName = jobFolderName,
-                pdfFilename = pdfFilename,
-                page = page,
-                strokes = strokesToSave,
-                deletedStrokeIds = deletedToSave
-            )
+        // UNDISPATCHED enqueues onto the writer right now, in call order; NonCancellable keeps a save
+        // queued just before leaving the screen from being dropped with the composition scope.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(markupSaveDispatcher + NonCancellable) {
+                runCatching {
+                    store.savePageMarkup(
+                        jobFolderName = jobFolderName,
+                        pdfFilename = pdfFilename,
+                        page = page,
+                        strokes = strokesToSave,
+                        deletedStrokeIds = deletedToSave
+                    )
+                }.onFailure { error ->
+                    AppLog.e("PdfMarkupDebug", "SheetViewer savePageMarkup failed pdf=$pdfFilename page=$page", error)
+                }
+            }
         }
     }
 
