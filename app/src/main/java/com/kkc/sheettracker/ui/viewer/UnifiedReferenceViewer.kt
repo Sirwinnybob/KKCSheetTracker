@@ -502,16 +502,18 @@ internal fun filterNavigatorRowsForSearch(
 
 // A single writer for markup saves, so saves run in the order the strokes were made. Separate
 // Dispatchers.IO launches could land out of order and let an older page snapshot overwrite a newer one.
-private val markupSaveDispatcher = Dispatchers.IO.limitedParallelism(1)
+// Shared with SheetViewerScreen, so every markup save is ordered and awaitPendingMarkupSaves sees it.
+internal val markupSaveDispatcher = Dispatchers.IO.limitedParallelism(1)
 
 /**
  * Waits (at most [timeoutMs]) for markup saves already queued on [markupSaveDispatcher]. The writer
  * runs tasks in submission order, so an empty task finishing means every earlier save has finished.
- * The updater calls this before an install so a stroke drawn a moment ago is not lost to the restart.
+ * Throws on timeout. The updater calls this before an install so a stroke drawn a moment ago is not
+ * lost to the restart.
  */
 internal fun awaitPendingMarkupSaves(timeoutMs: Long = 800L) {
-    kotlinx.coroutines.runBlocking {
-        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { withContext(markupSaveDispatcher) { } }
+    com.kkc.sheettracker.update.awaitOrThrow("pdf markup saves", timeoutMs) {
+        withContext(markupSaveDispatcher) { }
     }
 }
 

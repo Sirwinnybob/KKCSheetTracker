@@ -131,6 +131,7 @@ import com.kkc.sheettracker.data.TimeclockMessagesRepository
 import com.kkc.sheettracker.data.UiPreferencesStore
 import com.kkc.sheettracker.data.IdlePowerSaveStore
 import com.kkc.sheettracker.update.ExternalAppUpdate
+import com.kkc.sheettracker.update.PreInstallFlush
 import com.kkc.sheettracker.ui.hours.HoursLoginDialog
 import com.kkc.sheettracker.ui.timecard.TimecardScreen
 import com.kkc.sheettracker.ui.timecard.TimecardStore
@@ -244,6 +245,10 @@ fun AppNavigation(
 ) {
     val sharedHardwoodsProgressStore = hardwoodsProgressStore ?: remember(basePath, tabletId, isViewOnlyMode) {
         HardwoodsProgressStore(File(basePath), tabletId, readOnly = isViewOnlyMode)
+    }
+    // Registered by name, so a recreated store replaces the old hook (no leak). Captures the store only.
+    remember(sharedHardwoodsProgressStore) {
+        PreInstallFlush.register("hardwoods-progress") { sharedHardwoodsProgressStore.awaitPendingWrites(800L) }
     }
     val sharedSpecialtyProgressStore = specialtyProgressStore ?: remember(basePath, tabletId, isViewOnlyMode) {
         SpecialtyProgressStore(File(basePath), tabletId, readOnly = isViewOnlyMode)

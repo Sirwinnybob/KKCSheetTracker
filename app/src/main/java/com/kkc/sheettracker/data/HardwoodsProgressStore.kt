@@ -1350,6 +1350,16 @@ class HardwoodsProgressStore(
     }
 
     /**
+     * Like [awaitPendingWrites] but gives up after [timeoutMs] by throwing, so the pre-install flush
+     * reports unfinished writes instead of hanging on a slow drive or pretending they were saved.
+     */
+    fun awaitPendingWrites(timeoutMs: Long) {
+        com.kkc.sheettracker.update.awaitOrThrow("hardwoods writes", timeoutMs) {
+            ioScope.coroutineContext[kotlinx.coroutines.Job]?.children?.toList()?.forEach { it.join() }
+        }
+    }
+
+    /**
      * Blocks the calling thread until all pending async disk writes have completed.
      * Only intended for use in test/migration contexts (e.g. batch-sync JUnit test)
      * where the JVM may exit before the IO coroutines finish writing tracker files.

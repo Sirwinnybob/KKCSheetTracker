@@ -580,7 +580,8 @@ fun SheetViewerScreen(
             "PdfMarkupDebug",
             "SheetViewer persist job=$jobFolderName pdf=$pdfFilename page=$page strokes=${strokesToSave.size} deleted=${deletedToSave.size}"
         )
-        scope.launch(Dispatchers.IO) {
+        // Same single-writer dispatcher as UnifiedReferenceViewer: ordered saves the updater can await.
+        scope.launch(markupSaveDispatcher) {
             store.savePageMarkup(
                 jobFolderName = jobFolderName,
                 pdfFilename = pdfFilename,

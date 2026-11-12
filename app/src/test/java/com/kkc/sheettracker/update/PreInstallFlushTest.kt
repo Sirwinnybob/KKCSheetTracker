@@ -1,5 +1,8 @@
 package com.kkc.sheettracker.update
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,6 +27,41 @@ class PreInstallFlushTest {
         PreInstallFlush.runAll()
 
         assertEquals(listOf("first", "last"), ran)
+    }
+
+    @Test
+    fun reRegisteringANameReplacesTheOldHook() {
+        val ran = mutableListOf<String>()
+        PreInstallFlush.register("store") { ran += "old" }
+        PreInstallFlush.register("store") { ran += "new" }
+
+        PreInstallFlush.runAll()
+
+        assertEquals(listOf("new"), ran)
+    }
+
+    @Test
+    fun awaitOrThrowThrowsOnTimeoutSoRunAllReportsTheHook() {
+        val release = CountDownLatch(1)
+        val stuck = Dispatchers.IO.limitedParallelism(1)
+        try {
+            PreInstallFlush.register("slow") {
+                awaitOrThrow("slow work", 100L) {
+                    withContext(stuck) { release.await() }
+                }
+            }
+            assertEquals(listOf("slow"), PreInstallFlush.runAll())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun awaitOrThrowReturnsWhenWorkFinishes() {
+        PreInstallFlush.register("fast") {
+            awaitOrThrow("fast work", 2_000L) { withContext(Dispatchers.IO) { } }
+        }
+        assertTrue(PreInstallFlush.runAll().isEmpty())
     }
 
     @Test

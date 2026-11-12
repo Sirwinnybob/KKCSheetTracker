@@ -2,6 +2,7 @@ package com.kkc.sheettracker.update
 
 import com.kkc.sheettracker.logging.AppLog
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.async
 
 /**
  * Registry of synchronous "write pending state to disk now" hooks. An app update replaces the
@@ -38,4 +39,19 @@ object PreInstallFlush {
     internal fun clearForTest() {
         entries.clear()
     }
+}
+
+/**
+ * Blocks the calling thread until [block] finishes or [timeoutMs] passes. A timeout throws, so
+ * [PreInstallFlush.runAll] reports the hook as failed instead of treating unfinished work as saved.
+ * [block] runs in its own unstructured coroutine: a block stuck behind a busy writer cannot be
+ * cancelled, and running it inside the timeout scope would make the timeout wait for it.
+ */
+internal fun awaitOrThrow(what: String, timeoutMs: Long, block: suspend () -> Unit) {
+    val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        .async { block() }
+    val finished = kotlinx.coroutines.runBlocking {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { work.await() }
+    }
+    if (finished == null) throw java.util.concurrent.TimeoutException("$what not finished within ${timeoutMs}ms")
 }
