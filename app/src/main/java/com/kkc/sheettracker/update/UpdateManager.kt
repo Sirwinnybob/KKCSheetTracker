@@ -1,10 +1,12 @@
 package com.kkc.sheettracker.update
 
-import android.content.Context
-import android.content.pm.PackageManager
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -48,7 +50,11 @@ data class ApkInfo(
 class UpdateManager(
     private val activity: Activity,
     private val onRequestInstallPermission: (onGranted: () -> Unit) -> Unit
-) {
+) : PackageInstallCallback {
+
+    init {
+        PackageInstallReceiver.callback = this
+    }
 
     companion object {
         private const val TAG = "UpdateManager"
@@ -89,11 +95,11 @@ class UpdateManager(
         get() = pendingExternalUpdates.firstOrNull()
 
     fun installPendingUpdate() {
-        pendingUpdateApk?.let { installApk(it) }
+        pendingUpdateApk?.let { installApk(it, targetPackage = activity.packageName) }
     }
 
     fun installExternalUpdate(update: ExternalAppUpdate) {
-        installApk(update.apkFile)
+        installApk(update.apkFile, targetPackage = update.packageName)
         pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != update.packageName }
     }
 
@@ -142,10 +148,14 @@ class UpdateManager(
         updateAllQueue = null
         stepCheckRunning = false
         launchOnResume = false
+        if (PackageInstallReceiver.callback === this) {
+            PackageInstallReceiver.callback = null
+        }
     }
 
     /** Call from the activity's onResume: confirms the current step and prompts the next one. */
     fun onActivityResumed() {
+        PackageInstallReceiver.callback = this
         activityResumed = true
         val queue = updateAllQueue ?: return
         if (launchOnResume) {
@@ -159,6 +169,7 @@ class UpdateManager(
         val startedAt = SystemClock.elapsedRealtime()
         val check = object : Runnable {
             override fun run() {
+                if (!stepCheckRunning) return
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
                 when (checkStep(getInstalledVersionCode(step.packageName), step.targetVersionCode, elapsed, STEP_CONFIRM_GRACE_MS)) {
                     StepCheck.WAIT -> mainHandler.postDelayed(this, STEP_CONFIRM_POLL_MS)
@@ -181,12 +192,57 @@ class UpdateManager(
         mainHandler.post(check)
     }
 
+    override fun onUserActionRequired(packageName: String, intent: Intent) {
+        AppLog.d(TAG, "User action required for package: $packageName")
+        updateAllQueue?.let { queue ->
+            if (queue.current?.packageName == packageName) {
+                queue.launched = true
+            }
+        }
+    }
+
+    override fun onInstallSuccess(packageName: String) {
+        mainHandler.post {
+            val queue = updateAllQueue
+            if (queue != null && queue.current?.packageName == packageName) {
+                AppLog.d(TAG, "Install succeeded for queued package: $packageName")
+                stepCheckRunning = false
+                pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != packageName }
+                when {
+                    queue.advance() == null -> finishUpdateAll("All updates installed")
+                    activityResumed -> launchCurrentStep()
+                    else -> launchOnResume = true
+                }
+            } else {
+                AppLog.d(TAG, "Install succeeded for package: $packageName")
+                pendingExternalUpdates = pendingExternalUpdates.filter { it.packageName != packageName }
+                Toast.makeText(activity, "Updated $packageName successfully", Toast.LENGTH_SHORT).show()
+                checkForUpdates(checkSelf = true)
+            }
+        }
+    }
+
+    override fun onInstallFailed(packageName: String, message: String) {
+        mainHandler.post {
+            val queue = updateAllQueue
+            if (queue != null && queue.current?.packageName == packageName) {
+                AppLog.w(TAG, "Install failed for queued package $packageName: $message")
+                stepCheckRunning = false
+                finishUpdateAll("Update All stopped: ${queue.current?.label} failed ($message)")
+            } else {
+                AppLog.w(TAG, "Install failed for package $packageName: $message")
+                Toast.makeText(activity, "Update failed: $message", Toast.LENGTH_LONG).show()
+                checkForUpdates(checkSelf = true)
+            }
+        }
+    }
+
     private fun launchCurrentStep() {
         val queue = updateAllQueue ?: return
         val step = queue.current ?: return finishUpdateAll(null)
         Toast.makeText(activity, "Updating ${step.label} (${queue.position} of ${queue.total})", Toast.LENGTH_SHORT).show()
         AppLog.d(TAG, "Update All step ${queue.position}/${queue.total}: ${step.packageName} -> ${step.targetVersionCode}")
-        installApk(step.apkFile, onLaunched = { queue.launched = true })
+        installApk(step.apkFile, targetPackage = step.packageName, onLaunched = { queue.launched = true })
     }
 
     private fun finishUpdateAll(message: String?) {
@@ -275,7 +331,7 @@ class UpdateManager(
 
         if (newestApk != null) {
             AppLog.d(TAG, "Reinstalling ${newestApk.name} v$newestVersionCode")
-            installApk(newestApk)
+            installApk(newestApk, targetPackage = activity.packageName)
         } else {
             Toast.makeText(activity, "No valid APK found", Toast.LENGTH_SHORT).show()
         }
@@ -449,71 +505,89 @@ class UpdateManager(
         return getApkInfo(apkFile)?.takeIf { it.packageName == activity.packageName }
     }
 
-    /** [onLaunched] runs only once the system installer is actually opened for [apkFile]. */
-    private fun installApk(apkFile: File, onLaunched: () -> Unit = {}) {
+    /** [onLaunched] runs once the PackageInstaller session is committed or confirmation is launched. */
+    private fun installApk(
+        apkFile: File,
+        targetPackage: String? = null,
+        onLaunched: () -> Unit = {}
+    ) {
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            onRequestInstallPermission { installApk(apkFile, onLaunched) }
+            onRequestInstallPermission { installApk(apkFile, targetPackage, onLaunched) }
             return
         }
-        try {
-            AppLog.d(TAG, "Preparing update APK: ${apkFile.absolutePath}")
+        Thread {
             val cacheDir = activity.cacheDir
             // Named per source file (not a fixed "update.apk") so that installing two APKs back
             // to back — e.g. Update All installing Hours Tracker then Sheet Tracker — can't have
             // the second copy clobber the first's cached file before its async install intent
             // has read it.
             val updateApk = File(cacheDir, "update_${apkFile.name}")
-            if (updateApk.exists()) {
-                updateApk.delete()
-            }
-            apkFile.copyTo(updateApk, overwrite = true)
-            AppLog.d(TAG, "Copied update APK to cache: ${updateApk.absolutePath} (size: ${updateApk.length()})")
+            try {
+                AppLog.d(TAG, "Preparing update APK: ${apkFile.absolutePath}")
+                if (updateApk.exists()) {
+                    updateApk.delete()
+                }
+                apkFile.copyTo(updateApk, overwrite = true)
+                AppLog.d(TAG, "Copied update APK to cache: ${updateApk.absolutePath} (size: ${updateApk.length()})")
 
-            val apkUri = FileProvider.getUriForFile(activity, "${activity.packageName}.provider", updateApk)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+                val detectedPackage = targetPackage
+                    ?: getApkInfo(updateApk)?.packageName
+                    ?: activity.packageName
 
-            val pm = activity.packageManager
-            val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            }
+                val packageInstaller = activity.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    }
+                }
 
-            for (resolveInfo in resolveInfos) {
-                val packageName = resolveInfo.activityInfo.packageName
-                AppLog.d(TAG, "Granting read URI permission to resolver package: $packageName")
-                activity.grantUriPermission(packageName, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-
-            val extraPackages = listOf(
-                "com.google.android.packageinstaller",
-                "com.android.packageinstaller",
-                "com.google.android.providers.media.module",
-                "com.android.providers.media.module"
-            )
-            for (pkg in extraPackages) {
+                val sessionId = packageInstaller.createSession(params)
+                var committed = false
+                val session = packageInstaller.openSession(sessionId)
                 try {
-                    activity.grantUriPermission(pkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    AppLog.d(TAG, "Explicitly granted read URI permission to: $pkg")
-                } catch (e: Exception) {
-                    Log.w(TAG, "Could not grant URI permission to $pkg: ${e.message}")
+                    updateApk.inputStream().use { input ->
+                        session.openWrite("package", 0, updateApk.length()).use { output ->
+                            input.copyTo(output)
+                            session.fsync(output)
+                        }
+                    }
+
+                    val broadcastIntent = Intent(activity, PackageInstallReceiver::class.java).apply {
+                        action = PackageInstallReceiver.ACTION_INSTALL_STATUS
+                        putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                        putExtra(PackageInstallReceiver.EXTRA_TARGET_PACKAGE_NAME, detectedPackage)
+                    }
+                    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    } else {
+                        PendingIntent.FLAG_UPDATE_CURRENT
+                    }
+                    val pendingIntent = PendingIntent.getBroadcast(activity, sessionId, broadcastIntent, flags)
+
+                    session.commit(pendingIntent.intentSender)
+                    committed = true
+                    AppLog.d(TAG, "Committed PackageInstaller session $sessionId for $detectedPackage")
+                } finally {
+                    session.close()
+                    if (!committed) {
+                        try {
+                            packageInstaller.abandonSession(sessionId)
+                        } catch (e: Exception) {
+                            AppLog.w(TAG, "Failed to abandon session $sessionId: ${e.message}")
+                        }
+                    }
+                }
+
+                activity.runOnUiThread { onLaunched() }
+            } catch (e: Exception) {
+                AppLog.e(TAG, "Install failed", e)
+                activity.runOnUiThread {
+                    Toast.makeText(activity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    // An Update All run can't confirm a step that never opened; stop instead of stalling.
+                    if (updateAllQueue != null) finishUpdateAll(null)
                 }
             }
-
-            AppLog.d(TAG, "Launching PackageInstaller activity with Intent")
-            activity.startActivity(intent)
-            onLaunched()
-        } catch (e: Exception) {
-            Log.e(TAG, "Install failed", e)
-            Toast.makeText(activity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
-            // An Update All run can't confirm a step that never opened; stop instead of stalling.
-            if (updateAllQueue != null) finishUpdateAll(null)
-        }
+        }.apply { name = "ApkInstallSession"; isDaemon = true }.start()
     }
 
 }
