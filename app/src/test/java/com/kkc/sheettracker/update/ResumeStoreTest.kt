@@ -47,6 +47,34 @@ class ResumeStoreTest {
     }
 
     @Test
+    fun peekDoesNotDeleteTheFile() {
+        val store = ResumeStore(storeFile())
+        val snapshot = ResumeSnapshot(90114L, "jobs", "job/530a")
+        store.write(snapshot)
+
+        assertEquals(snapshot, store.peek())
+        assertTrue(storeFile().exists())
+        assertEquals(snapshot, store.peek())
+    }
+
+    @Test
+    fun peekReturnsNullForMalformedFile() {
+        storeFile().writeText("{ not json")
+        val store = ResumeStore(storeFile())
+
+        assertNull(store.peek())
+    }
+
+    @Test
+    fun relaunchOnlyWhenInstalledVersionIsNewer() {
+        val snapshot = ResumeSnapshot(90114L, "jobs", "job/530a")
+        assertFalse(shouldRelaunchAfterUpdate(null, 90115L))
+        assertFalse(shouldRelaunchAfterUpdate(snapshot, 90114L))
+        assertFalse(shouldRelaunchAfterUpdate(snapshot, 90113L))
+        assertTrue(shouldRelaunchAfterUpdate(snapshot, 90115L))
+    }
+
+    @Test
     fun malformedFileReturnsNullAndIsDeleted() {
         storeFile().writeText("{ not json")
         val store = ResumeStore(storeFile())

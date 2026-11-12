@@ -40,15 +40,20 @@ class ResumeStore(private val file: File) {
     }
 
     fun consume(installedVersionCode: Long): ResumeSnapshot? {
+        val snapshot = peek()
+        file.delete()
+        return snapshot?.takeIf { installedVersionCode > it.fromVersionCode }
+    }
+
+    /** Reads the snapshot without deleting the file; null when missing or unreadable. */
+    fun peek(): ResumeSnapshot? {
         if (!file.exists()) return null
-        val snapshot = try {
+        return try {
             val json = JSONObject(file.readText())
             ResumeSnapshot(json.getLong(KEY_FROM), json.getString(KEY_TAB), json.getString(KEY_ROUTE))
         } catch (_: Exception) {
             null
         }
-        file.delete()
-        return snapshot?.takeIf { installedVersionCode > it.fromVersionCode }
     }
 
     fun hasPending(): Boolean = file.exists()
