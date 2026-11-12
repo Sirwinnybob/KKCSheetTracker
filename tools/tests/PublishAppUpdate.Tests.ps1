@@ -53,6 +53,30 @@ try {
     $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
     Assert-That (@($manifest.history | Where-Object packageName -eq $package).Count -eq 0) 'History points at deleted APKs'
 
+    # General/Emergency flag: General carries the previous floor forward, Emergency raises it to the new version.
+    $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
+    Assert-That ($entry.minRequiredVersionCode -eq 0) 'First/default General publishes must keep minRequiredVersionCode at 0'
+    $arguments.VersionCode = 4
+    $arguments.VersionName = '1.0.4'
+    & $Publisher @arguments -Update Emergency
+    $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
+    $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
+    Assert-That ($entry.minRequiredVersionCode -eq 4) 'Emergency publish must set minRequiredVersionCode to its versionCode'
+    $arguments.VersionCode = 5
+    $arguments.VersionName = '1.0.5'
+    & $Publisher @arguments -Update General
+    $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
+    $entry = @($manifest.apps | Where-Object packageName -eq $package)[0]
+    Assert-That ($entry.versionCode -eq 5) 'General publish after Emergency did not publish v5'
+    Assert-That ($entry.minRequiredVersionCode -eq 4) 'General publish must carry the previous minRequiredVersionCode forward'
+    $arguments.VersionCode = 6
+    $arguments.VersionName = '1.0.6'
+    $failed = $false
+    try { & $Publisher @arguments -Update Bogus } catch { $failed = $true }
+    Assert-That $failed 'Invalid -Update value was accepted'
+    $manifest = Get-Content -LiteralPath (Join-Path $feed 'manifest.json') -Raw | ConvertFrom-Json
+    Assert-That (@($manifest.apps | Where-Object packageName -eq $package)[0].versionCode -eq 5) 'Rejected -Update value changed the manifest'
+
     # The publisher no longer accepts bridge-output parameters.
     $bridgeArguments = @{
         SourceApk=$source; FeedRoot=$feed; PackageName='com.example.bridge'
