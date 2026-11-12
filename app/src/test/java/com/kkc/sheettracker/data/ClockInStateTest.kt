@@ -197,4 +197,22 @@ class ClockInStateTest {
         state.setMinimized(true)
         assertFalse(state.snapshot.isMinimized)
     }
+
+    @Test
+    fun `flushToDisk commits the active snapshot synchronously`() {
+        state.clockIn("1234", "Job", "folder", "cnc")
+
+        state.flushToDisk()
+
+        verify(editor).commit()
+        verify(editor, atLeastOnce()).putBoolean("is_active", true)
+    }
+
+    @Test
+    fun `flushToDisk commits a clear when inactive`() {
+        state.flushToDisk()
+
+        verify(editor).clear()
+        verify(editor).commit()
+    }
 }

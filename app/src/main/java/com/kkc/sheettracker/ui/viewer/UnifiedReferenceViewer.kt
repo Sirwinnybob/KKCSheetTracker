@@ -504,6 +504,17 @@ internal fun filterNavigatorRowsForSearch(
 // Dispatchers.IO launches could land out of order and let an older page snapshot overwrite a newer one.
 private val markupSaveDispatcher = Dispatchers.IO.limitedParallelism(1)
 
+/**
+ * Waits (at most [timeoutMs]) for markup saves already queued on [markupSaveDispatcher]. The writer
+ * runs tasks in submission order, so an empty task finishing means every earlier save has finished.
+ * The updater calls this before an install so a stroke drawn a moment ago is not lost to the restart.
+ */
+internal fun awaitPendingMarkupSaves(timeoutMs: Long = 800L) {
+    kotlinx.coroutines.runBlocking {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { withContext(markupSaveDispatcher) { } }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnifiedReferenceViewer(

@@ -97,8 +97,16 @@ class ClockInState(private val prefs: SharedPreferences) {
         persist()
     }
 
-    private fun persist() {
-        prefs.edit()
+    /**
+     * Writes the current state to disk synchronously. Every other mutation uses `apply()`, which
+     * can still be queued when a self-update kills the process, so the updater calls this first.
+     */
+    fun flushToDisk() {
+        if (snapshot.isActive) persist(commit = true) else prefs.edit().clear().commit()
+    }
+
+    private fun persist(commit: Boolean = false) {
+        val editor = prefs.edit()
             .putBoolean(KEY_ACTIVE, snapshot.isActive)
             .putString(KEY_JOB_NUMBER, snapshot.jobNumber)
             .putString(KEY_JOB_NAME, snapshot.jobName)
@@ -110,7 +118,7 @@ class ClockInState(private val prefs: SharedPreferences) {
             .putLong(KEY_PAUSED_AT_MS, snapshot.pausedAtMs)
             .putLong(KEY_ACCUMULATED_PAUSED_MS, snapshot.accumulatedPausedMs)
             .putBoolean(KEY_MINIMIZED, snapshot.isMinimized)
-            .apply()
+        if (commit) editor.commit() else editor.apply()
     }
 
     companion object {

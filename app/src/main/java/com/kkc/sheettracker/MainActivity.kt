@@ -93,7 +93,9 @@ import com.kkc.sheettracker.ui.theme.KKCThemeRepository
 import com.kkc.sheettracker.ui.theme.KKCTheme
 import com.kkc.sheettracker.ui.theme.SharedPreferencesKKCThemePreferenceStore
 import com.kkc.sheettracker.ui.theme.ThemeCatalogState
+import com.kkc.sheettracker.update.PreInstallFlush
 import com.kkc.sheettracker.update.UpdateManager
+import com.kkc.sheettracker.ui.viewer.awaitPendingMarkupSaves
 import com.kkc.sheettracker.update.ExternalAppUpdate
 import com.kkc.sheettracker.update.hasPendingUpdateNotification
 import java.io.File
@@ -353,6 +355,11 @@ class MainActivity : ComponentActivity() {
             }
         )
         clockInState = ClockInState.create(this)
+        // Self-updates replace the process; these make sure nothing is still queued when that happens.
+        // Capture the app-scoped singleton, not the activity, so the global registry cannot leak it.
+        val clockInForFlush = clockInState
+        PreInstallFlush.register("clock-in") { clockInForFlush.flushToDisk() }
+        PreInstallFlush.register("pdf-markup") { awaitPendingMarkupSaves() }
         if (clockInState.snapshot.isActive) {
             ClockInNotificationContract.startOrUpdateService(this)
         } else {
