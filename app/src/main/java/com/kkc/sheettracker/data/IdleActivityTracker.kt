@@ -53,6 +53,9 @@ class IdleActivityTracker(
         }
     }
 
+    /** Milliseconds since the last [reset] (touch), independent of whether idle power-save is enabled. */
+    fun msSinceInteraction(): Long = synchronized(stateLock) { nowMs() - lastInteractionAtMs }
+
     fun start() {
         if (tickJob?.isActive == true) return
         tickJob = scope.launch {

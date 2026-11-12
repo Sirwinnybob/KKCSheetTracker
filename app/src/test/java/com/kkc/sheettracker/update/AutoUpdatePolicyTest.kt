@@ -1,0 +1,95 @@
+package com.kkc.sheettracker.update
+
+import com.kkc.sheettracker.data.IdleActivityTracker
+import com.kkc.sheettracker.data.IdlePhase
+import com.kkc.sheettracker.data.IdlePowerSaveConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AutoUpdatePolicyTest {
+
+    private fun snapshot(
+        phase: IdlePhase = IdlePhase.ACTIVE,
+        idleSaveEnabled: Boolean = true,
+        msSinceInteraction: Long = 0L,
+    ) = IdleSnapshot(phase, idleSaveEnabled, msSinceInteraction)
+
+    @Test
+    fun emergencyInstallsWhileActive() {
+        assertTrue(shouldInstallNow(UpdateUrgency.EMERGENCY, snapshot(IdlePhase.ACTIVE)))
+    }
+
+    @Test
+    fun generalWaitsWhileActive() {
+        assertFalse(shouldInstallNow(UpdateUrgency.GENERAL, snapshot(IdlePhase.ACTIVE)))
+    }
+
+    @Test
+    fun generalInstallsWhenDimmed() {
+        assertTrue(shouldInstallNow(UpdateUrgency.GENERAL, snapshot(IdlePhase.DIMMED)))
+    }
+
+    @Test
+    fun generalInstallsWhenSyncPaused() {
+        assertTrue(shouldInstallNow(UpdateUrgency.GENERAL, snapshot(IdlePhase.SYNC_PAUSED)))
+    }
+
+    @Test
+    fun disabledIdleSaveUsesFiveMinuteFallback() {
+        val justUnder = snapshot(idleSaveEnabled = false, msSinceInteraction = 299_000L)
+        val atLimit = snapshot(idleSaveEnabled = false, msSinceInteraction = 300_000L)
+        assertEquals(300_000L, IDLE_FALLBACK_MS)
+        assertFalse(shouldInstallNow(UpdateUrgency.GENERAL, justUnder))
+        assertTrue(shouldInstallNow(UpdateUrgency.GENERAL, atLimit))
+    }
+
+    @Test
+    fun enabledIdleSaveIgnoresFallbackTimer() {
+        val longQuietButActive = snapshot(IdlePhase.ACTIVE, idleSaveEnabled = true, msSinceInteraction = 900_000L)
+        assertFalse(isIdleForUpdate(longQuietButActive))
+    }
+
+    @Test
+    fun nullBatchNeverInstalls() {
+        assertFalse(shouldInstallNow(null, snapshot(IdlePhase.SYNC_PAUSED, msSinceInteraction = 999_999L)))
+    }
+
+    @Test
+    fun batchUrgencyPrefersEmergencyThenGeneralThenNull() {
+        assertEquals(
+            UpdateUrgency.EMERGENCY,
+            batchUrgency(listOf(UpdateUrgency.GENERAL, UpdateUrgency.EMERGENCY)),
+        )
+        assertEquals(UpdateUrgency.GENERAL, batchUrgency(listOf(UpdateUrgency.GENERAL)))
+        assertNull(batchUrgency(emptyList()))
+    }
+
+    @Test
+    fun guardAllowsOnlyOneStartUntilFinished() {
+        val guard = InstallInFlightGuard()
+        assertTrue(guard.tryStart())
+        assertFalse(guard.tryStart())
+        guard.finish()
+        assertTrue(guard.tryStart())
+    }
+
+    @Test
+    fun trackerMsSinceInteractionAdvancesAndResets() {
+        var now = 1_000L
+        val tracker = IdleActivityTracker(
+            config = MutableStateFlow(IdlePowerSaveConfig()),
+            nowMs = { now },
+        )
+        assertEquals(0L, tracker.msSinceInteraction())
+        now = 8_500L
+        assertEquals(7_500L, tracker.msSinceInteraction())
+        tracker.reset()
+        assertEquals(0L, tracker.msSinceInteraction())
+        now = 9_000L
+        assertEquals(500L, tracker.msSinceInteraction())
+    }
+}
