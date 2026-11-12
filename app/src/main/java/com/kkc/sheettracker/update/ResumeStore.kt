@@ -1,0 +1,131 @@
+package com.kkc.sheettracker.update
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.File
+import java.net.URLEncoder
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+
+/** Where the user was (top-level tab plus concrete route) when a self-update killed the app. */
+data class ResumeSnapshot(val fromVersionCode: Long, val tab: String, val route: String)
+
+/**
+ * Persists a [ResumeSnapshot] across a self-update. The file never expires; staleness is prevented
+ * only by [consume], which always deletes the file and returns the snapshot only when the installed
+ * version is newer than the one that wrote it.
+ */
+class ResumeStore(private val file: File) {
+
+    fun write(s: ResumeSnapshot) {
+        val json = JSONObject()
+            .put(KEY_FROM, s.fromVersionCode)
+            .put(KEY_TAB, s.tab)
+            .put(KEY_ROUTE, s.route)
+        file.absoluteFile.parentFile?.mkdirs()
+        val tmp = File(file.absoluteFile.parentFile, file.name + ".tmp")
+        tmp.writeText(json.toString())
+        val source = tmp.toPath()
+        val target = file.toPath()
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    fun consume(installedVersionCode: Long): ResumeSnapshot? {
+        if (!file.exists()) return null
+        val snapshot = try {
+            val json = JSONObject(file.readText())
+            ResumeSnapshot(json.getLong(KEY_FROM), json.getString(KEY_TAB), json.getString(KEY_ROUTE))
+        } catch (_: Exception) {
+            null
+        }
+        file.delete()
+        return snapshot?.takeIf { installedVersionCode > it.fromVersionCode }
+    }
+
+    fun hasPending(): Boolean = file.exists()
+
+    fun clear() {
+        file.delete()
+    }
+
+    companion object {
+        private const val FILE_NAME = "resume.json"
+        private const val KEY_FROM = "fromVersionCode"
+        private const val KEY_TAB = "tab"
+        private const val KEY_ROUTE = "route"
+
+        fun forContext(context: Context): ResumeStore = ResumeStore(File(context.filesDir, FILE_NAME))
+    }
+}
+
+/** Live "where am I" updated by the nav host; read by the pre-install step to build the snapshot. */
+object ResumeContext {
+    @Volatile private var tab: String = "dashboard"
+    @Volatile private var route: String = "dashboard"
+
+    fun update(tab: String, route: String) {
+        this.tab = tab
+        this.route = route
+    }
+
+    fun snapshot(fromVersionCode: Long): ResumeSnapshot = ResumeSnapshot(fromVersionCode, tab, route)
+}
+
+private val PLACEHOLDER = Regex("\\{([^}]+)\\}")
+
+private fun encodeRouteSegment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+/**
+ * Turns a nav route pattern such as `viewer/{folderName}/{page}?mix={mix}` into a concrete route.
+ * Path placeholders must resolve (otherwise null); query parts whose argument is null are dropped.
+ * Values are URL-encoded the same way the app's own route builders do.
+ */
+fun fillRoute(pattern: String, argLookup: (String) -> String?): String? {
+    val path = pattern.substringBefore('?')
+    val query = if (pattern.contains('?')) pattern.substringAfter('?') else null
+
+    var unresolved = false
+    val filledPath = PLACEHOLDER.replace(path) { match ->
+        val value = argLookup(match.groupValues[1])
+        if (value == null) {
+            unresolved = true
+            ""
+        } else {
+            encodeRouteSegment(value)
+        }
+    }
+    if (unresolved) return null
+    if (query == null) return filledPath
+
+    val keptQuery = query.split('&').mapNotNull { part ->
+        val match = PLACEHOLDER.find(part) ?: return@mapNotNull part
+        val value = argLookup(match.groupValues[1]) ?: return@mapNotNull null
+        PLACEHOLDER.replace(part) { encodeRouteSegment(value) }
+    }
+    return if (keptQuery.isEmpty()) filledPath else filledPath + "?" + keptQuery.joinToString("&")
+}
+
+/**
+ * Process-wide, single-consumer holder for a snapshot to replay after the post-update relaunch.
+ * Mirrors [com.kkc.sheettracker.navigation.ExternalNavRequests]: a StateFlow so a snapshot posted
+ * from MainActivity.onCreate is still there when the nav host composes.
+ */
+object ResumeRequests {
+    private val _pending = MutableStateFlow<ResumeSnapshot?>(null)
+    val pending: StateFlow<ResumeSnapshot?> = _pending.asStateFlow()
+
+    fun post(s: ResumeSnapshot) {
+        _pending.value = s
+    }
+
+    fun take(): ResumeSnapshot? = _pending.getAndUpdate { null }
+}

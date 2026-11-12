@@ -132,6 +132,9 @@ import com.kkc.sheettracker.data.UiPreferencesStore
 import com.kkc.sheettracker.data.IdlePowerSaveStore
 import com.kkc.sheettracker.update.ExternalAppUpdate
 import com.kkc.sheettracker.update.PreInstallFlush
+import com.kkc.sheettracker.update.ResumeContext
+import com.kkc.sheettracker.update.ResumeRequests
+import com.kkc.sheettracker.update.fillRoute
 import com.kkc.sheettracker.ui.hours.HoursLoginDialog
 import com.kkc.sheettracker.ui.timecard.TimecardScreen
 import com.kkc.sheettracker.ui.timecard.TimecardStore
@@ -177,6 +180,7 @@ import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -842,6 +846,12 @@ private fun MultiBackStackNavigation(
             currentRoute = if (selectedTab == TopLevelTab.JOBS) route.ifBlank { selectedTab.route } else selectedTab.route,
             activeJobFolderName = folderName
         )
+        // Where the user is, for the post-update resume snapshot (see ResumeContext).
+        val jobsEntry = jobsBackStack
+        val concreteRoute = if (selectedTab == TopLevelTab.JOBS && route.isNotBlank() && jobsEntry != null) {
+            fillRoute(route) { name -> jobsEntry.arguments?.routeArgumentAsString(name) } ?: selectedTab.route
+        } else selectedTab.route
+        ResumeContext.update(selectedTab.route, concreteRoute)
     }
 
     val coordinator = remember(
@@ -1276,6 +1286,17 @@ private fun MultiBackStackNavigation(
             navigate = navigateFromBar,
             openCalculator = { calculatorState.setOpen(true) }
         )
+        ResumeReplayEffect(visibleDestinations = visibleDestinations) { tab, route ->
+            selectedTab = tab
+            if (tab == TopLevelTab.JOBS && route != TopLevelTab.JOBS.route) {
+                // The Jobs NavHost only composes once its tab is selected; wait for its graph.
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    androidx.compose.runtime.snapshotFlow { jobsBackStack }.first { it != null }
+                }
+                runCatching { jobsNavController.navigate(route) }
+                    .onFailure { com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
+            }
+        }
 
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
         Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
@@ -2937,6 +2958,12 @@ private fun LegacySingleStackNavigation(
             currentRoute = currentRoute ?: currentNavDest.route,
             activeJobFolderName = folderName
         )
+        // Where the user is, for the post-update resume snapshot (see ResumeContext).
+        val resumeEntry = backStackEntry
+        val resumeRoute = if (currentNavDest == NavDestination.JOBS && currentRoute != null && resumeEntry != null) {
+            fillRoute(currentRoute) { name -> resumeEntry.arguments?.routeArgumentAsString(name) } ?: currentNavDest.route
+        } else currentNavDest.route
+        ResumeContext.update(currentNavDest.route, resumeRoute)
     }
 
     val isInViewer = currentRoute?.startsWith("viewer/") == true ||
@@ -4166,6 +4193,18 @@ private fun LegacySingleStackNavigation(
             navigate = navigateFromBar,
             openCalculator = { calculatorState.setOpen(true) }
         )
+        ResumeReplayEffect(visibleDestinations = visibleDestinations) { tab, route ->
+            // Same navigation the bottom bar uses; deep Jobs routes go on top of the Jobs root so
+            // Back lands on the list. Any failure leaves the app wherever the tab switch landed.
+            runCatching {
+                navController.navigate(tab.route) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                    launchSingleTop = true
+                    restoreState = false
+                }
+                if (tab == TopLevelTab.JOBS && route != TopLevelTab.JOBS.route) navController.navigate(route)
+            }.onFailure { com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
+        }
 
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
         Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {

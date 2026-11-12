@@ -94,6 +94,8 @@ import com.kkc.sheettracker.ui.theme.KKCTheme
 import com.kkc.sheettracker.ui.theme.SharedPreferencesKKCThemePreferenceStore
 import com.kkc.sheettracker.ui.theme.ThemeCatalogState
 import com.kkc.sheettracker.update.PreInstallFlush
+import com.kkc.sheettracker.update.ResumeRequests
+import com.kkc.sheettracker.update.ResumeStore
 import com.kkc.sheettracker.update.UpdateManager
 import com.kkc.sheettracker.ui.viewer.awaitPendingMarkupSaves
 import com.kkc.sheettracker.update.ExternalAppUpdate
@@ -367,6 +369,8 @@ class MainActivity : ComponentActivity() {
         }
         handleNotificationIntent(intent)
         if (savedInstanceState == null) handleKkcNavIntent(intent)
+        // After a self-update relaunch: put the user back where they were (file is always deleted).
+        ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())?.let(ResumeRequests::post)
         scanCoordinator.refresh(RefreshReason.APP_START, force = true)
 
         setContent {
