@@ -5,10 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.navigation.NavGraph
 import com.kkc.sheettracker.logging.AppLog
 import com.kkc.sheettracker.ui.components.NavDestination
 import com.kkc.sheettracker.update.ResumeRequests
 import com.kkc.sheettracker.update.ResumeSnapshot
+import java.net.URLDecoder
 import kotlinx.coroutines.flow.filterNotNull
 
 private const val RESUME_TAG = "KKC_RESUME"
@@ -51,7 +53,7 @@ internal fun resumeJobFolder(route: String, patterns: Iterable<String>): String?
         }
         if (matches && (best == null || literals > best.first)) best = literals to segments[folderIndex]
     }
-    return best?.second?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+    return best?.second?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
 }
 
 /**
@@ -64,9 +66,9 @@ internal fun shouldReplayJobsRoute(route: String, patterns: Iterable<String>, fo
 }
 
 /** Every route pattern in [graph], nested graphs included. */
-internal fun routePatterns(graph: androidx.navigation.NavGraph): List<String> =
+internal fun routePatterns(graph: NavGraph): List<String> =
     graph.flatMap { node ->
-        if (node is androidx.navigation.NavGraph) routePatterns(node) else listOfNotNull(node.route)
+        if (node is NavGraph) routePatterns(node) else listOfNotNull(node.route)
     }
 
 /**

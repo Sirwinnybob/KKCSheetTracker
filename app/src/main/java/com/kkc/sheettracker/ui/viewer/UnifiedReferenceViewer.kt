@@ -75,6 +75,7 @@ import com.kkc.sheettracker.ui.markup.PdfMarkupToolbar
 import com.kkc.sheettracker.ui.markup.PdfMarkupPageStates
 import com.kkc.sheettracker.ui.markup.buildPdfMarkupSnapshots
 import com.kkc.sheettracker.ui.markup.pdfMarkupPageKey
+import com.kkc.sheettracker.update.awaitOrThrow
 import dev.chrisbanes.haze.hazeSource
 import java.io.File
 import java.util.Locale
@@ -512,7 +513,7 @@ internal val markupSaveDispatcher = Dispatchers.IO.limitedParallelism(1)
  * lost to the restart.
  */
 internal fun awaitPendingMarkupSaves(timeoutMs: Long = 800L) {
-    com.kkc.sheettracker.update.awaitOrThrow("pdf markup saves", timeoutMs) {
+    awaitOrThrow("pdf markup saves", timeoutMs) {
         withContext(markupSaveDispatcher) { }
     }
 }

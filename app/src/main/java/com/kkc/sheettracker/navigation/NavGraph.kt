@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
@@ -130,6 +131,7 @@ import com.kkc.sheettracker.data.ArchiveAdminClient
 import com.kkc.sheettracker.data.TimeclockMessagesRepository
 import com.kkc.sheettracker.data.UiPreferencesStore
 import com.kkc.sheettracker.data.IdlePowerSaveStore
+import com.kkc.sheettracker.logging.AppLog
 import com.kkc.sheettracker.update.ExternalAppUpdate
 import com.kkc.sheettracker.update.PreInstallFlush
 import com.kkc.sheettracker.update.ResumeContext
@@ -189,6 +191,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.background
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -1290,8 +1293,8 @@ private fun MultiBackStackNavigation(
             selectedTab = tab
             if (tab == TopLevelTab.JOBS && route != TopLevelTab.JOBS.route) {
                 // The Jobs NavHost only composes once its tab is selected; wait for its graph.
-                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-                    androidx.compose.runtime.snapshotFlow { jobsBackStack }.first { it != null }
+                withTimeoutOrNull(5_000L) {
+                    snapshotFlow { jobsBackStack }.first { it != null }
                 }
                 // A job deleted or archived since the snapshot: stay on the Jobs root.
                 val patterns = runCatching { routePatterns(jobsNavController.graph) }.getOrDefault(emptyList())
@@ -1299,11 +1302,11 @@ private fun MultiBackStackNavigation(
                     shouldReplayJobsRoute(route, patterns) { folder -> File(basePath, folder).isDirectory }
                 }
                 if (!jobExists) {
-                    com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_job_missing route=$route")
+                    AppLog.w("KKC_RESUME", "resume_job_missing route=$route")
                     return@ResumeReplayEffect
                 }
                 runCatching { jobsNavController.navigate(route) }
-                    .onFailure { com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
+                    .onFailure { AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
             }
         }
 
@@ -2972,7 +2975,7 @@ private fun LegacySingleStackNavigation(
     // Where the user is, for the post-update resume snapshot (see ResumeContext). Keyed on the entry
     // id as well: currentRoute is the route PATTERN, so replacing one same-pattern entry with another
     // (e.g. the CNC sheet toggle swapping viewer/... entries) must still refresh the captured args.
-    androidx.compose.runtime.LaunchedEffect(currentNavDest, currentRoute, backStackEntry?.id) {
+    LaunchedEffect(currentNavDest, currentRoute, backStackEntry?.id) {
         val resumeEntry = backStackEntry
         val resumeRoute = if (currentNavDest == NavDestination.JOBS && currentRoute != null && resumeEntry != null) {
             fillRoute(currentRoute) { name -> resumeEntry.arguments?.routeArgumentAsString(name) } ?: currentNavDest.route
@@ -4211,11 +4214,11 @@ private fun LegacySingleStackNavigation(
             // Same navigation the bottom bar uses; deep Jobs routes go on top of the Jobs root so
             // Back lands on the list. Any failure leaves the app wherever the tab switch landed.
             // The NavHost sits inside Scaffold content, so its graph may not exist yet on the first frame.
-            val graphReady = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-                androidx.compose.runtime.snapshotFlow { backStackEntry }.first { it != null }
+            val graphReady = withTimeoutOrNull(5_000L) {
+                snapshotFlow { backStackEntry }.first { it != null }
             }
             if (graphReady == null) {
-                com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_graph_not_ready route=$route")
+                AppLog.w("KKC_RESUME", "resume_graph_not_ready route=$route")
                 return@ResumeReplayEffect
             }
             val deepJobsRoute = tab == TopLevelTab.JOBS && route != TopLevelTab.JOBS.route
@@ -4224,7 +4227,7 @@ private fun LegacySingleStackNavigation(
             val jobExists = !deepJobsRoute || withContext(Dispatchers.IO) {
                 shouldReplayJobsRoute(route, patterns) { folder -> File(basePath, folder).isDirectory }
             }
-            if (!jobExists) com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_job_missing route=$route")
+            if (!jobExists) AppLog.w("KKC_RESUME", "resume_job_missing route=$route")
             runCatching {
                 navController.navigate(tab.route) {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = false }
@@ -4232,7 +4235,7 @@ private fun LegacySingleStackNavigation(
                     restoreState = false
                 }
                 if (deepJobsRoute && jobExists) navController.navigate(route)
-            }.onFailure { com.kkc.sheettracker.logging.AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
+            }.onFailure { AppLog.w("KKC_RESUME", "resume_navigate_failed route=$route: ${it.message}") }
         }
 
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
