@@ -209,6 +209,27 @@ class ClockInStateTest {
     }
 
     @Test
+    fun `flushToDisk writes every field from one snapshot when clockOut runs mid-write`() {
+        state.clockIn("1234", "Job", "folder", "hardwoods")
+        var clockedOut = false
+        // Simulate clockOut() on the main thread landing while flushToDisk writes on a background thread.
+        whenever(editor.putBoolean("is_active", true)).thenAnswer {
+            if (!clockedOut) {
+                clockedOut = true
+                state.clockOut()
+            }
+            editor
+        }
+
+        state.flushToDisk()
+
+        assertTrue(clockedOut)
+        verify(editor, atLeastOnce()).putString("job_number", "1234")
+        verify(editor, atLeastOnce()).putString("tab_type", "hardwoods")
+        verify(editor, times(0)).putString("job_number", "")
+    }
+
+    @Test
     fun `flushToDisk commits a clear when inactive`() {
         state.flushToDisk()
 

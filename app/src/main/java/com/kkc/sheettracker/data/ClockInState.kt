@@ -102,22 +102,24 @@ class ClockInState(private val prefs: SharedPreferences) {
      * can still be queued when a self-update kills the process, so the updater calls this first.
      */
     fun flushToDisk() {
-        if (snapshot.isActive) persist(commit = true) else prefs.edit().clear().commit()
+        // Read the state once: flushToDisk runs off the main thread while clockOut() may run on it.
+        val current = snapshot
+        if (current.isActive) persist(current, commit = true) else prefs.edit().clear().commit()
     }
 
-    private fun persist(commit: Boolean = false) {
+    private fun persist(current: ClockInSnapshot = snapshot, commit: Boolean = false) {
         val editor = prefs.edit()
-            .putBoolean(KEY_ACTIVE, snapshot.isActive)
-            .putString(KEY_JOB_NUMBER, snapshot.jobNumber)
-            .putString(KEY_JOB_NAME, snapshot.jobName)
-            .putString(KEY_FOLDER_NAME, snapshot.folderName)
-            .putString(KEY_TAB_TYPE, snapshot.tabType)
-            .putLong(KEY_START_TIME, snapshot.startTimeMs)
-            .putBoolean(KEY_PENDING_PROMPT, snapshot.pendingPrompt)
-            .putBoolean(KEY_IS_PAUSED, snapshot.isPaused)
-            .putLong(KEY_PAUSED_AT_MS, snapshot.pausedAtMs)
-            .putLong(KEY_ACCUMULATED_PAUSED_MS, snapshot.accumulatedPausedMs)
-            .putBoolean(KEY_MINIMIZED, snapshot.isMinimized)
+            .putBoolean(KEY_ACTIVE, current.isActive)
+            .putString(KEY_JOB_NUMBER, current.jobNumber)
+            .putString(KEY_JOB_NAME, current.jobName)
+            .putString(KEY_FOLDER_NAME, current.folderName)
+            .putString(KEY_TAB_TYPE, current.tabType)
+            .putLong(KEY_START_TIME, current.startTimeMs)
+            .putBoolean(KEY_PENDING_PROMPT, current.pendingPrompt)
+            .putBoolean(KEY_IS_PAUSED, current.isPaused)
+            .putLong(KEY_PAUSED_AT_MS, current.pausedAtMs)
+            .putLong(KEY_ACCUMULATED_PAUSED_MS, current.accumulatedPausedMs)
+            .putBoolean(KEY_MINIMIZED, current.isMinimized)
         if (commit) editor.commit() else editor.apply()
     }
 
