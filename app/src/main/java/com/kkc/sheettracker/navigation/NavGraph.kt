@@ -2958,7 +2958,12 @@ private fun LegacySingleStackNavigation(
             currentRoute = currentRoute ?: currentNavDest.route,
             activeJobFolderName = folderName
         )
-        // Where the user is, for the post-update resume snapshot (see ResumeContext).
+    }
+
+    // Where the user is, for the post-update resume snapshot (see ResumeContext). Keyed on the entry
+    // id as well: currentRoute is the route PATTERN, so replacing one same-pattern entry with another
+    // (e.g. the CNC sheet toggle swapping viewer/... entries) must still refresh the captured args.
+    androidx.compose.runtime.LaunchedEffect(currentNavDest, currentRoute, backStackEntry?.id) {
         val resumeEntry = backStackEntry
         val resumeRoute = if (currentNavDest == NavDestination.JOBS && currentRoute != null && resumeEntry != null) {
             fillRoute(currentRoute) { name -> resumeEntry.arguments?.routeArgumentAsString(name) } ?: currentNavDest.route
