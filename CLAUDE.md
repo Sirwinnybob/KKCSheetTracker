@@ -114,9 +114,12 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   (`dispatchTouchEvent`/`dispatchKeyEvent`, throttled by `InputResetThrottle` to 1/s). Input inside dialog
   windows is not seen: a dialog open for 5+ minutes counts as idle.
 - Install results are matched by session: auto steps record their `PackageInstaller` session id and
-  `isResultForCurrentAutoStep` ignores other sessions' results (no id: package match). An ACTIVE leftover session
-  for the package is adopted, other leftovers abandoned (`sessionConflictFor`). Preparation is bounded by
-  `AUTO_STEP_TIMEOUT_MS`; a stale manual Update All is dropped by the tick (`isStaleManualRun`).
+  `isResultForCurrentAutoStep` ignores other sessions' results (no id: package match). Only a non-interactive
+  (auto) install adopts an existing session, and only an active one this process committed (`InstallSessions`);
+  committed sessions stay active while waiting for a confirm dialog, so interactive installs always create a
+  fresh session. Inactive leftovers for the package are abandoned (`sessionConflictFor`). A timed-out auto step
+  abandons its own session and its late result is ignored. Preparation is bounded by `AUTO_STEP_TIMEOUT_MS`; a
+  stale manual Update All is dropped by the tick (`isStaleManualRun`, never while `launchOnResume` is pending).
 - The APK copied into `cacheDir` is re-hashed against the manifest before the session; a mismatch fails the install.
 - Emergency shows `EmergencyUpdateOverlay` (`UpdateManager.emergencyInstalling`) for `EMERGENCY_NOTICE_MS` = 3 s;
   it hides once the first install is committed, capped at `EMERGENCY_OVERLAY_MAX_MS` = 60 s; the run continues.

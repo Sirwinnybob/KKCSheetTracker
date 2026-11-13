@@ -71,7 +71,11 @@ Feed: `Y:\Ready Jobs\.appupdates\apps`. Per-tablet log: `Y:\Ready Jobs\.appupdat
     logcat shows "SHA-256 does not match manifest". Restore the correct hash and confirm the next scan installs.
     (The copy made in the app cache is hashed again before the install session, so a bad copy also fails.)
     During an Update All or auto run, a result from an older leftover install session must not advance or fail
-    the current step (logcat logs and ignores it).
+    the current step (logcat logs and ignores it). Only an unattended (auto) install reuses a pending session,
+    and only one this app process committed itself; a manual install always starts a fresh session, so a confirm
+    dialog pushed to the background shows again on the next manual try. An auto step whose confirm dialog is
+    left open times out after 10 minutes, abandons its session (its late "aborted" result is ignored), and the
+    next run starts a fresh session with a fresh dialog.
     Also test a failed install itself if you can (for example a corrupt-signature APK or cancelling the confirm
     dialog): expect one toast, a `"result":"failed"` log line, no resume file. Then switch to Hours Tracker and
     back a few times: no retry, no overlay, no new toast. The same version is retried once per 20 minutes (each

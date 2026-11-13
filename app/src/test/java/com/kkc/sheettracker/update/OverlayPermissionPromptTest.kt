@@ -56,6 +56,14 @@ class OverlayPermissionPromptTest {
     }
 
     @Test
+    fun migrationScreenReportsNoRootDialogsSoThePromptCanShow() {
+        val branch = activity.indexOf("if (!migrationReady && !forceViewOnlyMode) {")
+        assertTrue(branch >= 0)
+        val window = activity.substring(branch, activity.indexOf("setContent {", branch))
+        assertTrue(window.contains("overlayPermissionPrompt.composeDialogShowing = false"))
+    }
+
+    @Test
     fun activityReportsItsRootDialogsAndReChecksWhenTheyClose() {
         val effect = activity.indexOf("LaunchedEffect(rootComposeDialogShowing)")
         assertTrue(effect >= 0)

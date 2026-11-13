@@ -285,6 +285,8 @@ class MainActivity : ComponentActivity() {
         }
 
         if (!migrationReady && !forceViewOnlyMode) {
+            // The migration screen composes no root dialogs, so the "Appear on top" prompt (onResume) may show here.
+            overlayPermissionPrompt.composeDialogShowing = false
             setContent {
                 CpuSpikeMonitor.noteStartupStage("migration_composition")
                 val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
