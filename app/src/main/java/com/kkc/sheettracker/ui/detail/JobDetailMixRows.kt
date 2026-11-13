@@ -15,10 +15,10 @@ data class JobDetailMixRow(val title: String, val selection: ViewerMixSelection?
     val unmatched: Int, val error: Boolean, val needsRefresh: Boolean)
 
 /**
- * Rows for one machine's catalog. A machine without FRZ support (Blue SCM) never offers an FRZ:
+ * Rows for one machine's catalog. The default remaining-MIX frontend never offers an FRZ:
  * FRZ-only groups are hidden and a MIX/FRZ pair is presented by its MIX.
  */
-internal fun jobDetailMixRows(material: Material, catalog: MixFilesCatalog?, frzSupported: Boolean = true,
+internal fun jobDetailMixRows(material: Material, catalog: MixFilesCatalog?, frzSupported: Boolean = false,
     statusOf: (Int) -> SheetStatus): List<JobDetailMixRow> {
     val groups = catalog?.let(::groupMixFiles).orEmpty().filter { it.mix != null || (frzSupported && it.frz != null) }
     return groups.map { group ->

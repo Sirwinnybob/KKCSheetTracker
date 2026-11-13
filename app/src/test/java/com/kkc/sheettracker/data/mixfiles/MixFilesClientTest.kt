@@ -18,12 +18,26 @@ class MixFilesClientTest {
     private lateinit var server: MockWebServer
     @Before fun setUp() { server = MockWebServer(); server.start() }
     @After fun tearDown() { server.shutdown() }
-    private fun client(http: OkHttpClient? = null): MixFilesClient {
-        val machine = CncMachines.scm.copy(baseUrl = server.url("/").toString())
+    private fun client(http: OkHttpClient? = null, frzEnabled: Boolean = false): MixFilesClient {
+        val machine = CncMachines.scm.copy(baseUrl = server.url("/").toString(), frzFrontendEnabled = frzEnabled)
         return if (http == null) MixFilesClient(machine) else MixFilesClient(machine, http)
     }
     private fun success() { server.enqueue(MockResponse().setBody("""{"ok":true,"catalog":{"job":"J","material":"M","folderRevision":"new","files":[]}}""")) }
     private fun body(): JsonObject = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+
+    @Test fun ordinaryMixMutationsExplicitlyIgnoreNativeFrzCompanions() = runBlocking {
+        val api = client()
+        repeat(5) { success() }
+        api.write("J", "M", "Run.mix", "r", emptyList(), null)
+        api.split("J", "M", "Run.mix", "r", emptyList(), emptyList(), null)
+        api.rename("J", "M", "Run.mix", "Other.mix", "r")
+        api.delete("J", "M", "Run.mix", "r")
+        api.restore("J", "M", "OLD1_Run.mix", "Run.mix", "r", null)
+        repeat(5) { assertTrue(body()["mixOnly"].asBoolean) }
+        success()
+        api.frz("J", "M", "Run.FRZ", "r", Completion(emptyList(), emptyMap(), null), emptyList())
+        assertFalse(body().has("mixOnly")) // Native API stays available beneath the guarded frontend.
+    }
 
     @Test fun mutationsDoNotReuseReadConnectionsOrPriorMutationConnections() = runBlocking {
         server.enqueue(MockResponse().setBody(MixFilesJsonTest.SAMPLE))
@@ -177,7 +191,7 @@ class MixFilesClientTest {
     }
 
     @Test fun mutationsUseSynchronousPostActionsAndExactBodies() = runBlocking {
-        val api = client()
+        val api = client(frzEnabled = true) // Preserve the native FRZ API contract.
         val completion = Completion(emptyList(), emptyMap(), null)
         val cases: List<Triple<String, String, suspend () -> MixFilesResult<MixFilesCatalog>>> = listOf(
             Triple("frz", """{"file":"A.frz","expectedRevision":"r","completion":{"completedPgms":[],"resolutions":{}},"pending":[{"pgm":"R1.pgm","quantity":3,"remaining":1}]}""") { api.frz("J", "M", "A.frz", "r", completion, listOf(EntrySpec.Pending("R1.pgm", 3, 1))) },

@@ -13,6 +13,9 @@ fun catalogHoldsMaterial(state: CatalogState?): Boolean = when (state) {
 
 val CncMachine.supportsFrz: Boolean get() = CncCapability.FRZ_EDITING in capabilities
 
+/** Operator-facing visibility is independent of the native machine capability. */
+val CncMachine.showsFrz: Boolean get() = frzFrontendEnabled && supportsFrz
+
 /** Which machine supplies a material's mix context. One machine's catalog is never mixed with another's. */
 sealed interface MaterialOwnership {
     /** [explicit] when the caller (navigation or operator choice) named the machine. */

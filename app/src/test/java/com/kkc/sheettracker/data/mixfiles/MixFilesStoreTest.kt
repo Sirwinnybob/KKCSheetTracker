@@ -334,6 +334,18 @@ class MixFilesStoreTest {
         com.kkc.sheettracker.data.cnc.MixServiceStatus(emptySet(), id, "SCM $id", setOf("MIX_FILES", "FRZ_EDITING", "SECOND_PASS"), readOnly)
     private fun MixFilesResult<*>.code() = (this as MixFilesResult.Rejected).error.code
 
+    @Test fun redMixOnlyEditsRequireNewServiceAndNeverSubmitFrz() = runTest {
+        val api = RecordingApi()
+        val legacy = blueStatus("scm")
+        val guard = guarded(CncMachines.scm, legacy, api)
+        assertEquals(MixFilesResult.ServiceOutdated, guard.write("J", "M", "A.mix", "r", emptyList(), null))
+        assertEquals("frz_unsupported", guard.frz("J", "M", "A.FRZ", "r", Completion(emptyList(), emptyMap(), null), emptyList()).code())
+        assertTrue(api.calls.isEmpty())
+        val updated = guarded(CncMachines.scm, legacy.copy(features = setOf("mix-only-workflow")), api)
+        assertTrue(updated.write("J", "M", "A.mix", "r", emptyList(), null) is MixFilesResult.Ok)
+        assertEquals(listOf("write"), api.calls)
+    }
+
     @Test fun guardRefusesMutationsForMismatchedReadOnlyOrUnverifiedService() = runTest {
         listOf(blueStatus("scm") to "machine_mismatch", blueStatus(readOnly = true) to "machine_read_only",
             null to "machine_unverified", blueStatus(id = null) to "machine_unverified").forEach { (status, code) ->
@@ -355,7 +367,7 @@ class MixFilesStoreTest {
         assertTrue(blue.split("J", "M", "A.mix", "r", emptyList(), emptyList(), null) is MixFilesResult.Ok)
         assertEquals(listOf("write", "split"), blueApi.calls)
         val redApi = RecordingApi()
-        val red = guarded(CncMachines.scm, com.kkc.sheettracker.data.cnc.MixServiceStatus(setOf("pgm-edits-revert")), redApi)
+        val red = guarded(CncMachines.scm.copy(frzFrontendEnabled = true), com.kkc.sheettracker.data.cnc.MixServiceStatus(setOf("pgm-edits-revert")), redApi)
         assertTrue(red.frz("J", "M", "A.frz", "r", Completion(emptyList(), emptyMap(), null), emptyList()) is MixFilesResult.Ok)
         assertEquals(listOf("frz"), redApi.calls)
     }

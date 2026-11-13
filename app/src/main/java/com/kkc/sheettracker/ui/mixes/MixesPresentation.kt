@@ -83,7 +83,7 @@ data class MixesUiModel(
     /** Effective actions for the selected machine; null when no material is selected. */
     val access: MachineAccess? = null,
     val machineGroups: List<MachineGroupModel> = emptyList(),
-    /** Blue SCM pause: offer an operator-reviewed fresh MIX of the remaining sheets (never an FRZ resume). */
+    /** CNC pause: offer an operator-reviewed fresh MIX of the remaining sheets (never an FRZ resume). */
     val remainingMixAvailable: Boolean = false,
 )
 
@@ -150,7 +150,7 @@ fun buildMixesUi(input: MixesUiInput): MixesUiModel {
     val selected = input.materials.firstOrNull {
         it.machine.id == input.selectedMachineId && it.material.materialName == input.selectedMaterial
     }
-    val catalog = selected?.catalogState?.catalog()
+    val catalog = selected?.catalogState?.catalog()?.forFrontend(selected.machine.frzFrontendEnabled)
     val active = catalog?.let(::groupMixFiles).orEmpty().filter { it.mix != null || it.frz != null }
     // A CNC-side delete must not make the user's open draft disappear with its former active tab.
     val draftTab = input.draft?.takeIf { d -> active.none { it.key == d.groupKey } }
@@ -229,7 +229,7 @@ fun buildMixesUi(input: MixesUiInput): MixesUiModel {
     // A mix revision conflict or unreadable mix does not affect the separate PGM edit draft.
     val secondEnabled = secondCount > 0 && !outdated && !offline && !unavailable && !input.secondPassApplying && access?.secondPass != false
     val groups = buildMachineGroups(input, selected)
-    val remainingMix = selected != null && CncCapability.FRZ_EDITING !in selected.machine.capabilities && !readOnly &&
+    val remainingMix = selected != null && !selected.machine.frzFrontendEnabled && !readOnly &&
         input.draft == null && group?.mix != null && group.frz == null && rows != null &&
         rows.completed.isNotEmpty() && rows.remaining.isNotEmpty()
     return MixesUiModel(groups.firstOrNull { it.machineId == input.selectedMachineId }?.items.orEmpty(),
@@ -278,7 +278,7 @@ private fun CatalogState.catalog(): MixFilesCatalog? = when (this) {
 private fun navChip(input: MaterialMixesInput): MaterialChip {
     if (input.catalogState is CatalogState.Offline || input.catalogState is CatalogState.Loading) return MaterialChip.Offline
     if (!input.hasPgms) return MaterialChip.NoPgms
-    val groups = input.catalogState.catalog()?.let(::groupMixFiles).orEmpty().filter { it.mix != null || it.frz != null }
+    val groups = input.catalogState.catalog()?.forFrontend(input.machine.frzFrontendEnabled)?.let(::groupMixFiles).orEmpty().filter { it.mix != null || it.frz != null }
     if (groups.isEmpty()) return MaterialChip.NoMix
     val left = physicalSheetPages(input.pages).count { !isLockedStatus(input.statusOf(it.pageNumber)) }
     return if (left == 0 && input.pages.isNotEmpty()) MaterialChip.Done else MaterialChip.Left(left, groups.any { it.isInterrupted })

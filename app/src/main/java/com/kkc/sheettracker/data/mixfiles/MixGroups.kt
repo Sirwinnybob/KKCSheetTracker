@@ -65,3 +65,10 @@ fun groupMixFiles(catalog: MixFilesCatalog): List<MixGroup> {
         it.copy(mixRevisions = it.mixRevisions.sortedWith(revisionOrder), frzRevisions = it.frzRevisions.sortedWith(revisionOrder))
     }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 }
+
+/** Operator view only: native FRZ files and recovery history stay in the raw catalog/on disk. */
+fun MixFilesCatalog.forFrontend(frzEnabled: Boolean = false): MixFilesCatalog = if (frzEnabled) this else copy(
+    files = files.filterNot {
+        it.kind == MixFileKind.FRZ || isFrz(it.file) || it.revisionOf?.let(::isFrz) == true
+    }.map { it.copy(companion = null, companionMismatch = false) },
+)

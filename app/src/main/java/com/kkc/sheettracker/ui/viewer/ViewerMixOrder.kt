@@ -51,12 +51,12 @@ internal fun retainedViewerPage(current: Int, previous: List<Int>, next: List<In
     return next.firstOrNull() ?: fallback
 }
 
-/** A machine without FRZ support (Blue SCM) never orders by an FRZ, even from a restored or deep-linked route. */
-internal fun viewerOrderForState(material: Material, state: CatalogState?, mixFile: String?, frzSupported: Boolean = true,
+/** The remaining-MIX frontend never orders by an FRZ, even from a restored or deep-linked route. */
+internal fun viewerOrderForState(material: Material, state: CatalogState?, mixFile: String?, frzSupported: Boolean = false,
     machineName: String? = null): ViewerOrder = when {
     mixFile == null -> ViewerOrder.Natural(null)
     !frzSupported && mixFile.endsWith(".frz", ignoreCase = true) ->
-        ViewerOrder.Natural("${machineName ?: "This CNC"} doesn't run FRZ files; showing natural sheet order.")
+        ViewerOrder.Natural("${machineName ?: "This CNC"} uses remaining MIX files; showing natural sheet order.")
     state is CatalogState.Outdated -> ViewerOrder.Natural("The CNC mix service needs updating; showing natural sheet order.")
     else -> liveViewerOrder(material, state.mixCatalogSnapshot(), mixFile)
 }

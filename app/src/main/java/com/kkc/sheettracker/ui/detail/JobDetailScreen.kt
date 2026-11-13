@@ -267,7 +267,7 @@ fun JobDetailScreen(
     val materialEntries = job?.materials.orEmpty().flatMap { material ->
         val states = statesFor(material.materialName)
         jobDetailMaterialMachines(loadMixCatalog, states).flatMap { machine ->
-            jobDetailMixRows(material, machine?.let { states[it.id] }.mixCatalogSnapshot(), machine?.supportsFrz ?: true) { SheetStatus.NOT_STARTED }
+            jobDetailMixRows(material, machine?.let { states[it.id] }.mixCatalogSnapshot(), machine?.showsFrz ?: false) { SheetStatus.NOT_STARTED }
                 .map { JobDetailMaterialEntry(material, it.title, it.selection, machine) }
         }
     }.sortedBy { entry ->
@@ -589,7 +589,7 @@ fun JobDetailScreen(
                     } else {
                         legacyPageStatuses[material.pdfFilename].orEmpty()
                     }
-                    val mixRow = jobDetailMixRows(material, catalog, entryMachine?.supportsFrz ?: true) { statusByPage[it] ?: SheetStatus.NOT_STARTED }
+                    val mixRow = jobDetailMixRows(material, catalog, entryMachine?.showsFrz ?: false) { statusByPage[it] ?: SheetStatus.NOT_STARTED }
                         .firstOrNull { it.selection == mixSelection }
                     val displayedPages = mixSelection?.let {
                         (liveViewerOrder(material, catalog, it.mixFile) as? ViewerOrder.Mix)?.pages.orEmpty()

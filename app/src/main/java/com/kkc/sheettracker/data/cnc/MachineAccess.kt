@@ -71,5 +71,5 @@ fun machineAccess(machine: CncMachine, status: MixServiceStatus?, requireStatus:
     val mixFiles = allowed(CncCapability.MIX_FILES)
     val move = mixFiles && CncCapability.MOVE_MATERIAL in machine.capabilities &&
         status?.capabilities?.contains(CncCapability.MOVE_MATERIAL.name) == true
-    return MachineAccess(mixFiles, mixFiles && allowed(CncCapability.FRZ_EDITING), allowed(CncCapability.SECOND_PASS), move)
+    return MachineAccess(mixFiles, mixFiles && machine.frzFrontendEnabled && allowed(CncCapability.FRZ_EDITING), allowed(CncCapability.SECOND_PASS), move)
 }

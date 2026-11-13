@@ -23,7 +23,7 @@ class JobDetailMixRowsTest {
     @Test fun rowPerActiveGroupWithUnmatchedCount() {
         val c = catalog(row(companion = "A.FRZ"), row("A.FRZ", listOf("R2Z.pgm", "R2A.pgm", "missing.pgm", "missing.pgm"), MixFileKind.FRZ, "A.mix"),
             row("B.mix"), row("orphan.mix.001", kind = MixFileKind.REVISION).copy(revisionOf = "orphan.mix"))
-        val rows = jobDetailMixRows(material, c) { SheetStatus.NOT_STARTED }
+        val rows = jobDetailMixRows(material, c, frzSupported = true) { SheetStatus.NOT_STARTED }
         assertEquals(2, rows.size)
         assertEquals(ViewerMixSelection("A", "A.FRZ"), rows[0].selection)
         assertTrue(rows[0].interrupted)
@@ -46,12 +46,12 @@ class JobDetailMixRowsTest {
     @Test fun emptyMatchStaysScopedAndOpenable() {
         val c = catalog(row(pgms = listOf("missing.pgm")))
         assertEquals(ViewerOrder.Mix(emptyList<Int>(), listOf("missing.pgm")), liveViewerOrder(material, c, "A.mix"))
-        assertEquals(ViewerMixSelection("A", "A.mix"), jobDetailMixRows(material, c) { SheetStatus.NOT_STARTED }.single().selection)
+        assertEquals(ViewerMixSelection("A", "A.mix"), jobDetailMixRows(material, c, frzSupported = true) { SheetStatus.NOT_STARTED }.single().selection)
     }
     @Test fun needsRefreshReflectsCompletedInterruptedEntries() {
         val c = catalog(row("A.FRZ", kind = MixFileKind.FRZ).copy(entries = listOf(entry("R1.pgm").copy(remaining = 1))))
-        assertTrue(jobDetailMixRows(material, c) { SheetStatus.COMPLETE }.single().needsRefresh)
-        assertFalse(jobDetailMixRows(material, c) { SheetStatus.SKIPPED }.single().needsRefresh)
+        assertTrue(jobDetailMixRows(material, c, frzSupported = true) { SheetStatus.COMPLETE }.single().needsRefresh)
+        assertFalse(jobDetailMixRows(material, c, frzSupported = true) { SheetStatus.SKIPPED }.single().needsRefresh)
     }
     @Test fun currentPageStaysAndRemovalUsesFollowingDisplayedOrder() {
         assertEquals(11, retainedViewerPage(11, listOf(11, 3, 6), listOf(6, 11, 3), 1))
@@ -71,10 +71,10 @@ class JobDetailMixRowsTest {
         val blue = jobDetailMixRows(material, c, frzSupported = false) { SheetStatus.NOT_STARTED }
         assertEquals(listOf(ViewerMixSelection("A", "A.mix")), blue.map { it.selection })
         assertFalse(blue.single().interrupted)
-        assertEquals(2, jobDetailMixRows(material, c) { SheetStatus.NOT_STARTED }.size) // Red keeps its FRZ rows.
+        assertEquals(2, jobDetailMixRows(material, c, frzSupported = true) { SheetStatus.NOT_STARTED }.size) // Red keeps its FRZ rows.
         // A restored or deep-linked FRZ selection on Blue falls back to natural order and names the machine.
         val order = viewerOrderForState(material, CatalogState.Live(c), "A.FRZ", frzSupported = false, machineName = "Blue SCM")
-        assertEquals(ViewerOrder.Natural("Blue SCM doesn't run FRZ files; showing natural sheet order."), order)
+        assertEquals(ViewerOrder.Natural("Blue SCM uses remaining MIX files; showing natural sheet order."), order)
         assertTrue(viewerOrderForState(material, CatalogState.Live(c), "A.mix", frzSupported = false) is ViewerOrder.Mix)
     }
 

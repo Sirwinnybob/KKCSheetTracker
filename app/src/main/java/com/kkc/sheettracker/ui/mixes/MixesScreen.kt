@@ -119,7 +119,7 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
     val material = materials.firstOrNull { it.materialName == selectedMaterial }
     // Drafts, history, previews and in-flight saves belong to one machine/job/material session.
     val session = remember(machine.id, jobFolderName, selectedMaterial) {
-        MixesSession(key = mixesSessionKey(machine, jobFolderName, selectedMaterial), punloadFixed = machine.forcesPUnloadRemoval)
+        MixesSession(key = mixesSessionKey(machine, jobFolderName, selectedMaterial), punloadFixed = machine.forcesPUnloadRemoval, frzEnabled = machine.frzFrontendEnabled)
     }
     // Without a machine from navigation, settle once on the machine that holds the requested material.
     // Held by both: stay put; both tiles are visible and the operator picks one. Never retargets a dirty session.
@@ -794,7 +794,7 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                                         }
                                     }
                                     if (ui.remainingMixAvailable && onCreateRemaining != null) {
-                                        // Blue SCM pause: a fresh MIX of the remaining sheets for review. Not an FRZ resume.
+                                        // CNC pause: a fresh MIX of the remaining sheets for review. Not an FRZ resume.
                                         MixesPillButton("Create remaining MIX", onCreateRemaining, enabled = mixEditingEnabled && navigationEnabled,
                                             modifier = Modifier.testTag("mixes-create-remaining"))
                                     }

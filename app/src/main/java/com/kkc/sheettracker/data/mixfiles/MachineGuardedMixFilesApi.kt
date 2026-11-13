@@ -42,12 +42,15 @@ class MachineGuardedMixFilesApi(
 
     private suspend fun guarded(frz: Boolean, submit: suspend () -> MixFilesResult<MixFilesCatalog>): MixFilesResult<MixFilesCatalog> {
         if (CncCapability.MIX_FILES !in machine.capabilities) return refused("mix_unsupported", "${machine.displayName} can't edit mixes from the tablet.")
-        if (frz && CncCapability.FRZ_EDITING !in machine.capabilities) return refused("frz_unsupported", frzUnsupported(machine))
+        if (frz && (!machine.frzFrontendEnabled || CncCapability.FRZ_EDITING !in machine.capabilities)) return refused("frz_unsupported", frzUnsupported(machine))
         val current = try { status() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
         val access = machineAccess(machine, current, requireStatus = true)
         access.reason?.let { return refused(access.code ?: "machine_unverified", it) }
         if (!access.mixFiles) return refused("mix_unsupported", "${machine.displayName}'s mix service doesn't allow mix edits.")
         if (frz && !access.frz) return refused("frz_unsupported", frzUnsupported(machine))
+        // Old Red services ignore unknown fields and would still edit the native FRZ pair.
+        if (!machine.frzFrontendEnabled && CncCapability.FRZ_EDITING in machine.capabilities &&
+            "mix-only-workflow" !in current?.features.orEmpty()) return MixFilesResult.ServiceOutdated
         return submit()
     }
 

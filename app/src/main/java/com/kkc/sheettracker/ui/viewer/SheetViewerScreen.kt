@@ -935,14 +935,14 @@ fun SheetViewerScreen(
     // mix that machine is running, found by its loaded PGM.
     val runningMix = if (selectedMixFile == null && loadMixCatalog && explicitMachine != null && mixMachine != null) {
         runningMixSelection(mixState.mixCatalogSnapshot(),
-            cncMarks.firstOrNull { it.first == mixMachine.displayName }?.second, mixMachine.supportsFrz)
+            cncMarks.firstOrNull { it.first == mixMachine.displayName }?.second, mixMachine.showsFrz)
     } else null
     val activeMixFile = selectedMixFile ?: runningMix?.mixFile
     val activeMixName = selectedMixName ?: runningMix?.name
     val viewerOrder = currentMaterial?.let { material ->
         if (mixOwnership is MaterialOwnership.Ambiguous && activeMixFile != null)
             ViewerOrder.Natural("${machineChoiceLabel(mixOwnership.machines)} · choose a machine for mix order.")
-        else viewerOrderForState(material, mixState, activeMixFile, frzSupported = mixMachine?.supportsFrz ?: true,
+        else viewerOrderForState(material, mixState, activeMixFile, frzSupported = mixMachine?.showsFrz ?: false,
             machineName = mixMachine?.displayName)
     } ?: ViewerOrder.Natural(null)
     val isMixOrder = viewerOrder is ViewerOrder.Mix

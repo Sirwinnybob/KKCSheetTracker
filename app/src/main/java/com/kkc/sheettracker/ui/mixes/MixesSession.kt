@@ -21,8 +21,9 @@ internal fun mixesSessionKey(machine: CncMachine, job: String, material: String?
  */
 internal class MixesSession(val gate: CatalogGate = CatalogGate(), val key: MaterialKey? = null,
     /** Machines that always remove PUNLOAD never offer keeping it. */
-    private val punloadFixed: Boolean = false) {
-    var catalog by mutableStateOf(gate.appliedCatalog); private set
+    private val punloadFixed: Boolean = false,
+    private val frzEnabled: Boolean = true) {
+    var catalog by mutableStateOf(gate.appliedCatalog?.forFrontend(frzEnabled)); private set
     var selectedTab by mutableStateOf<String?>(null)
     var draft by mutableStateOf<MixDraft?>(null); private set
     /** Suggestion behind the open new-mix draft; null for existing mixes and jobs that don't qualify. Cleared with [draft]. */
@@ -53,7 +54,13 @@ internal class MixesSession(val gate: CatalogGate = CatalogGate(), val key: Mate
     val dirty get() = draft != null || (secondPass?.changeCount ?: 0) > 0
     val saving get() = applying || secondApplying
 
-    fun onCatalog(next: MixFilesCatalog) {
+    fun onCatalog(snapshot: MixFilesCatalog) {
+        val visible = snapshot.forFrontend(frzEnabled)
+        val previous = gate.appliedCatalog
+        // The wire folder revision includes native FRZ writes. Only visible MIX changes
+        // should interrupt this frontend's draft; the store retains the raw revision for transfers.
+        val next = if (!frzEnabled && previous != null && previous.files == visible.files)
+            visible.copy(folderRevision = previous.folderRevision) else visible
         when (gate.onCatalog(next, dragging, draft != null)) {
             GateDecision.APPLY -> catalog = gate.appliedCatalog
             GateDecision.CONFLICT -> conflict = true
@@ -78,7 +85,7 @@ internal class MixesSession(val gate: CatalogGate = CatalogGate(), val key: Mate
     /** Every abandonment accepts the current store snapshot before its caller selects or seeds. */
     fun discardMix(latest: MixFilesCatalog?): Boolean {
         if (applying) return false
-        (latest ?: gate.deferredCatalog ?: catalog)?.let { gate.accept(it); catalog = it }
+        (latest ?: gate.deferredCatalog ?: catalog)?.forFrontend(frzEnabled)?.let { gate.accept(it); catalog = it }
         draft = null; smart = null; draftFolderRevision = null; conflict = false; applyResult = null; savedInterrupted = false; mixSaveBlockedReason = null
         return true
     }
@@ -169,7 +176,7 @@ internal class MixesSession(val gate: CatalogGate = CatalogGate(), val key: Mate
         smart = context.copy(mode = mode)
     }
     /**
-     * Blue SCM pause: stage a NEW mix of the unlocked entries in their current order, keeping each entry's
+     * CNC pause: stage a NEW mix of the unlocked entries in their current order, keeping each entry's
      * parameters and count for the operator to review before Apply. Completion comes from tablet status only;
      * the source mix is left unchanged as history and no sheet status is written.
      */
@@ -217,7 +224,8 @@ internal class MixesSession(val gate: CatalogGate = CatalogGate(), val key: Mate
             applyResult = result
             if (result is MixFilesResult.Rejected && result.error.code == "revision_conflict") conflict = true
             if (result is MixFilesResult.Ok) {
-                gate.accept(result.value); catalog = result.value
+                val visible = result.value.forFrontend(frzEnabled)
+                gate.accept(visible); catalog = visible
                 savedInterrupted = submitted.isInterrupted; draft = null; smart = null; draftFolderRevision = null; conflict = false
             }
             result
@@ -249,7 +257,8 @@ internal class MixesSession(val gate: CatalogGate = CatalogGate(), val key: Mate
             submit().also { result ->
                 applyResult = result
                 if (result is MixFilesResult.Ok) {
-                    gate.accept(result.value); catalog = result.value
+                    val visible = result.value.forFrontend(frzEnabled)
+                    gate.accept(visible); catalog = visible
                     draft = null; smart = null; draftFolderRevision = null; conflict = false; savedInterrupted = false
                 }
             }

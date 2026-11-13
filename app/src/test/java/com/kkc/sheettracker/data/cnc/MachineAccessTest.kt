@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MachineAccessTest {
-    private val red = CncMachines.scm
+    private val red = CncMachines.scm.copy(frzFrontendEnabled = true)
     private val blue = CncMachines.scmNew
     private fun status(id: String? = null, readOnly: Boolean = false, capabilities: Set<String>? = null) =
         MixServiceStatus(setOf("pgm-edits-revert"), id, id?.let { "Name $it" }, capabilities, readOnly)
@@ -86,8 +86,8 @@ class MachineAccessTest {
 
     @Test fun mixMachineSelectionFallsBackToRed() {
         assertEquals(blue, CncMachines.mixMachine("scm-new"))
-        assertEquals(red, CncMachines.mixMachine(null))
-        assertEquals(red, CncMachines.mixMachine("unknown"))
-        assertEquals(listOf(red, blue), CncMachines.mixMachines)
+        assertEquals(CncMachines.scm, CncMachines.mixMachine(null))
+        assertEquals(CncMachines.scm, CncMachines.mixMachine("unknown"))
+        assertEquals(listOf(CncMachines.scm, blue), CncMachines.mixMachines)
     }
 }

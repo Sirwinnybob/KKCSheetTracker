@@ -124,7 +124,8 @@ class FinalMixRecoveryTest {
             val request = server.takeRequest()
             assertEquals("/jobs/J/materials/M/mix-files/restore", request.path)
             val body = com.google.gson.JsonParser.parseString(request.body.readUtf8()).asJsonObject
-            assertEquals(setOf("revisionFile", "targetFile", "expectedTargetRevision"), body.keySet())
+            assertEquals(setOf("revisionFile", "targetFile", "expectedTargetRevision", "mixOnly"), body.keySet())
+            assertTrue(body["mixOnly"].asBoolean)
             assertEquals("OLD2_Run.mix", body["revisionFile"].asString)
             assertEquals("Run.mix", body["targetFile"].asString)
             assertEquals("target-sha", body["expectedTargetRevision"].asString)

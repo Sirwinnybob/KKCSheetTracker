@@ -26,7 +26,7 @@ class MixesPresentationTest {
             null, null, "rev-$file", null, false, null, null, entries)
     private fun catalog(vararg rows: MixFileRow, revision: String = "folder-1") = MixFilesCatalog("Job", "Oak", revision, rows.toList())
     private fun material(c: MixFilesCatalog = catalog(row()), pages: List<SheetPage> = listOf(page(1)), statuses: Map<Int, SheetStatus> = emptyMap()) =
-        MaterialMixesInput(CncMachines.scm, Material("Oak.pdf", "Oak", pages.size), CatalogState.Live(c), pages, statuses)
+        MaterialMixesInput(CncMachines.scm.copy(frzFrontendEnabled = true), Material("Oak.pdf", "Oak", pages.size), CatalogState.Live(c), pages, statuses)
     private fun input(m: MaterialMixesInput = material(), draft: MixDraft? = null) =
         MixesUiInput(listOf(m), "Oak", draft = draft)
     private fun group(c: MixFilesCatalog) = groupMixFiles(c).first()
@@ -625,13 +625,13 @@ class MixesPresentationTest {
         assertEquals(before, m.statusByPage)
     }
 
-    @Test fun remainingMixIsOfferedOnBlueOnlyForPartlyCutMixes() {
+    @Test fun remainingMixIsOfferedOnBothMachinesForPartlyCutMixes() {
         val c = catalog(row(entries = listOf(entry("P1.pgm"), entry("P2.pgm"))))
         val pages = listOf(page(1), page(2))
         fun ui(machineMaterial: MaterialMixesInput, id: String) = buildMixesUi(MixesUiInput(listOf(machineMaterial), "Oak",
             selectedMachineId = id, serviceStatus = moveStatus(id, move = false)))
         assertTrue(ui(material(c, pages, mapOf(1 to SheetStatus.COMPLETE)).copy(machine = blue), "scm-new").remainingMixAvailable)
-        assertFalse(ui(material(c, pages, mapOf(1 to SheetStatus.COMPLETE)), "scm").remainingMixAvailable) // Red pauses with native FRZ.
+        assertTrue(ui(material(c, pages, mapOf(1 to SheetStatus.COMPLETE)).copy(machine = CncMachines.scm), "scm").remainingMixAvailable)
         assertFalse(ui(material(c, pages).copy(machine = blue), "scm-new").remainingMixAvailable) // Nothing cut yet.
         assertFalse(ui(material(c, pages, mapOf(1 to SheetStatus.COMPLETE, 2 to SheetStatus.COMPLETE)).copy(machine = blue), "scm-new").remainingMixAvailable)
     }

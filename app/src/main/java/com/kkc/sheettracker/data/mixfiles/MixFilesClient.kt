@@ -143,9 +143,11 @@ class MixFilesClient(
         revision("expectedRevision", expectedRevision)
     }
 
-    private suspend fun post(job: String, material: String, action: String, body: JsonObject): MixFilesResult<MixFilesCatalog> =
-        execute(Request.Builder().url(url(job, material, action))
+    private suspend fun post(job: String, material: String, action: String, body: JsonObject): MixFilesResult<MixFilesCatalog> {
+        if (!machine.frzFrontendEnabled && action != "frz") body.addProperty("mixOnly", true)
+        return execute(Request.Builder().url(url(job, material, action))
             .post(MixFilesJson.stringify(body).toRequestBody(JSON_MEDIA_TYPE)).build(), MixFilesJson::parseMutationCatalog)
+    }
 
     private suspend fun <T> execute(request: Request, parse: (String) -> T?): MixFilesResult<T> = withContext(Dispatchers.IO) {
         val retryDelays = longArrayOf(500, 1000, 2000, 3000, 5000)

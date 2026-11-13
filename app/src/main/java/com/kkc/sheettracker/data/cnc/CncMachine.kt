@@ -13,6 +13,8 @@ data class CncMachine(
     val identityOptional: Boolean = false,
     /** The service removes PUNLOAD on every second-pass edit; the tablet shows it as fixed and always sends it. */
     val forcesPUnloadRemoval: Boolean = false,
+    /** Native FRZ support is retained, but operators use reviewed remaining MIX files. */
+    val frzFrontendEnabled: Boolean = false,
 )
 
 object CncMachines {
