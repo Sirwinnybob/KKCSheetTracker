@@ -110,23 +110,37 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   Needs install-unknown-apps permission (never opens that screen unattended). Failure: logged every time, toast
   only on the first failure of a package version; `failedAuto` (`FailedAutoInstall`, `shouldRetryAfterFailure`)
   blocks that version until `UPDATE_RESCAN_INTERVAL_MS` passes or a newer version appears; success clears it.
-  Idle detection only sees touches in the main window: typing or a dialog for 5+ minutes counts as idle.
+  Idle (`IdleActivityTracker`) is reset by touch-down (`onUserInteraction`) plus touch MOVE and key events
+  (`dispatchTouchEvent`/`dispatchKeyEvent`, throttled by `InputResetThrottle` to 1/s). Input inside dialog
+  windows is not seen: a dialog open for 5+ minutes counts as idle.
+- Install results are matched by session: auto steps record their `PackageInstaller` session id and
+  `isResultForCurrentAutoStep` ignores other sessions' results (no id: package match). An ACTIVE leftover session
+  for the package is adopted, other leftovers abandoned (`sessionConflictFor`). Preparation is bounded by
+  `AUTO_STEP_TIMEOUT_MS`; a stale manual Update All is dropped by the tick (`isStaleManualRun`).
+- The APK copied into `cacheDir` is re-hashed against the manifest before the session; a mismatch fails the install.
 - Emergency shows `EmergencyUpdateOverlay` (`UpdateManager.emergencyInstalling`) for `EMERGENCY_NOTICE_MS` = 3 s;
   it hides once the first install is committed, capped at `EMERGENCY_OVERLAY_MAX_MS` = 60 s; the run continues.
+  The overlay is its own full-screen Compose `Dialog` window (no Back/outside dismiss), so it covers dialogs that
+  were already open; it closes when `emergencyInstalling` turns false.
 - `PreInstallFlush` (registry of synchronous save hooks) runs before the batch and again right before the Sheet
-  Tracker step; a failed hook postpones General, Emergency installs anyway. Registered: `clock-in`, `pdf-markup`
-  (`MainActivity`), `hardwoods-progress` (`NavGraph`). New unsaved-state stores must register a quick hook here.
-- Resume: `ResumeStore` writes `filesDir/resume.json` (`fromVersionCode`, `tab`, `route`) only right before the
-  Sheet Tracker install; `ResumeContext` (kept by the nav hosts) supplies tab/route. Never expires; instead
-  `consume` always deletes it and honors it only if installed version > `fromVersionCode`; a failed install clears it.
+  Tracker step; a failed hook postpones General (logged as `result:"postponed"`), Emergency installs anyway.
+  Registered: `clock-in`, `pdf-markup` (`MainActivity`), `hardwoods-progress` (`NavGraph`, removed on dispose via
+  `PreInstallFlush.unregister(name, hook)`, which only removes that same hook). New unsaved-state stores must
+  register a quick hook here.
+- Resume: `ResumeStore` writes `filesDir/resume.json` (`fromVersionCode`, `tab`, `route`) right before any Sheet
+  Tracker self-install (auto step, update button, Update All self step; `writeSelfResumeFile`), and raises
+  `SelfInstallInFlight` so an activity recreated before the process dies skips `consume`. `ResumeContext` (kept by
+  the nav hosts) supplies tab/route. Never expires; instead `consume` always deletes it and honors it only if
+  installed version > `fromVersionCode`; a failed install clears file and flag.
   `AppUpdatedReceiver` (MY_PACKAGE_REPLACED) reopens `MainActivity` only with `SYSTEM_ALERT_WINDOW` ("Appear on top",
-  asked by `OverlayPermissionPrompt`, at most daily). `MainActivity` posts the snapshot to `ResumeRequests`;
-  `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids only; no zoom, scroll or drafts. `consume` runs
-  before the migration-screen early return. A Jobs route whose job folder is gone under `basePath`
+  asked by `OverlayPermissionPrompt`). The prompt waits until the root Compose dialogs (Syncthing key, view-only,
+  sync failure, emergency overlay) are reported closed, re-checks when they close, and spends its daily slot
+  (`overlay_prompt_last_asked`) only when the user answers or cancels it. `MainActivity` posts the snapshot to
+  `ResumeRequests`; `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids only; no zoom, scroll or drafts.
+  `consume` runs before the migration-screen early return. A Jobs route whose job folder is gone under `basePath`
   (`shouldReplayJobsRoute`) lands on the tab root; the Legacy host waits for its NavHost graph first.
-  Manual button self-updates write no resume file (only the unattended Sheet Tracker step does).
-- Install log: `Y:\Ready Jobs\.appupdates\<tabletId>\install-log.ndjson` (`timestamp`, `packageName`, `result`,
-  `versionCode`, `urgency`, `error`).
+- Install log: `Y:\Ready Jobs\.appupdates\<tabletId>\install-log.ndjson` (`timestamp`, `packageName`, `result`
+  `success`/`failed`/`postponed`, `versionCode`, `urgency`, `error`).
 - Bootstrap: tablets on a build older than this feature need one manual update; after that it is automatic.
   On-tablet verification: `docs/superpowers/plans/2026-11-12-auto-update-device-checklist.md`.
 
