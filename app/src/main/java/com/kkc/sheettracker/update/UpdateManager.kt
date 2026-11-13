@@ -311,6 +311,11 @@ class UpdateManager(
 
     override fun onInstallFailed(packageName: String, message: String, sessionId: Int) {
         mainHandler.post {
+            // The ABORTED result of a session abandoned after a step timeout: already counted as that step's failure.
+            if (InstallSessions.wasAbandoned(sessionId)) {
+                AppLog.d(TAG, "Ignoring result of abandoned session $sessionId for $packageName: $message")
+                return@post
+            }
             val run = autoRun
             if (run != null && run.current?.packageName == packageName) {
                 if (isResultForCurrentAutoStep(run.current?.packageName, run.currentSessionId(), packageName, sessionId)) {
@@ -401,7 +406,7 @@ class UpdateManager(
     internal fun autoInstallTick(idle: IdleSnapshot) {
         val manual = updateAllQueue
         if (manual != null &&
-            isStaleManualRun(manual.launched, manual.installStarting, stepCheckRunning, activity.packageManager.canRequestPackageInstalls())
+            isStaleManualRun(manual.launched, manual.installStarting, stepCheckRunning, launchOnResume, activity.packageManager.canRequestPackageInstalls())
         ) {
             // Update All left at the install-permission screen; installs are allowed now, so it holds the guard for nothing.
             AppLog.w(TAG, "Dropping a manual Update All whose installer never opened")
@@ -564,7 +569,11 @@ class UpdateManager(
         // This install replaces the process; the relaunch reads this file to put the user back.
         if (step.packageName == activity.packageName) writeSelfResumeFile()
         val timeout = Runnable {
-            if (autoRun === run && run.current == step) autoStepFailed(run, step.packageName, "No install result after ${AUTO_STEP_TIMEOUT_MS / 60_000} min")
+            if (autoRun === run && run.current == step) {
+                // e.g. a confirm dialog left in the background: drop the session so the next run starts clean.
+                run.currentSessionId()?.let { abandonAutoSession(it) }
+                autoStepFailed(run, step.packageName, "No install result after ${AUTO_STEP_TIMEOUT_MS / 60_000} min")
+            }
         }
         run.timeout?.let(mainHandler::removeCallbacks)
         run.timeout = timeout
@@ -655,6 +664,19 @@ class UpdateManager(
         val tablet = tabletId
         // The feed folder may sit on slow synced storage; keep the write off the main thread.
         Thread { appendInstallLog(appsDir, tablet, line) }.apply { name = "InstallLog"; isDaemon = true }.start()
+    }
+
+    /** Abandons a timed-out auto step's session (off the main thread); its late ABORTED result is then ignored. */
+    private fun abandonAutoSession(sessionId: Int) {
+        InstallSessions.noteAbandoned(sessionId)
+        Thread {
+            try {
+                activity.packageManager.packageInstaller.abandonSession(sessionId)
+                AppLog.w(TAG, "Abandoned timed-out install session $sessionId")
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not abandon timed-out session $sessionId: ${e.message}")
+            }
+        }.apply { name = "AbandonInstallSession"; isDaemon = true }.start()
     }
 
     /** Makes a General run postponed by a failed pre-install flush visible in the tablet's install log. */
@@ -1032,10 +1054,15 @@ class UpdateManager(
                     AppLog.w(TAG, "Could not list install sessions: ${e.message}")
                     emptyList()
                 }
-                when (val conflict = sessionConflictFor(targetPackage, existing)) {
+                val conflict = sessionConflictFor(
+                    targetPackage, existing,
+                    interactive = interactive,
+                    committedByThisProcess = InstallSessions.committedIds(),
+                )
+                when (conflict) {
                     is SessionConflict.InProgress -> {
-                        // Wait for that session's result instead of starting a second one.
-                        AppLog.w(TAG, "Install of $targetPackage already committing in session ${conflict.sessionId}; waiting for it")
+                        // Unattended only: wait for the session this process committed instead of starting a second one.
+                        AppLog.w(TAG, "Install of $targetPackage already pending in own session ${conflict.sessionId}; waiting for it")
                         onSessionCreated(conflict.sessionId)
                         activity.runOnUiThread { onLaunched() }
                         return@Thread
@@ -1112,6 +1139,7 @@ class UpdateManager(
 
                     session.commit(pendingIntent.intentSender)
                     committed = true
+                    InstallSessions.noteCommitted(sessionId)
                     AppLog.d(TAG, "Committed PackageInstaller session $sessionId for $detectedPackage")
                 } finally {
                     session.close()

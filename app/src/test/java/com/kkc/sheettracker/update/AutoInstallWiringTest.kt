@@ -136,6 +136,23 @@ class AutoInstallWiringTest {
         assertTrue("existing sessions checked before a new one", sessions in 0 until create && conflict in 0 until create)
         assertTrue("the cached copy is hashed after the copy and before the session", copy in 0 until verify && verify < create)
         assertTrue(install.contains("computeSha256(updateApk)"))
+        assertTrue(
+            "only non-interactive installs may adopt, and only sessions this process committed",
+            install.contains("interactive = interactive") && install.contains("InstallSessions.committedIds()"),
+        )
+        val commit = install.indexOf("session.commit(")
+        assertTrue("committed ids are recorded", install.indexOf("InstallSessions.noteCommitted(sessionId)", commit) > commit)
+    }
+
+    @Test
+    fun timedOutAutoStepAbandonsItsSessionAndItsLateResultIsIgnored() {
+        val step = body(manager, "private fun installAutoStep(")
+        val timeout = step.substring(step.indexOf("val timeout = Runnable"))
+        assertTrue("timeout abandons the step's own session", timeout.contains("abandonAutoSession("))
+        assertTrue(body(manager, "private fun abandonAutoSession(").contains("InstallSessions.noteAbandoned("))
+        assertTrue(body(manager, "private fun abandonAutoSession(").contains("abandonSession("))
+        val failed = body(manager, "override fun onInstallFailed(")
+        assertTrue("late result of an abandoned session dropped first", failed.indexOf("InstallSessions.wasAbandoned(sessionId)") in 0 until failed.indexOf("val run = autoRun"))
     }
 
     @Test
@@ -156,6 +173,7 @@ class AutoInstallWiringTest {
         val drop = tick.indexOf("finishUpdateAll(null)")
         val gate = tick.indexOf("mayStartAutoRun(")
         assertTrue(stale >= 0 && drop > stale && gate > drop)
+        assertTrue("a run waiting to launch its next step on resume is not stale", tick.substring(stale, drop).contains("launchOnResume"))
     }
 
     @Test

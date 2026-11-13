@@ -125,26 +125,74 @@ internal fun isResultForCurrentAutoStep(
  * A manual Update All whose installer never opened (install-permission screen left without granting) is
  * stale once installs are allowed again: nothing will ever advance it, so it must not block auto runs.
  * [installStarting] covers the copy/commit after the permission was granted, before the installer opens.
+ * [launchOnResume] is a healthy run whose next step waits for the activity to resume (paused but started).
  */
-internal fun isStaleManualRun(launched: Boolean, installStarting: Boolean, stepCheckRunning: Boolean, canInstall: Boolean): Boolean =
-    !launched && !installStarting && !stepCheckRunning && canInstall
+internal fun isStaleManualRun(
+    launched: Boolean,
+    installStarting: Boolean,
+    stepCheckRunning: Boolean,
+    launchOnResume: Boolean,
+    canInstall: Boolean,
+): Boolean = !launched && !installStarting && !stepCheckRunning && !launchOnResume && canInstall
 
 /** One of this app's unfinished PackageInstaller sessions ([PackageInstaller.SessionInfo] reduced). */
 internal data class ExistingSession(val sessionId: Int, val appPackageName: String?, val active: Boolean)
 
 internal sealed class SessionConflict {
     object None : SessionConflict()
-    /** An earlier session for the package is still committing: do not start a second one. */
+    /** A session this process committed for the package is still pending: wait for it instead of a second one. */
     data class InProgress(val sessionId: Int) : SessionConflict()
-    /** Earlier sessions for the package that make no progress (left over): abandon them, then install. */
+    /** Earlier sessions for the package that are not active (left over): abandon them, then install. */
     data class Stale(val sessionIds: List<Int>) : SessionConflict()
 }
 
-/** What to do about this app's existing sessions for [targetPackage] before creating a new one. */
-internal fun sessionConflictFor(targetPackage: String, sessions: List<ExistingSession>): SessionConflict {
+/**
+ * What to do about this app's existing sessions for [targetPackage] before creating a new one.
+ * A committed session stays "active" until it finishes, including one waiting for the user's confirm
+ * dialog, so adoption is narrow: only a non-[interactive] install adopts, and only an active session in
+ * [committedByThisProcess]. An interactive install always gets a fresh session (and so a fresh dialog);
+ * an unknown active session is left alone. Inactive leftovers for the package are abandoned.
+ */
+internal fun sessionConflictFor(
+    targetPackage: String,
+    sessions: List<ExistingSession>,
+    interactive: Boolean,
+    committedByThisProcess: Set<Int>,
+): SessionConflict {
     val mine = sessions.filter { it.appPackageName == targetPackage }
-    mine.firstOrNull { it.active }?.let { return SessionConflict.InProgress(it.sessionId) }
-    return if (mine.isEmpty()) SessionConflict.None else SessionConflict.Stale(mine.map { it.sessionId })
+    if (!interactive) {
+        mine.firstOrNull { it.active && it.sessionId in committedByThisProcess }
+            ?.let { return SessionConflict.InProgress(it.sessionId) }
+    }
+    val stale = mine.filter { !it.active }.map { it.sessionId }
+    return if (stale.isEmpty()) SessionConflict.None else SessionConflict.Stale(stale)
+}
+
+/**
+ * Process-wide record of PackageInstaller sessions: those this process committed (the only ones an
+ * unattended install may adopt) and those it abandoned after a step timeout (their late results are ignored).
+ */
+internal object InstallSessions {
+    private val committed = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    private val abandoned = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    fun noteCommitted(sessionId: Int) {
+        committed += sessionId
+    }
+
+    fun noteAbandoned(sessionId: Int) {
+        abandoned += sessionId
+        committed -= sessionId
+    }
+
+    fun committedIds(): Set<Int> = committed.toSet()
+
+    fun wasAbandoned(sessionId: Int): Boolean = sessionId in abandoned
+
+    fun clearForTest() {
+        committed.clear()
+        abandoned.clear()
+    }
 }
 
 /** Lets only one install attempt run at a time. */

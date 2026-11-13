@@ -225,29 +225,86 @@ class AutoUpdatePolicyTest {
 
     @Test
     fun staleManualRunIsDroppedOnlyOnceInstallsAreAllowed() {
-        assertTrue(isStaleManualRun(launched = false, installStarting = false, stepCheckRunning = false, canInstall = true))
-        assertFalse("still blocked on the permission", isStaleManualRun(false, false, false, canInstall = false))
-        assertFalse("installer opened", isStaleManualRun(true, false, false, true))
-        assertFalse("install copying after the permission was granted", isStaleManualRun(false, true, false, true))
-        assertFalse("confirming the step", isStaleManualRun(false, false, true, true))
+        assertTrue(isStaleManualRun(launched = false, installStarting = false, stepCheckRunning = false, launchOnResume = false, canInstall = true))
+        assertFalse("still blocked on the permission", isStaleManualRun(false, false, false, false, canInstall = false))
+        assertFalse("installer opened", isStaleManualRun(true, false, false, false, true))
+        assertFalse("install copying after the permission was granted", isStaleManualRun(false, true, false, false, true))
+        assertFalse("confirming the step", isStaleManualRun(false, false, true, false, true))
+        assertFalse(
+            "next step waits for the activity to resume",
+            isStaleManualRun(launched = false, installStarting = false, stepCheckRunning = false, launchOnResume = true, canInstall = true),
+        )
     }
 
     @Test
-    fun existingSessionForThePackageBlocksOrIsAbandoned() {
+    fun nonInteractiveInstallAdoptsOnlyItsOwnCommittedActiveSession() {
         val pkg = "com.kkc.sheettracker"
-        assertEquals(SessionConflict.None, sessionConflictFor(pkg, emptyList()))
+        val sessions = listOf(ExistingSession(4, pkg, active = false), ExistingSession(3, pkg, active = true))
+        assertEquals(SessionConflict.InProgress(3), sessionConflictFor(pkg, sessions, interactive = false, committedByThisProcess = setOf(3)))
         assertEquals(
-            SessionConflict.None,
-            sessionConflictFor(pkg, listOf(ExistingSession(1, "com.example.timecard", active = true), ExistingSession(2, null, active = false))),
+            "unknown ACTIVE session is not adopted; the inactive leftover is still abandoned",
+            SessionConflict.Stale(listOf(4)),
+            sessionConflictFor(pkg, sessions, interactive = false, committedByThisProcess = emptySet()),
         )
         assertEquals(
-            SessionConflict.InProgress(3),
-            sessionConflictFor(pkg, listOf(ExistingSession(4, pkg, active = false), ExistingSession(3, pkg, active = true))),
+            SessionConflict.None,
+            sessionConflictFor(pkg, listOf(ExistingSession(3, pkg, active = true)), interactive = false, committedByThisProcess = setOf(9)),
+        )
+    }
+
+    @Test
+    fun interactiveInstallNeverAdopts() {
+        val pkg = "com.kkc.sheettracker"
+        assertEquals(
+            "a fresh session gives a fresh confirm dialog",
+            SessionConflict.None,
+            sessionConflictFor(pkg, listOf(ExistingSession(3, pkg, active = true)), interactive = true, committedByThisProcess = setOf(3)),
+        )
+        assertEquals(
+            SessionConflict.Stale(listOf(4)),
+            sessionConflictFor(
+                pkg,
+                listOf(ExistingSession(4, pkg, active = false), ExistingSession(3, pkg, active = true)),
+                interactive = true,
+                committedByThisProcess = setOf(3),
+            ),
+        )
+    }
+
+    @Test
+    fun sessionsOfOtherPackagesAreIgnored() {
+        val pkg = "com.kkc.sheettracker"
+        assertEquals(SessionConflict.None, sessionConflictFor(pkg, emptyList(), interactive = false, committedByThisProcess = emptySet()))
+        assertEquals(
+            SessionConflict.None,
+            sessionConflictFor(
+                pkg,
+                listOf(ExistingSession(1, "com.example.timecard", active = true), ExistingSession(2, null, active = false)),
+                interactive = false,
+                committedByThisProcess = setOf(1),
+            ),
         )
         assertEquals(
             SessionConflict.Stale(listOf(4, 5)),
-            sessionConflictFor(pkg, listOf(ExistingSession(4, pkg, active = false), ExistingSession(5, pkg, active = false))),
+            sessionConflictFor(
+                pkg,
+                listOf(ExistingSession(4, pkg, active = false), ExistingSession(5, pkg, active = false)),
+                interactive = false,
+                committedByThisProcess = setOf(4),
+            ),
         )
+    }
+
+    @Test
+    fun installSessionRegistryTracksCommittedAndAbandonedIds() {
+        InstallSessions.clearForTest()
+        InstallSessions.noteCommitted(41)
+        assertTrue(41 in InstallSessions.committedIds())
+        assertFalse(InstallSessions.wasAbandoned(41))
+        InstallSessions.noteAbandoned(41)
+        assertTrue(InstallSessions.wasAbandoned(41))
+        assertFalse("an abandoned session is never adopted", 41 in InstallSessions.committedIds())
+        InstallSessions.clearForTest()
     }
 
     @Test
