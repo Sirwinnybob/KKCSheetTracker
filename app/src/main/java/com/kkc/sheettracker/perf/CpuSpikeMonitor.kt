@@ -48,6 +48,10 @@ object CpuSpikeMonitor {
     private const val PREFS_NAME = "kkc_tracker"
     private const val SAMPLE_INTERVAL_MS = 5_000L
     private const val MAIN_STACK_MIN_PERCENT = 25.0
+    /** A `topThreads` pool at or above this share marks its threads' stacks `inHotPool`. */
+    private const val HOT_POOL_MIN_PERCENT = 10.0
+    private const val HOT_STACK_BURST = 3
+    private const val HOT_STACK_BURST_GAP_MS = 300L
     private const val MAX_STARTS_PER_HOUR = 12
     private const val BYTES_PER_MB = 1024L * 1024L
 
@@ -210,7 +214,15 @@ object CpuSpikeMonitor {
                 // The detector only reports after a minute of high CPU, by which time most spikes
                 // are nearly over, so collect worker stacks from the first high tick onward.
                 if (cpuPercent >= detectorConfig.cpuThresholdPercent) {
-                    runCatching { hotStacks.add(HotStackSource.capture(Thread.currentThread(), mainThread)) }
+                    // Pool work (18 DefaultDispatcher workers) moves fast; one snapshot per 5 s tick
+                    // saw each stack once. A short burst per high tick gives the counts meaning.
+                    val hotNames = threads.topThreads
+                        .filter { it.cpuPercent >= HOT_POOL_MIN_PERCENT }
+                        .mapTo(HashSet()) { it.name }
+                    repeat(HOT_STACK_BURST) { i ->
+                        if (i > 0) delay(HOT_STACK_BURST_GAP_MS)
+                        runCatching { hotStacks.add(HotStackSource.capture(Thread.currentThread(), mainThread), hotNames) }
+                    }
                 } else if (!inCpuEpisode) {
                     hotStacks.reset()
                 }
@@ -218,7 +230,12 @@ object CpuSpikeMonitor {
                     val isCpuStart = event.entryType == "sustained_start"
                     val isCpuEnd = event.entryType == "episode_end" && event.detector == "cpu"
                     if (isCpuStart) inCpuEpisode = true
-                    record(event, hotStacks.summary().takeIf { (isCpuStart || isCpuEnd) && it.isNotEmpty() })
+                    val reportStacks = isCpuStart || isCpuEnd
+                    record(
+                        event,
+                        hotStacks.summary().takeIf { reportStacks && it.isNotEmpty() },
+                        hotStacks.appFrameSummary().takeIf { reportStacks && it.isNotEmpty() }
+                    )
                     if (isCpuEnd) {
                         inCpuEpisode = false
                         hotStacks.reset()
@@ -228,7 +245,11 @@ object CpuSpikeMonitor {
         }
     }
 
-    private fun record(event: PerfEvent, hotStacks: List<HotStack>? = null) {
+    private fun record(
+        event: PerfEvent,
+        hotStacks: List<HotStack>? = null,
+        hotAppFrames: List<HotAppFrames>? = null
+    ) {
         val s = event.sample
         val isStart = event.entryType.endsWith("_start") || event.entryType == "memory_growth"
         if (isStart && !limiter.tryAcquire(event.entryType, s.nowMs)) return
@@ -260,7 +281,8 @@ object CpuSpikeMonitor {
                 memoryGrowthMb = event.memoryGrowthBytes?.let { it / BYTES_PER_MB },
                 thermalStatus = thermalStatus(),
                 mainThreadStack = stack,
-                hotThreadStacks = hotStacks
+                hotThreadStacks = hotStacks,
+                hotAppFrames = hotAppFrames
             )
         )
     }

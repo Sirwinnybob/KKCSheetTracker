@@ -128,4 +128,38 @@ class CpuSpikeMonitoringTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun sustainedReportCarriesHotPoolFlagAndAppFrameChains() {
+        val dir = Files.createTempDirectory("cpuspike").toFile()
+        try {
+            val store = CpuSpikeLogStore(pendingDir = File(dir, "pending"))
+            val chain = listOf("com.kkc.sheettracker.data.TrackerChangeMonitor.pollOnce(TrackerChangeMonitor.kt:169)")
+            store.recordEntry(
+                baseDir = dir,
+                context = CpuSpikeContext(tabletId = "T-1"),
+                environment = CpuSpikeEnvironment(),
+                entry = CpuSpikeEntry(
+                    entryType = "episode_end",
+                    triggerReason = "sustained",
+                    cpuPercent = 6.0,
+                    hotThreadStacks = listOf(
+                        HotStack("DefaultDispatcher-worker-#", 9, 12, listOf("java.io.File.list(File.java:1)"), inHotPool = true, appFrames = chain)
+                    ),
+                    hotAppFrames = listOf(HotAppFrames(9, 12, chain))
+                )
+            )
+            val file = File(dir, ".metadata/cpu_spikes").listFiles()!!.single()
+            val json = JsonParser.parseString(file.readText()).asJsonObject
+            val stack = json["hotThreadStacks"].asJsonArray[0].asJsonObject
+            assertTrue(stack["inHotPool"].asBoolean)
+            assertEquals(chain[0], stack["appFrames"].asJsonArray[0].asString)
+            val app = json["hotAppFrames"].asJsonArray[0].asJsonObject
+            assertEquals(9, app["seen"].asInt)
+            assertEquals(12, app["snapshots"].asInt)
+            assertEquals(chain[0], app["frames"].asJsonArray[0].asString)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

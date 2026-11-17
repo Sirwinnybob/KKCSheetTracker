@@ -56,6 +56,8 @@ data class CpuSpikeEntry(
     val mainThreadStack: List<String>? = null,
     /** RUNNABLE non-main thread stacks seen while CPU stayed high, most frequent first. */
     val hotThreadStacks: List<HotStack>? = null,
+    /** App call chains (com.kkc frames) busy non-main threads were in, most frequent first. */
+    val hotAppFrames: List<HotAppFrames>? = null,
     /** Shared by the opening, bounded detail reports, and closing report for one UI stall. */
     val stallId: String? = null,
     val stallSamples: List<MainThreadStallSample>? = null,
@@ -171,6 +173,7 @@ class CpuSpikeLogStore(
             "blockedMs" to entry.blockedMs,
             "mainThreadStack" to entry.mainThreadStack,
             "hotThreadStacks" to entry.hotThreadStacks,
+            "hotAppFrames" to entry.hotAppFrames,
             "stallId" to entry.stallId,
             "stallSamples" to entry.stallSamples,
             "longestWatchdogTickGapMs" to entry.longestWatchdogTickGapMs,

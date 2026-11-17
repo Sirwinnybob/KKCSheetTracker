@@ -48,6 +48,63 @@ class HotStackAggregatorTest {
         assertEquals(2, summary[0].seen)
     }
 
+    /**
+     * Field logs 2026-11-16/17: threads blocked in native calls report RUNNABLE, so message loops,
+     * socket reads and FileObserver filled every slot and the busy pool workers were dropped.
+     */
+    @Test
+    fun skipsThreadsBlockedInNativeWaits() {
+        val agg = HotStackAggregator()
+        agg.add(
+            listOf(
+                ThreadStackSnapshot("queued-work-looper", true, listOf("android.os.MessageQueue.nativePollOnce(Native Method)", "android.os.MessageQueue.next(MessageQueue.java:335)")),
+                ThreadStackSnapshot("OkHttp http://10.0.0.5:8080/...", true, listOf("java.net.SocketInputStream.socketRead0(Native Method)")),
+                ThreadStackSnapshot("FileObserver", true, listOf("android.os.FileObserver\$ObserverThread.observe(Native Method)")),
+                ThreadStackSnapshot("NanoHttpd Main Listener", true, listOf("libcore.io.Linux.accept(Native Method)")),
+                ThreadStackSnapshot("poller", true, listOf("libcore.io.Linux.poll(Native Method)")),
+                worker(1, true, "com.google.gson.stream.JsonReader.peekNumber(JsonReader.java:700)")
+            )
+        )
+        val summary = agg.summary()
+        assertEquals(1, summary.size)
+        assertEquals("DefaultDispatcher-worker-#", summary[0].threadName)
+    }
+
+    @Test
+    fun threadsInHotPoolsRankFirst() {
+        val agg = HotStackAggregator()
+        repeat(3) { agg.add(listOf(ThreadStackSnapshot("pdf-tiles", true, listOf("x.Render.run")))) }
+        agg.add(
+            listOf(worker(1, true, "y.Scan.run")),
+            hotThreadNames = setOf("DefaultDispatch")
+        )
+        val summary = agg.summary()
+        assertEquals("DefaultDispatcher-worker-#", summary[0].threadName)
+        assertTrue(summary[0].inHotPool)
+        assertEquals(false, summary[1].inHotPool)
+    }
+
+    @Test
+    fun aggregatesAppFramesAcrossVaryingLibraryStacks() {
+        val agg = HotStackAggregator(framesPerStack = 2)
+        val app = arrayOf(
+            "com.kkc.sheettracker.data.TrackerChangeMonitor.discoverTrackerDirs(TrackerChangeMonitor.kt:249)",
+            "com.kkc.sheettracker.data.TrackerChangeMonitor.pollOnce(TrackerChangeMonitor.kt:169)"
+        )
+        // Different library tops each time, deeper than framesPerStack, same app caller.
+        agg.add(listOf(worker(1, true, "java.io.UnixFileSystem.list0(Native Method)", "java.io.File.list(File.java:1)", *app)))
+        agg.add(listOf(worker(2, true, "java.io.UnixFileSystem.getBooleanAttributes0(Native Method)", "java.io.File.exists(File.java:2)", *app)))
+        agg.add(listOf(worker(3, true, "libcore.io.Linux.open(Native Method)", "java.io.FileInputStream.<init>(FileInputStream.java:3)", *app)))
+
+        val appFrames = agg.appFrameSummary()
+        assertEquals(1, appFrames.size)
+        assertEquals(3, appFrames[0].seen)
+        assertEquals(3, appFrames[0].snapshots)
+        assertEquals(app.toList(), appFrames[0].frames)
+        // Each per-stack entry also carries its app frames, which sit below the truncated top.
+        assertEquals(app.toList(), agg.summary()[0].appFrames)
+    }
+
     @Test
     fun resetClearsEverything() {
         val agg = HotStackAggregator()
@@ -55,6 +112,7 @@ class HotStackAggregatorTest {
         agg.reset()
         assertEquals(0, agg.snapshotCount)
         assertTrue(agg.summary().isEmpty())
+        assertTrue(agg.appFrameSummary().isEmpty())
     }
 
     @Test
