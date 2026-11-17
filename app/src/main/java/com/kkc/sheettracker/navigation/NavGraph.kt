@@ -1471,7 +1471,8 @@ private fun DashboardTabHost(
                             onNavigateToJobs = onNavigateToJobs,
                             onOpenSheet = onOpenSheet,
                             onOpenLoadedSheet = onOpenLoadedSheet,
-                            modeSwitcher = switcher
+                            modeSwitcher = switcher,
+                            onOpenJob = onOpenJobInJobs
                         )
                     )
                 }
@@ -1488,6 +1489,7 @@ private fun DashboardTabHost(
                                 onNavigateToJobs = onNavigateToJobs,
                                 onOpenSheet = onOpenSheet,
                                 onOpenLoadedSheet = onOpenLoadedSheet,
+                                onOpenJob = onOpenJobInJobs,
                             )
                         )
                     }
@@ -1729,13 +1731,6 @@ private fun JobsTabHost(
                 pinnedFolderNames = pinnedFolderNames,
                 onTogglePin = onTogglePin,
                 onJobClick = { model -> model.onCardClick() },
-                onOpenHardwoodsChange = { jobFolderName, docType, rowId ->
-                    navController.navigate(
-                        hardwoodsWorkspaceRoute(jobFolderName, docType, rowId, com.kkc.sheettracker.data.models.HiddenMaterialsMode.HARDWOODS)
-                    ) {
-                        launchSingleTop = true
-                    }
-                },
                 onSearchClick = onSearchClick,
                 onSettingsClick = onSettingsClick,
                 active = jobsListActive,
@@ -3140,7 +3135,10 @@ private fun LegacySingleStackNavigation(
                                         onOpenLoadedSheet = { folderName, pdfFilename, page, machineId ->
                                             openSheetLegacy(folderName, pdfFilename, page, preferStartPage = true, machineId = machineId)
                                         },
-                                        modeSwitcher = switcher
+                                        modeSwitcher = switcher,
+                                        onOpenJob = { folderName ->
+                                            navController.navigate("job/${java.net.URLEncoder.encode(folderName, "UTF-8")}") { launchSingleTop = true }
+                                        }
                                     )
                                 )
                             }
@@ -3164,6 +3162,9 @@ private fun LegacySingleStackNavigation(
                                             },
                                             onOpenLoadedSheet = { folderName, pdfFilename, page, machineId ->
                                                 openSheetLegacy(folderName, pdfFilename, page, preferStartPage = true, machineId = machineId)
+                                            },
+                                            onOpenJob = { folderName ->
+                                                navController.navigate("job/${java.net.URLEncoder.encode(folderName, "UTF-8")}") { launchSingleTop = true }
                                             },
                                         )
                                     )
@@ -3330,13 +3331,6 @@ private fun LegacySingleStackNavigation(
                             pinnedFolderNames = pinnedFolderNames,
                             onTogglePin = onTogglePin,
                             onJobClick = { model -> model.onCardClick() },
-                            onOpenHardwoodsChange = { jobFolderName, docType, rowId ->
-                                navController.navigate(
-                                    hardwoodsWorkspaceRoute(jobFolderName, docType, rowId, com.kkc.sheettracker.data.models.HiddenMaterialsMode.HARDWOODS)
-                                ) {
-                                    launchSingleTop = true
-                                }
-                            },
                             onSearchClick = { navController.navigate("search") { launchSingleTop = true } },
                             onSettingsClick = { navController.navigate("settings") { launchSingleTop = true } },
                             active = currentNavDest == NavDestination.JOBS && isJobsListRoute(currentRoute),

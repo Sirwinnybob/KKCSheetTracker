@@ -1,43 +1,46 @@
 package com.kkc.sheettracker.ui.jobs
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,7 @@ import com.kkc.sheettracker.ui.components.icons.ReferenceDeliverySheetIcon
 import com.kkc.sheettracker.ui.components.icons.DragGripIcon
 import com.kkc.sheettracker.ui.components.icons.JobLabelsIcon
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UnifiedJobCard(
     modifier: Modifier = Modifier,
@@ -156,10 +160,14 @@ fun UnifiedJobCard(
         (model.progressStyle as? ProgressStyle.Cnc)?.materialSegments.orEmpty()
             .filter { it.isMisc }.sumOf { (it.counts.total - it.counts.complete).coerceAtLeast(0) }
     }
-    val hasOpenTaggedSheets = openRemakeSheets > 0 || openCustomSheets > 0
+    // Finished in this mode: same size and grid spot (the board is the production order), but a
+    // quiet surface and thin bar so the jobs with work left stand out. See kkc-layout-direction.
+    val totalUnits = statusCounts?.total ?: 0
+    val isFinished = totalUnits > 0 && fraction >= 0.999f
+    val openUnits = statusCounts?.let { (it.total - it.complete).coerceAtLeast(0) } ?: 0
+    val hasCover = model.onViewCoverSheetClick != null || model.badges.contains(JobBadge.HAS_DELIVERY_SHEET)
 
-    // Grid view, when the tags won't fit: hide them least important first, one more per level
-    // (Renested, Done, Skipped, Bad, Custom, Remake). Level 0 shows everything.
+    // Every tag is always shown (the tag row wraps); level kept for the list layout's header row.
     val statusChips: @Composable RowScope.(Int) -> Unit = { level ->
         model.labels.forEach { label ->
             StatusChip(
@@ -169,16 +177,8 @@ fun UnifiedJobCard(
             )
         }
 
-        if (sortByName) {
-            val pos = model.lineupPosition
-            if (pos != null) {
-                StatusChip(
-                    text = "#$pos",
-                    backgroundColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
+        // The lineup position used to be a "#N" chip here when sorted by name; LineupPositionBadge
+        // now always leads the title, so it is not repeated as a tag.
 
         if (model.badges.contains(JobBadge.HIDDEN_IN_PRODUCTION)) {
             StatusChip(
@@ -218,6 +218,9 @@ fun UnifiedJobCard(
     }
 
     val cardControls: @Composable RowScope.() -> Unit = {
+        if (hasCover) {
+            JobCoverButton(quiet = isFinished, onClick = { model.onViewCoverSheetClick?.invoke() })
+        }
         PinButton(isPinned = model.isPinned, onClick = onTogglePin)
 
         if (adminMode) {
@@ -230,14 +233,26 @@ fun UnifiedJobCard(
         }
     }
 
+    val cardShape = MaterialTheme.shapes.medium
+    val quietSurface = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        .compositeOver(MaterialTheme.colorScheme.surface)
     ProgressCard(
         modifier = modifier
             // Same corner shape as the ProgressCard inside, so the depth's edge follows the card.
             .then(
-                if (showDepth) Modifier.kkcCardDepth(MaterialTheme.shapes.medium, lifted = lifted)
-                else Modifier.clip(MaterialTheme.shapes.medium)
+                if (!showDepth) Modifier.clip(cardShape)
+                else if (isFinished) Modifier.kkcCardDepth(cardShape, lifted = false, elevation = 1.dp)
+                else Modifier.kkcCardDepth(cardShape, lifted = lifted)
             )
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (isFinished) Modifier
+                else Modifier.border(2.dp, MaterialTheme.colorScheme.primary, cardShape)
+            ),
+        containerColorOverride = if (isFinished) quietSurface else null,
+        subtitleEmphasis = if (!isFinished && openUnits > 0) "$openUnits left" else null,
+        progressBarHeight = if (isFinished) 4.dp else 10.dp,
+        showStatusEdge = !isFinished,
         title = model.folderName,
         subtitle = subtitle,
         useBounceClick = true,
@@ -256,28 +271,19 @@ fun UnifiedJobCard(
                 fontWeight = FontWeight.ExtraBold
             )
             if (gridLayout) {
+                // Line 1: production-order position, job number, then Cover / pin / admin controls.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(text = model.jobNumber, style = jobNumberStyle, maxLines = 1)
-                    if (hasOpenTaggedSheets) {
-                        FitChips(
-                            modifier = Modifier.weight(1f),
-                            maxLevel = 6,
-                            content = { level -> statusChips(level) }
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            statusChips(0)
-                        }
-                    }
+                    model.lineupPosition?.let { LineupPositionBadge(position = it, quiet = isFinished) }
+                    Text(
+                        text = model.jobNumber,
+                        style = jobNumberStyle,
+                        color = if (isFinished) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
                     cardControls()
                 }
                 // Always one line, even when blank, so every card in a mode keeps the same height.
@@ -285,18 +291,31 @@ fun UnifiedJobCard(
                     text = model.jobName,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = if (isFinished) FontWeight.Medium else FontWeight.SemiBold
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isFinished) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     minLines = 1,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Tags get their own row and wrap, so none is ever dropped for space. The row keeps
+                // one chip line of height even when empty so cards in a mode stay aligned.
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 22.dp)
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    statusChips(0)
+                }
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    model.lineupPosition?.let { LineupPositionBadge(position = it, quiet = isFinished) }
                     Text(text = model.jobNumber, style = jobNumberStyle, maxLines = 1)
                     if (model.jobName.isNotBlank()) {
                         Text(
@@ -363,46 +382,6 @@ fun UnifiedJobCard(
                 }
                 Spacer(Modifier.height(4.dp))
             }
-
-            // Action chips row (Cover Sheet, View 3D, History)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (model.onViewCoverSheetClick != null || model.badges.contains(JobBadge.HAS_DELIVERY_SHEET)) {
-                        FilterChip(
-                            selected = false,
-                            onClick = { model.onViewCoverSheetClick?.invoke() },
-                            label = { Text("Cover") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = ReferenceDeliverySheetIcon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize)
-                                )
-                            }
-                        )
-                    }
-                }
-
-                val hasHistory = model.onHistoryClick != null || model.badges.contains(JobBadge.HAS_HISTORY)
-                TextButton(
-                    onClick = { model.onHistoryClick?.invoke(model.folderName) },
-                    enabled = hasHistory,
-                    modifier = Modifier.alpha(if (hasHistory) 1f else 0f)
-                ) {
-                    Text("History")
-                }
-            }
         }
     ) {
         if (model.progressStyle is ProgressStyle.Hardwoods) {
@@ -423,34 +402,62 @@ fun UnifiedJobCard(
     }
 }
 
-/**
- * Renders [content] at the lowest level (0..[maxLevel], higher = fewer chips) whose width fits;
- * anything still too wide at [maxLevel] is clipped.
- */
+/** The job's spot in the production order (lineup), shown first on the card. */
 @Composable
-private fun FitChips(
-    modifier: Modifier = Modifier,
-    maxLevel: Int,
-    content: @Composable RowScope.(level: Int) -> Unit
-) {
-    SubcomposeLayout(modifier.clipToBounds()) { constraints ->
-        var level = 0
-        var placeables = emptyList<androidx.compose.ui.layout.Placeable>()
-        while (true) {
-            val current = level
-            placeables = subcompose(current) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) { content(current) }
-            }.map { it.measure(Constraints()) }
-            val fits = (placeables.maxOfOrNull { it.width } ?: 0) <= constraints.maxWidth
-            if (fits || level >= maxLevel) break
-            level++
-        }
-        val width = (placeables.maxOfOrNull { it.width } ?: 0).coerceAtMost(constraints.maxWidth)
-        val height = placeables.maxOfOrNull { it.height } ?: 0
-        layout(width, height) { placeables.forEach { it.placeRelative(0, 0) } }
+private fun LineupPositionBadge(position: Int, quiet: Boolean) {
+    val container = if (quiet) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary
+    val content = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary
+    Box(
+        modifier = Modifier
+            .heightIn(min = 24.dp)
+            .widthIn(min = 24.dp)
+            .background(container, CircleShape)
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = position.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = content,
+            maxLines = 1
+        )
+    }
+}
+
+/** Opens the job's cover (delivery) sheet. Lives in the card header; History was removed. */
+@Composable
+private fun JobCoverButton(quiet: Boolean, onClick: () -> Unit) {
+    val colors = if (quiet) {
+        ButtonDefaults.outlinedButtonColors()
+    } else {
+        ButtonDefaults.filledTonalButtonColors()
+    }
+    val label: @Composable RowScope.() -> Unit = {
+        Icon(
+            imageVector = ReferenceDeliverySheetIcon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text("Cover", style = MaterialTheme.typography.labelLarge)
+    }
+    if (quiet) {
+        OutlinedButton(
+            onClick = onClick,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            modifier = Modifier.height(36.dp),
+            content = label
+        )
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            modifier = Modifier.height(36.dp),
+            content = label
+        )
     }
 }
 

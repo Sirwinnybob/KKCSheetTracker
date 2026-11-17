@@ -3,6 +3,9 @@ package com.kkc.sheettracker.ui.dashboard
 import com.kkc.sheettracker.data.models.AssemblyCncSummary
 import com.kkc.sheettracker.data.models.AssemblyHardwoodsSummary
 import com.kkc.sheettracker.data.models.AssemblyJobCard
+import com.kkc.sheettracker.data.models.CacheIndexCncProgress
+import com.kkc.sheettracker.data.models.CacheIndexProgressSummary
+import com.kkc.sheettracker.data.unified.UnifiedJobInfo
 import com.kkc.sheettracker.data.models.DashboardRecentMaterialItem
 import com.kkc.sheettracker.data.models.DashboardUiModel
 import com.kkc.sheettracker.data.models.HardwoodStatusCounts
@@ -62,20 +65,23 @@ class UnifiedDashboardFactoriesTest {
             )
         )
 
-        assertTrue(widgets.any { it is DashboardWidgetModel.Hero })
-        assertTrue(widgets.any { it is DashboardWidgetModel.StatsRow })
+        // One summary band replaces Hero + StatsRow (they repeated the same numbers).
+        assertTrue(widgets.none { it is DashboardWidgetModel.Hero })
+        assertTrue(widgets.none { it is DashboardWidgetModel.StatsRow })
         assertTrue(widgets.any { it is DashboardWidgetModel.AlertBlock })
         assertTrue(widgets.any { it is DashboardWidgetModel.RecentItemsBlock })
 
-        val hero = widgets.requireSingle<DashboardWidgetModel.Hero>()
-        assertTrue(hero.primaryValue.contains("12"))
-        assertTrue(hero.primaryValue.contains("20"))
-        assertEquals(DashboardAccent.DANGER, hero.accent)
+        val summary = widgets.requireSingle<DashboardWidgetModel.SummaryBand>()
+        assertTrue(summary.primaryValue.contains("12"))
+        assertTrue(summary.primaryValue.contains("20"))
+        assertEquals("60%", summary.percentLabel)
+        assertEquals(DashboardAccent.DANGER, summary.accent)
+        assertEquals(null, summary.qualityClearLabel)
+        assertEquals("8", summary.chips.single { it.label == "left" }.value)
+        assertEquals(DashboardStatAction.BAD_PARTS, summary.chips.single { it.label == "bad" }.action)
+        assertEquals(DashboardStatAction.SKIPPED, summary.chips.single { it.label == "skipped" }.action)
 
         val alertBlock = widgets.requireSingle<DashboardWidgetModel.AlertBlock>()
-        assertNotNull(alertBlock.supportingText)
-        assertTrue(alertBlock.supportingText!!.contains("8"))
-        assertTrue(alertBlock.supportingText!!.contains("remaining"))
         assertEquals(DashboardAccent.DANGER, alertBlock.accent)
 
         val recentBlock = widgets.requireSingle<DashboardWidgetModel.RecentItemsBlock>()
@@ -232,13 +238,54 @@ class UnifiedDashboardFactoriesTest {
         val widgets = buildCncDashboardWidgets(
             DashboardUiModel(totalJobs = 1, totalSheets = 2, completedSheets = 1)
         )
-        val stats = widgets.requireSingle<DashboardWidgetModel.StatsRow>().stats
+        val summary = widgets.requireSingle<DashboardWidgetModel.SummaryBand>()
         assertEquals(
-            listOf(DashboardSheetCheckIcon, DashboardSheetCrackIcon, DashboardSheetSkipIcon, NavJobsSelected),
-            stats.map { it.icon }
+            listOf(DashboardSheetCheckIcon, DashboardRemainingIcon, DashboardSheetCrackIcon, DashboardSheetSkipIcon, NavJobsSelected),
+            summary.chips.map { it.icon }
         )
-        assertEquals(DashboardQualityIcon, widgets.requireSingle<DashboardWidgetModel.AlertBlock>().icon)
+        // No bad/skipped sheets: Quality Review collapses to a chip, no alert card.
+        assertEquals("Quality: no alerts", summary.qualityClearLabel)
+        assertTrue(widgets.none { it is DashboardWidgetModel.AlertBlock })
+        assertTrue(summary.chips.none { it.action != null })
         assertEquals(DashboardSheetStackIcon, widgets.requireSingle<DashboardWidgetModel.RecentItemsBlock>().icon)
+    }
+
+    @Test
+    fun `cnc quality alert card carries the quality icon`() {
+        val widgets = buildCncDashboardWidgets(
+            DashboardUiModel(totalJobs = 1, totalSheets = 4, completedSheets = 1, skippedSheets = 1)
+        )
+        val alert = widgets.requireSingle<DashboardWidgetModel.AlertBlock>()
+        assertEquals(DashboardQualityIcon, alert.icon)
+        assertEquals(DashboardAccent.WARNING, alert.accent)
+        assertEquals(null, widgets.requireSingle<DashboardWidgetModel.SummaryBand>().qualityClearLabel)
+    }
+
+    @Test
+    fun `buildCncJobsInProgress keeps open jobs in lineup order and prefers live counts`() {
+        fun info(folder: String, lineup: Int?, total: Int, done: Int, renested: Int = 0) = UnifiedJobInfo(
+            folderName = folder,
+            jobNumber = folder,
+            jobName = "Job $folder",
+            lineupPosition = lineup,
+            indexProgress = CacheIndexProgressSummary(
+                cnc = CacheIndexCncProgress(totalSheets = total, done = done, renested = renested)
+            )
+        )
+        val rows = buildCncJobsInProgress(
+            listOf(
+                info("696", lineup = 10, total = 41, done = 9, renested = 3),
+                info("614", lineup = 1, total = 53, done = 53),
+                info("679", lineup = 7, total = 27, done = 26),
+                info("700", lineup = null, total = 5, done = 0),
+                UnifiedJobInfo(folderName = "hw-only", jobNumber = "800", jobName = "")
+            )
+        ) { folder, _ -> if (folder == "679") StatusCounts(total = 27, complete = 27) else null }
+
+        // 614 is finished, 679 finishes through the live overlay, hw-only has no CNC progress.
+        assertEquals(listOf("696", "700"), rows.map { it.folderName })
+        assertEquals(38, rows[0].total)
+        assertEquals(29, rows[0].left)
     }
 
     @Test
@@ -248,8 +295,10 @@ class UnifiedDashboardFactoriesTest {
             totalCounts = HardwoodStatusCounts(totalPieces = 2, donePieces = 1),
             recentJobs = emptyList()
         )
-        assertTrue(hardwoods.requireSingle<DashboardWidgetModel.StatsRow>().stats.all { it.icon != null })
-        assertEquals(DashboardQualityIcon, hardwoods.requireSingle<DashboardWidgetModel.AlertBlock>().icon)
+        val hardwoodsSummary = hardwoods.requireSingle<DashboardWidgetModel.SummaryBand>()
+        assertTrue(hardwoodsSummary.chips.all { it.icon != null })
+        assertEquals("Quality: no alerts", hardwoodsSummary.qualityClearLabel)
+        assertTrue(hardwoods.none { it is DashboardWidgetModel.AlertBlock })
 
         val specialty = buildSpecialtyDashboardWidgets(
             totalJobs = 1,

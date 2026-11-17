@@ -87,6 +87,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import kotlin.math.roundToInt
 
 fun buildCncDashboardWidgets(
@@ -97,57 +100,33 @@ fun buildCncDashboardWidgets(
         badCount = dashboard.badPartsSheets,
         skippedCount = dashboard.skippedSheets
     )
+    val hasQualityAlerts = dashboard.badPartsSheets > 0 || dashboard.skippedSheets > 0
+    val remaining = remainingCount(dashboard.completedSheets, dashboard.totalSheets)
 
-    return listOf(
-        DashboardWidgetModel.Hero(
-            key = "cnc-hero",
-            title = "Overall Progress",
+    return listOfNotNull(
+        DashboardWidgetModel.SummaryBand(
+            key = "cnc-summary",
+            title = "Overall progress · CNC",
             primaryValue = "${dashboard.completedSheets} of ${dashboard.totalSheets} sheets",
-            secondaryValue = "${dashboard.totalJobs} ${pluralize("job", dashboard.totalJobs)} tracked",
-            tertiaryValue = progressSummary(completionFraction),
+            percentLabel = percentLabel(completionFraction),
             progressFraction = completionFraction,
+            chips = summaryChips(
+                done = dashboard.completedSheets,
+                remaining = remaining,
+                bad = dashboard.badPartsSheets,
+                skipped = dashboard.skippedSheets,
+                jobs = dashboard.totalJobs
+            ),
+            qualityClearLabel = if (hasQualityAlerts) null else "Quality: no alerts",
             accent = alertAccent
         ),
-        DashboardWidgetModel.StatsRow(
-            key = "cnc-stats",
-            stats = listOf(
-                DashboardStatModel(
-                    label = "Completed",
-                    value = dashboard.completedSheets.toString(),
-                    supportingText = "${dashboard.totalSheets} total",
-                    accent = DashboardAccent.SUCCESS,
-                    icon = DashboardSheetCheckIcon
-                ),
-                DashboardStatModel(
-                    label = "Bad Parts",
-                    value = dashboard.badPartsSheets.toString(),
-                    accent = if (dashboard.badPartsSheets > 0) DashboardAccent.DANGER else DashboardAccent.NEUTRAL,
-                    action = DashboardStatAction.BAD_PARTS,
-                    icon = DashboardSheetCrackIcon
-                ),
-                DashboardStatModel(
-                    label = "Skipped",
-                    value = dashboard.skippedSheets.toString(),
-                    accent = if (dashboard.skippedSheets > 0) DashboardAccent.WARNING else DashboardAccent.NEUTRAL,
-                    action = if (dashboard.skippedSheets > 0) DashboardStatAction.SKIPPED else null,
-                    icon = DashboardSheetSkipIcon
-                ),
-                DashboardStatModel(
-                    label = "Jobs",
-                    value = dashboard.totalJobs.toString(),
-                    accent = DashboardAccent.INFO,
-                    icon = NavJobsSelected
-                )
-            )
-        ),
-        DashboardWidgetModel.AlertBlock(
+        if (!hasQualityAlerts) null else DashboardWidgetModel.AlertBlock(
             key = "cnc-alert",
             title = "Quality Review",
             message = buildQualityAlertMessage(
                 badCount = dashboard.badPartsSheets,
                 skippedCount = dashboard.skippedSheets
             ),
-            supportingText = "${remainingCount(dashboard.completedSheets, dashboard.totalSheets)} ${pluralize("sheet", remainingCount(dashboard.completedSheets, dashboard.totalSheets))} remaining",
             accent = alertAccent,
             icon = DashboardQualityIcon
         ),
@@ -162,6 +141,32 @@ fun buildCncDashboardWidgets(
     )
 }
 
+/**
+ * CNC jobs with sheets still open, in production (lineup) order, from the cache index the Jobs
+ * board uses. [liveCounts] mirrors the Jobs board's live overlay: (folder, canonical total) ->
+ * counts, or null to fall back to the index snapshot.
+ */
+fun buildCncJobsInProgress(
+    infos: List<com.kkc.sheettracker.data.unified.UnifiedJobInfo>,
+    liveCounts: (folderName: String, canonicalTotal: Int) -> StatusCounts? = { _, _ -> null }
+): List<DashboardJobProgressRow> = infos
+    .mapNotNull { info ->
+        val cnc = info.indexProgress?.cnc ?: return@mapNotNull null
+        val live = liveCounts(info.folderName, cnc.totalSheets)?.takeIf { it.total > 0 }
+        val total = live?.total ?: (cnc.totalSheets - cnc.renested)
+        val complete = live?.complete ?: cnc.done
+        if (total <= 0 || complete >= total) return@mapNotNull null
+        DashboardJobProgressRow(
+            folderName = info.folderName,
+            jobNumber = info.jobNumber.ifBlank { info.folderName },
+            jobName = info.jobName,
+            lineupPosition = info.lineupPosition,
+            complete = complete,
+            total = total
+        )
+    }
+    .sortedWith(compareBy(nullsLast()) { it.lineupPosition })
+
 fun buildHardwoodsDashboardWidgets(
     totalJobs: Int,
     totalCounts: HardwoodStatusCounts,
@@ -173,57 +178,33 @@ fun buildHardwoodsDashboardWidgets(
         badCount = totalCounts.badPieces,
         skippedCount = totalCounts.skippedPieces
     )
+    val hasQualityAlerts = totalCounts.badPieces > 0 || totalCounts.skippedPieces > 0
 
-    return listOf(
-        DashboardWidgetModel.Hero(
-            key = "hardwoods-hero",
-            title = "Hardwoods Overview",
+    return listOfNotNull(
+        DashboardWidgetModel.SummaryBand(
+            key = "hardwoods-summary",
+            title = "Overall progress · Hardwoods",
             primaryValue = "${totalCounts.donePieces} of ${totalCounts.totalPieces} pieces",
-            secondaryValue = "${totalJobs} ${pluralize("job", totalJobs)} tracked",
-            tertiaryValue = progressSummary(completionFraction),
+            percentLabel = percentLabel(completionFraction),
             progressFraction = completionFraction,
+            chips = summaryChips(
+                done = totalCounts.donePieces,
+                remaining = remainingPieces,
+                bad = totalCounts.badPieces,
+                skipped = totalCounts.skippedPieces,
+                jobs = totalJobs,
+                flagListsAvailable = false
+            ),
+            qualityClearLabel = if (hasQualityAlerts) null else "Quality: no alerts",
             accent = alertAccent
         ),
-        DashboardWidgetModel.StatsRow(
-            key = "hardwoods-stats",
-            stats = listOf(
-                DashboardStatModel(
-                    label = "Done",
-                    value = totalCounts.donePieces.toString(),
-                    supportingText = "${totalCounts.totalPieces} total",
-                    accent = DashboardAccent.SUCCESS,
-                    icon = DashboardSheetCheckIcon
-                ),
-                DashboardStatModel(
-                    label = "Bad Pieces",
-                    value = totalCounts.badPieces.toString(),
-                    accent = if (totalCounts.badPieces > 0) DashboardAccent.DANGER else DashboardAccent.NEUTRAL,
-                    action = if (totalCounts.badPieces > 0) DashboardStatAction.BAD_PARTS else null,
-                    icon = DashboardSheetCrackIcon
-                ),
-                DashboardStatModel(
-                    label = "Skipped",
-                    value = totalCounts.skippedPieces.toString(),
-                    accent = if (totalCounts.skippedPieces > 0) DashboardAccent.WARNING else DashboardAccent.NEUTRAL,
-                    action = if (totalCounts.skippedPieces > 0) DashboardStatAction.SKIPPED else null,
-                    icon = DashboardSheetSkipIcon
-                ),
-                DashboardStatModel(
-                    label = "Jobs",
-                    value = totalJobs.toString(),
-                    accent = DashboardAccent.INFO,
-                    icon = NavJobsSelected
-                )
-            )
-        ),
-        DashboardWidgetModel.AlertBlock(
+        if (!hasQualityAlerts) null else DashboardWidgetModel.AlertBlock(
             key = "hardwoods-alert",
             title = "Quality Review",
             message = buildHardwoodsQualityMessage(
                 badPieces = totalCounts.badPieces,
                 skippedPieces = totalCounts.skippedPieces
             ),
-            supportingText = "$remainingPieces ${pluralize("piece", remainingPieces)} remaining",
             accent = alertAccent,
             icon = DashboardQualityIcon
         ),
@@ -509,7 +490,60 @@ fun DashboardShell(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** One headline count in the summary band ("359 done"); tappable when it opens a flagged list. */
+@Composable
+private fun SummaryChip(stat: DashboardStatModel, onClick: (() -> Unit)?) {
+    val accentColor = if (stat.accent == DashboardAccent.NEUTRAL) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        DashboardSurfaceDefaults.accentColor(stat.accent)
+    }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        contentColor = accentColor,
+        modifier = Modifier
+            .height(44.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            stat.icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            Text(stat.value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stat.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** Collapsed Quality Review: one dark chip while there are no bad/skipped alerts. */
+@Composable
+private fun QualityClearChip(label: String) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        modifier = Modifier.height(44.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                DashboardQualityIcon,
+                contentDescription = null,
+                tint = KKCThemeColors.statusColors.completeBg,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DashboardWidgetRenderer(
     widgets: List<DashboardWidgetModel>,
@@ -566,6 +600,53 @@ fun DashboardWidgetRenderer(
                             label = "widgetProgressFraction"
                         )
                         LinearProgressIndicator(progress = { animatedFraction }, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+                    }
+                }
+
+                is DashboardWidgetModel.SummaryBand -> DashboardHeroSurface(accent = widget.accent) {
+                    val boldMode = LocalKKCThemeTokens.current.boldMode
+                    val mutedContentColor = if (boldMode) {
+                        LocalContentColor.current.copy(alpha = 0.8f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                widget.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = mutedContentColor
+                            )
+                            Text(
+                                widget.primaryValue,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            widget.percentLabel,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    val animSpec = if (lowEnd.animationsDisabled) snap<Float>() else spring(
+                        stiffness = Spring.StiffnessLow,
+                        dampingRatio = Spring.DampingRatioNoBouncy
+                    )
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = widget.progressFraction,
+                        animationSpec = animSpec,
+                        label = "summaryProgressFraction"
+                    )
+                    LinearProgressIndicator(progress = { animatedFraction }, modifier = Modifier.fillMaxWidth())
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        widget.chips.forEach { stat -> SummaryChip(stat = stat, onClick = stat.action?.let { a -> { onStatAction(a) } }) }
+                        widget.qualityClearLabel?.let { QualityClearChip(it) }
                     }
                 }
 
@@ -897,6 +978,41 @@ private fun buildCountsSummary(counts: StatusCounts): String = buildString {
 }
 
 private fun progressSummary(fraction: Float): String = "${(fraction.coerceIn(0f, 1f) * 100).roundToInt()}% complete"
+
+private fun percentLabel(fraction: Float): String = "${(fraction.coerceIn(0f, 1f) * 100).roundToInt()}%"
+
+/**
+ * Headline counts for a [DashboardWidgetModel.SummaryBand]. Bad/skipped chips stay tappable (they
+ * open the flagged-sheet lists) only while they have something to show. "Left" is neutral: orange
+ * means skipped everywhere in this app, so it is never used for plain remaining work.
+ */
+private fun summaryChips(
+    done: Int,
+    remaining: Int,
+    bad: Int,
+    skipped: Int,
+    jobs: Int,
+    /** False where the screen has no flagged-list dialog to open (Hardwoods). */
+    flagListsAvailable: Boolean = true
+): List<DashboardStatModel> = listOf(
+    DashboardStatModel(label = "done", value = done.toString(), accent = DashboardAccent.SUCCESS, icon = DashboardSheetCheckIcon),
+    DashboardStatModel(label = "left", value = remaining.toString(), accent = DashboardAccent.NEUTRAL, icon = DashboardRemainingIcon),
+    DashboardStatModel(
+        label = "bad",
+        value = bad.toString(),
+        accent = if (bad > 0) DashboardAccent.DANGER else DashboardAccent.NEUTRAL,
+        action = if (bad > 0 && flagListsAvailable) DashboardStatAction.BAD_PARTS else null,
+        icon = DashboardSheetCrackIcon
+    ),
+    DashboardStatModel(
+        label = "skipped",
+        value = skipped.toString(),
+        accent = if (skipped > 0) DashboardAccent.WARNING else DashboardAccent.NEUTRAL,
+        action = if (skipped > 0 && flagListsAvailable) DashboardStatAction.SKIPPED else null,
+        icon = DashboardSheetSkipIcon
+    ),
+    DashboardStatModel(label = pluralize("job", jobs), value = jobs.toString(), accent = DashboardAccent.INFO, icon = NavJobsSelected)
+)
 
 private fun qualityAccent(
     badCount: Int,

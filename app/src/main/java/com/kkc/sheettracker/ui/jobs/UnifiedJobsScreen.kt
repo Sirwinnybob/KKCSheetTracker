@@ -87,7 +87,6 @@ import com.kkc.sheettracker.data.DeliveryEditOutcome
 import com.kkc.sheettracker.data.DeliveryScheduleEditor
 import com.kkc.sheettracker.data.overlayPendingDeliveryRequest
 import com.kkc.sheettracker.data.pendingDeliverySlotKeys
-import com.kkc.sheettracker.data.HardwoodsRepository
 import com.kkc.sheettracker.data.JobBoardEdit
 import com.kkc.sheettracker.data.JobBoardRequestStore
 import com.kkc.sheettracker.data.JobRepository
@@ -95,7 +94,6 @@ import com.kkc.sheettracker.data.ProductionOrderRequestStore
 import com.kkc.sheettracker.data.UiPreferencesStore
 import com.kkc.sheettracker.data.models.DeliverySchedulePickerJob
 import com.kkc.sheettracker.data.models.DeliverySchedule
-import com.kkc.sheettracker.data.models.HardwoodDocType
 import com.kkc.sheettracker.data.models.JobLabel
 import com.kkc.sheettracker.data.models.RefreshReason
 import com.kkc.sheettracker.data.models.ScanStatus
@@ -104,7 +102,6 @@ import com.kkc.sheettracker.ui.admin.JobLabelEditorNavBarControls
 import com.kkc.sheettracker.ui.components.DeliveryScheduleBanner
 import com.kkc.sheettracker.ui.components.DeliveryScheduleDialog
 import com.kkc.sheettracker.ui.components.deliveryJobHighlight
-import com.kkc.sheettracker.ui.components.HardwoodsRevisionHistorySheet
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -208,7 +205,6 @@ fun UnifiedJobsScreen(
     pinnedFolderNames: List<String> = emptyList(),
     onTogglePin: (folderName: String, isCurrentlyPinned: Boolean) -> Unit = { _, _ -> },
     onJobClick: (UnifiedJobUiModel) -> Unit,
-    onOpenHardwoodsChange: ((folderName: String, docType: HardwoodDocType, rowId: String) -> Unit)? = null,
     onSearchClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     active: Boolean = true,
@@ -231,7 +227,6 @@ fun UnifiedJobsScreen(
     var boardThumbnails by rememberSaveable { mutableStateOf(uiPrefs.getBoardThumbnails(spec.modeName.lowercase())) }
     var showScheduleDialog by remember { mutableStateOf(false) }
     var showRestoreArchivedJobSheet by remember { mutableStateOf(false) }
-    var selectedHistoryJob by remember { mutableStateOf<String?>(null) }
     val initialLoadComplete = rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(600)
@@ -778,8 +773,7 @@ fun UnifiedJobsScreen(
                                             .graphicsLayer { alpha = if (pinFlight?.folderName == card.folderName) 0f else 1f },
                                         model = card.copy(
                                             badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                            onCardClick = { onJobClick(card) },
-                                            onHistoryClick = { folder -> selectedHistoryJob = folder }
+                                            onCardClick = { onJobClick(card) }
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onTogglePin(card.folderName, true) },
@@ -808,8 +802,7 @@ fun UnifiedJobsScreen(
                                     modifier = gridItemMotion(enabled = !lowEndMode.animationsDisabled).trackGridCardBounds(card.folderName),
                                     model = card.copy(
                                         badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                        onCardClick = { onJobClick(card) },
-                                        onHistoryClick = { folder -> selectedHistoryJob = folder }
+                                        onCardClick = { onJobClick(card) }
                                     ),
                                     adminMode = adminMode,
                                     onTogglePin = { onGridPinToggle(card) },
@@ -837,8 +830,7 @@ fun UnifiedJobsScreen(
                                         modifier = gridItemMotion(enabled = !lowEndMode.animationsDisabled).trackGridCardBounds(card.folderName),
                                         model = card.copy(
                                             badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                            onCardClick = { onJobClick(card) },
-                                            onHistoryClick = { folder -> selectedHistoryJob = folder }
+                                            onCardClick = { onJobClick(card) }
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onGridPinToggle(card) },
@@ -908,8 +900,7 @@ fun UnifiedJobsScreen(
                                             .deliveryJobHighlight(active = highlightedFolderName == card.folderName),
                                         model = card.copy(
                                             badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                            onCardClick = { onJobClick(card) },
-                                            onHistoryClick = { folder -> selectedHistoryJob = folder }
+                                            onCardClick = { onJobClick(card) }
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onTogglePin(card.folderName, true) },
@@ -936,8 +927,7 @@ fun UnifiedJobsScreen(
                                                 .deliveryJobHighlight(active = highlightedFolderName == card.folderName),
                                             model = card.copy(
                                                 badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                                onCardClick = { onJobClick(card) },
-                                                onHistoryClick = { folder -> selectedHistoryJob = folder }
+                                                onCardClick = { onJobClick(card) }
                                             ),
                                             adminMode = adminMode,
                                             onTogglePin = { onTogglePin(card.folderName, card.isPinned) },
@@ -965,8 +955,7 @@ fun UnifiedJobsScreen(
                                             .deliveryJobHighlight(active = highlightedFolderName == card.folderName),
                                         model = card.copy(
                                             badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                            onCardClick = { onJobClick(card) },
-                                            onHistoryClick = { folder -> selectedHistoryJob = folder }
+                                            onCardClick = { onJobClick(card) }
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onTogglePin(card.folderName, card.isPinned) },
@@ -1015,26 +1004,6 @@ fun UnifiedJobsScreen(
                 spec.refresh(RefreshReason.USER_REFRESH, force = true)
             },
             onDismiss = { showRestoreArchivedJobSheet = false },
-        )
-    }
-
-    val historyJob = selectedHistoryJob
-    if (historyJob != null) {
-        val hardwoodsRepo = remember(basePath) { HardwoodsRepository(File(basePath)) }
-        val history = remember(scanGeneration, progressVersion, historyJob) {
-            hardwoodsRepo.loadHardwoodsRevisionHistory(historyJob)
-        }
-        HardwoodsRevisionHistorySheet(
-            jobFolderName = historyJob,
-            history = history,
-            onOpenRow = { docTypeRaw, rowId ->
-                val docType = runCatching { HardwoodDocType.valueOf(docTypeRaw) }.getOrNull()
-                if (docType != null && onOpenHardwoodsChange != null) {
-                    selectedHistoryJob = null
-                    onOpenHardwoodsChange(historyJob, docType, rowId)
-                }
-            },
-            onDismiss = { selectedHistoryJob = null }
         )
     }
 

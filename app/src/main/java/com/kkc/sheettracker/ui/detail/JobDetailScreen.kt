@@ -100,12 +100,9 @@ import com.kkc.sheettracker.data.models.StatusCounts
 import com.kkc.sheettracker.data.mixservice.ViewerMixSelection
 import com.kkc.sheettracker.data.mixservice.statusCountsForPages
 import com.kkc.sheettracker.data.mixservice.shouldShowPendingBadPartAction
-import com.kkc.sheettracker.ui.components.CountStatusChip
 import com.kkc.sheettracker.ui.components.LocalNavBarDecoration
 import com.kkc.sheettracker.ui.components.headerBackground
 import com.kkc.sheettracker.ui.components.KKCTopAppBar
-import com.kkc.sheettracker.ui.components.PageStatusBar
-import com.kkc.sheettracker.ui.components.ProgressCard
 import com.kkc.sheettracker.ui.components.icons.ActionPrintIcon
 import com.kkc.sheettracker.ui.components.icons.ActionMixesIcon
 import com.kkc.sheettracker.ui.components.icons.ReferenceAssemblyIcon
@@ -176,6 +173,14 @@ internal fun jobDetailCatalogStatus(
     is CatalogState.Offline -> JobDetailCatalogStatus.STALE
     else -> JobDetailCatalogStatus.UNAVAILABLE
 }
+
+/** A row's model plus its actions (kept out of the model so it stays a plain, testable value). */
+private class JobDetailRowEntry(
+    val model: JobDetailRowModel,
+    val onClick: () -> Unit,
+    val onReportBadParts: (() -> Unit)?,
+    val onRetryCatalog: () -> Unit,
+)
 
 private data class JobDetailLoadResult(
     val job: Job?,
@@ -391,6 +396,114 @@ fun JobDetailScreen(
         }
     }
 
+    // Per-material trackable pages (same call the old per-card remember made), hoisted so every
+    // row's counts are known before the rows are grouped.
+    val trackablePagesByPdf = remember(progressVersion, job) {
+        job?.materials.orEmpty().associate { it.pdfFilename to progressStore.getMaterialTrackablePages(it) }
+    }
+    val statusColors = KKCThemeColors.statusColors
+    fun baseCountsFor(material: Material): StatusCounts {
+        val appModel = appMaterialsByKey[com.kkc.sheettracker.data.models.JobMaterialKey(jobFolderName, material.pdfFilename)]
+        return if (useAppState && appModel != null) appModel.counts
+        else legacyMaterialProgress.countsByPdfFilename[material.pdfFilename] ?: StatusCounts(total = material.pageCount)
+    }
+    // Whole-job totals count each material once (a material can appear once per machine and mix).
+    val jobTotals = job?.materials.orEmpty().distinctBy { it.pdfFilename }
+        .map(::baseCountsFor)
+        .fold(StatusCounts()) { acc, c ->
+            StatusCounts(
+                total = acc.total + c.total,
+                complete = acc.complete + c.complete,
+                bad = acc.bad + c.bad,
+                skipped = acc.skipped + c.skipped,
+                notStarted = acc.notStarted + c.notStarted,
+                reNested = acc.reNested + c.reNested
+            )
+        }
+    val materialRows = materialEntries.map { entry ->
+        val material = entry.material
+        val mixSelection = entry.mixSelection
+        val entryMachine = entry.machine
+        val liveState = entryMachine?.let { catalogStatesByMachine[it.id]?.get(material.materialName) }
+        val catalogStatus = jobDetailCatalogStatus(loadMixCatalog, liveState)
+        val catalog = liveState.mixCatalogSnapshot()
+        val appMaterialModel: MaterialUiModel? = appMaterialsByKey[com.kkc.sheettracker.data.models.JobMaterialKey(jobFolderName, material.pdfFilename)]
+        val baseCounts = baseCountsFor(material)
+        val trackablePages = trackablePagesByPdf[material.pdfFilename].orEmpty()
+        val statusByPage = if (useAppState && appMaterialModel != null) {
+            trackablePages.zip(appMaterialModel.pageStatuses).associate { (page, snapshot) -> page to snapshot.status }
+        } else {
+            legacyPageStatuses[material.pdfFilename].orEmpty()
+        }
+        val mixRow = jobDetailMixRows(material, catalog, entryMachine?.showsFrz ?: false) { statusByPage[it] ?: SheetStatus.NOT_STARTED }
+            .firstOrNull { it.selection == mixSelection }
+        val displayedPages = mixSelection?.let {
+            (liveViewerOrder(material, catalog, it.mixFile) as? ViewerOrder.Mix)?.pages.orEmpty()
+        } ?: trackablePages
+        val counts = if (mixSelection == null) baseCounts else statusCountsForPages(displayedPages, statusByPage)
+        val pendingBadPartCount = if (useAppState && appMaterialModel != null) {
+            appMaterialModel.pendingBadPartCount
+        } else legacyMaterialProgress.pendingBadPartsByPdfFilename[material.pdfFilename] ?: 0
+        // Tagged only while sheets remain open, matching the dashboard rails.
+        val isIncomplete = counts.complete + counts.reNested < counts.total
+        val (tagLabel, tagColor) = when {
+            !isIncomplete -> null to null
+            material.metadata?.remakeLabel != null -> "Remake" to statusColors.remakeBg
+            material.metadata?.miscLabel != null -> "Custom" to statusColors.miscBg
+            else -> null to null
+        }
+        val notice = when (if (mixWarningsReady) catalogStatus else JobDetailCatalogStatus.FRESH) {
+            JobDetailCatalogStatus.STALE -> jobDetailMachineNotice(
+                entryMachine,
+                if (catalog != null) "Offline · showing saved mix order." else "Mix order unavailable; showing natural sheet order."
+            )
+            JobDetailCatalogStatus.UNAVAILABLE -> jobDetailMachineNotice(
+                entryMachine,
+                if (liveState is CatalogState.Outdated) "The CNC mix service needs updating; showing natural sheet order."
+                else "Mix order unavailable; showing natural sheet order."
+            )
+            JobDetailCatalogStatus.FRESH -> null
+        }
+        JobDetailRowEntry(
+            model = JobDetailRowModel(
+                key = "${entryMachine?.id.orEmpty()}|${material.pdfFilename}|${mixSelection?.mixFile.orEmpty()}",
+                materialName = material.materialName,
+                mixChip = mixSelection?.let { jobDetailMixChipLabel(it.name, material.materialName) },
+                machine = entryMachine,
+                flags = buildList {
+                    if (mixRow?.interrupted == true) add("Interrupted")
+                    if (mixRow?.error == true) add("Mix file error")
+                    if ((mixRow?.unmatched ?: 0) > 0) add("${mixRow?.unmatched} unmatched")
+                    if (mixRow?.needsRefresh == true) add("Needs refresh")
+                },
+                counts = counts,
+                pageCount = counts.total,
+                statusOfPage = { page ->
+                    val physicalPage = displayedPages.getOrNull((page - 1).coerceAtLeast(0)) ?: page
+                    statusByPage[physicalPage] ?: SheetStatus.NOT_STARTED
+                },
+                pendingBadPartCount = pendingBadPartCount,
+                showReportBadParts = shouldShowPendingBadPartAction(mixSelection, pendingBadPartCount),
+                tagLabel = tagLabel,
+                tagColor = tagColor,
+                catalogNotice = notice
+            ),
+            onClick = {
+                val startPage = if (mixSelection == null) {
+                    trackablePages.firstOrNull() ?: 1
+                } else {
+                    displayedPages.firstOrNull() ?: trackablePages.firstOrNull() ?: 1
+                }
+                suppressLeavePrompt = true
+                onMaterialClick(material, startPage, mixSelection, entryMachine?.id)
+            },
+            onReportBadParts = onSubmitPendingBadParts?.let { submit -> { submit(material) } },
+            onRetryCatalog = {
+                catalogScope.launch { entryMachine?.let { storesByMachine[it.id]?.get(material.materialName)?.refreshNow() } }
+            }
+        )
+    }
+
     androidx.compose.runtime.DisposableEffect(isClockedInHere) {
         val shouldNotify = isClockedInHere
         val notifyFn = onLeaveWhileClockedIn
@@ -556,162 +669,27 @@ fun JobDetailScreen(
                     }
                 }
 
-                items(materialEntries, key = { entry ->
-                    "${entry.machine?.id.orEmpty()}|${entry.material.pdfFilename}|${entry.mixSelection?.name.orEmpty()}"
-                }) { entry ->
-                    val material = entry.material
-                    val mixSelection = entry.mixSelection
-                    val entryMachine = entry.machine
-                    val liveState = entryMachine?.let { catalogStatesByMachine[it.id]?.get(material.materialName) }
-                    val refreshCatalog = {
-                        catalogScope.launch { entryMachine?.let { storesByMachine[it.id]?.get(material.materialName)?.refreshNow() } }
+                if (materialRows.isNotEmpty()) {
+                    item(key = "job-summary") {
+                        JobDetailSummaryLine(totals = jobTotals, materialCount = job?.materials?.size ?: 0)
                     }
-                    val catalogStatus = jobDetailCatalogStatus(loadMixCatalog, liveState)
-                    val catalog = liveState.mixCatalogSnapshot()
-                    val statusColors = KKCThemeColors.statusColors
-                    val appMaterialModel: MaterialUiModel? = appMaterialsByKey[com.kkc.sheettracker.data.models.JobMaterialKey(jobFolderName, material.pdfFilename)]
-                    val baseCounts = if (useAppState && appMaterialModel != null) {
-                        appMaterialModel.counts
-                    } else legacyMaterialProgress.countsByPdfFilename[material.pdfFilename]
-                        ?: StatusCounts(total = material.pageCount)
-                    val trackablePages = remember(
-                        progressVersion,
-                        material.pdfFilename,
-                        material.fileFingerprint,
-                        material.pageCount,
-                        material.metadata
-                    ) {
-                        progressStore.getMaterialTrackablePages(material)
+                }
+
+                // Grouped In progress / Not started / Done; order inside a group is unchanged.
+                JobDetailGroup.entries.forEach { group ->
+                    val groupRows = materialRows.filter { it.model.group == group }
+                    if (groupRows.isEmpty()) return@forEach
+                    item(key = "group-${group.name}") {
+                        // Count materials, not rows: one material can show a row per machine or mix.
+                        JobDetailGroupHeader(group = group, count = groupRows.distinctBy { it.model.materialName }.size)
                     }
-                    val statusByPage = if (useAppState && appMaterialModel != null) {
-                        trackablePages.zip(appMaterialModel.pageStatuses)
-                            .associate { (page, snapshot) -> page to snapshot.status }
-                    } else {
-                        legacyPageStatuses[material.pdfFilename].orEmpty()
-                    }
-                    val mixRow = jobDetailMixRows(material, catalog, entryMachine?.showsFrz ?: false) { statusByPage[it] ?: SheetStatus.NOT_STARTED }
-                        .firstOrNull { it.selection == mixSelection }
-                    val displayedPages = mixSelection?.let {
-                        (liveViewerOrder(material, catalog, it.mixFile) as? ViewerOrder.Mix)?.pages.orEmpty()
-                    } ?: trackablePages
-                    val counts = if (mixSelection == null) {
-                        baseCounts
-                    } else {
-                        statusCountsForPages(displayedPages, statusByPage)
-                    }
-                    val fraction = if (counts.total <= 0) 0f
-                    else counts.complete.toFloat() / counts.total.toFloat()
-                    val pendingBadPartCount = if (useAppState && appMaterialModel != null) {
-                        appMaterialModel.pendingBadPartCount
-                    } else legacyMaterialProgress.pendingBadPartsByPdfFilename[material.pdfFilename] ?: 0
-                    // Tinted only while sheets remain open, matching the dashboard rails.
-                    val isIncomplete = counts.complete + counts.reNested < counts.total
-                    val tintColor = when {
-                        !isIncomplete -> null
-                        material.metadata?.remakeLabel != null -> statusColors.remakeBg
-                        material.metadata?.miscLabel != null -> statusColors.miscBg
-                        else -> null
-                    }
-                    ProgressCard(
-                        title = entry.title,
-                        tintColor = tintColor,
-                        subtitle = buildList {
-                            add("${counts.complete}/${counts.total} complete")
-                            entryMachine?.let { add(it.displayName) }
-                            if (mixRow?.interrupted == true) add("Interrupted")
-                            if (mixRow?.error == true) add("Mix file error")
-                            if ((mixRow?.unmatched ?: 0) > 0) add("${mixRow?.unmatched} unmatched")
-                            if (mixRow?.needsRefresh == true) add("Needs refresh")
-                        }.joinToString(" · "),
-                        fraction = fraction,
-                        expanded = true,
-                        segmentedStatusCounts = counts,
-                        hidePrimaryProgressBar = true,
-                        showExpandToggle = false,
-                        headerActions = {
-                            CountStatusChip(
-                                label = "Done",
-                                count = counts.complete,
-                                color = statusColors.completeBorder,
-                                forceFilled = counts.total > 0 && counts.complete >= counts.total
-                            )
-                            if (counts.bad > 0) {
-                                CountStatusChip("Bad", counts.bad, statusColors.bad)
-                            }
-                            if (counts.skipped > 0) {
-                                CountStatusChip("Skip", counts.skipped, statusColors.skipBorder)
-                            }
-                            if (
-                                shouldShowPendingBadPartAction(mixSelection, pendingBadPartCount) &&
-                                onSubmitPendingBadParts != null
-                            ) {
-                                TextButton(
-                                    onClick = { onSubmitPendingBadParts(material) },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = statusColors.bad
-                                    )
-                                ) {
-                                    Text(
-                                        text = "Report $pendingBadPartCount Bad Part${if (pendingBadPartCount == 1) "" else "s"}",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                }
-                            }
-                        },
-                        onToggleExpanded = {},
-                        onClick = {
-                            val startPage = if (mixSelection == null) {
-                                trackablePages.firstOrNull() ?: 1
-                            } else {
-                                displayedPages.firstOrNull() ?: trackablePages.firstOrNull() ?: 1
-                            }
-                            suppressLeavePrompt = true
-                            onMaterialClick(material, startPage, mixSelection, entryMachine?.id)
-                        }
-                    ) {
-                        PageStatusBar(
-                            pageCount = counts.total,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(10.dp),
-                            getStatus = { page ->
-                                val physicalPage = displayedPages.getOrNull((page - 1).coerceAtLeast(0)) ?: page
-                                statusByPage[physicalPage] ?: SheetStatus.NOT_STARTED
-                            }
+                    items(groupRows, key = { it.model.key }) { row ->
+                        JobDetailMaterialRow(
+                            model = row.model,
+                            onClick = row.onClick,
+                            onReportBadParts = row.onReportBadParts,
+                            onRetryCatalog = row.onRetryCatalog
                         )
-                    }
-                    when (if (mixWarningsReady) catalogStatus else JobDetailCatalogStatus.FRESH) {
-                        JobDetailCatalogStatus.STALE -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    jobDetailMachineNotice(entryMachine, if (catalog != null) "Offline · showing saved mix order." else "Mix order unavailable; showing natural sheet order."),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = { refreshCatalog() }) { Text("Retry") }
-                            }
-                        }
-                        JobDetailCatalogStatus.UNAVAILABLE -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    jobDetailMachineNotice(entryMachine, if (liveState is CatalogState.Outdated) "The CNC mix service needs updating; showing natural sheet order." else "Mix order unavailable; showing natural sheet order."),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = { refreshCatalog() }) { Text("Retry") }
-                            }
-                        }
-                        JobDetailCatalogStatus.FRESH -> Unit
                     }
                 }
             }

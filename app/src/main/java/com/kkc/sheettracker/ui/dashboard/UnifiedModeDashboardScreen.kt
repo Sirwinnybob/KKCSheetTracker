@@ -121,7 +121,9 @@ sealed interface UnifiedModeDashboardSpec {
         /** [machineId] is the CNC holding the card's loaded sheet, so the viewer can follow its running mix. */
         val onOpenLoadedSheet: (jobFolderName: String, pdfFilename: String, page: Int, machineId: String?) -> Unit =
             { job, pdf, page, _ -> onOpenSheet(job, pdf, page) },
-        val modeSwitcher: (@Composable RowScope.() -> Unit)? = null
+        val modeSwitcher: (@Composable RowScope.() -> Unit)? = null,
+        /** Opens one job's detail from the "Jobs in progress" list; null falls back to the Jobs tab. */
+        val onOpenJob: ((jobFolderName: String) -> Unit)? = null
     ) : UnifiedModeDashboardSpec
 
     data class Hardwoods(
@@ -160,7 +162,8 @@ fun UnifiedModeDashboardScreen(spec: UnifiedModeDashboardSpec) {
             onNavigateToJobs = spec.onNavigateToJobs,
             onOpenSheet = spec.onOpenSheet,
             onOpenLoadedSheet = spec.onOpenLoadedSheet,
-            modeSwitcher = spec.modeSwitcher
+            modeSwitcher = spec.modeSwitcher,
+            onOpenJob = spec.onOpenJob ?: { _ -> spec.onNavigateToJobs() }
         )
         is UnifiedModeDashboardSpec.Hardwoods -> HardwoodsDashboardContent(
             scanCoordinator = spec.scanCoordinator,
@@ -195,7 +198,8 @@ private fun CncDashboardContent(
     onNavigateToJobs: () -> Unit,
     onOpenSheet: (jobFolderName: String, pdfFilename: String, page: Int) -> Unit,
     onOpenLoadedSheet: (jobFolderName: String, pdfFilename: String, page: Int, machineId: String?) -> Unit,
-    modeSwitcher: (@Composable RowScope.() -> Unit)? = null
+    modeSwitcher: (@Composable RowScope.() -> Unit)? = null,
+    onOpenJob: (jobFolderName: String) -> Unit = { onNavigateToJobs() }
 ) {
     val scanState by scanCoordinator.state.collectAsState()
     val dashboard by appStateStore.dashboardUiModel.collectAsState()
@@ -233,6 +237,20 @@ private fun CncDashboardContent(
 
     val hasLoadedOnce = appUiState.lastUpdatedAt > 0L
 
+    // Same index (plus live overlay) the Jobs board reads, built off the main thread.
+    val jobsInProgress by produceState(
+        initialValue = emptyList<DashboardJobProgressRow>(),
+        dashboard,
+        appUiState.progressVersion,
+        scanState.snapshot.generation
+    ) {
+        value = withContext(Dispatchers.IO) {
+            buildCncJobsInProgress(scanCoordinator.unifiedEngine.getCachedJobInfos()) { folder, canonicalTotal ->
+                progressStore.getIndexJobStatusCountsOrNull(folder, canonicalTotal)
+            }
+        }
+    }
+
     DashboardShell(
         title = "Dashboard",
         subtitle = "CNC",
@@ -252,6 +270,7 @@ private fun CncDashboardContent(
             },
             onAlertAction = { showBadList = true }
         )
+        // "Working now": materials on/through the CNCs plus open remake and misc materials, in one row.
         CncRecentMaterialsSection(
             items = dashboard.recentInProgressMaterials,
             hasLoadedOnce = hasLoadedOnce,
@@ -260,75 +279,15 @@ private fun CncDashboardContent(
             cncProjection = cncProjection,
             cncMarks = cncMarks,
             onOpenLoadedSheet = onOpenLoadedSheet,
+            remakeItems = dashboard.incompleteRemakeMaterials,
+            miscItems = dashboard.incompleteMiscMaterials,
         )
-        if (lowEnd.animationsDisabled) {
-            if (!hasLoadedOnce || dashboard.incompleteRemakeMaterials.isNotEmpty()) {
-                TaggedMaterialSection(
-                    items = dashboard.incompleteRemakeMaterials,
-                    hasLoadedOnce = hasLoadedOnce,
-                    jobRepository = jobRepository,
-                    onOpenSheet = onOpenSheet,
-                    accentColor = KKCThemeColors.statusColors.remakeBg,
-                    icon = DashboardSheetRemakeIcon,
-                    title = "Incomplete Remakes",
-                    subtitleFor = { count -> "$count remake${if (count == 1) "" else "s"} pending" },
-                    thumbnailContentDescription = "Remake material preview",
-                    progressAnimationLabel = "remakeProgress"
-                )
-            }
-            if (!hasLoadedOnce || dashboard.incompleteMiscMaterials.isNotEmpty()) {
-                TaggedMaterialSection(
-                    items = dashboard.incompleteMiscMaterials,
-                    hasLoadedOnce = hasLoadedOnce,
-                    jobRepository = jobRepository,
-                    onOpenSheet = onOpenSheet,
-                    accentColor = KKCThemeColors.statusColors.miscBg,
-                    icon = DashboardSheetMiscIcon,
-                    title = "Incomplete Miscellaneous",
-                    subtitleFor = { count -> "$count miscellaneous item${if (count == 1) "" else "s"} pending" },
-                    thumbnailContentDescription = "Miscellaneous material preview",
-                    progressAnimationLabel = "miscProgress"
-                )
-            }
-        } else {
-            AnimatedVisibility(
-                visible = !hasLoadedOnce || dashboard.incompleteRemakeMaterials.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                TaggedMaterialSection(
-                    items = dashboard.incompleteRemakeMaterials,
-                    hasLoadedOnce = hasLoadedOnce,
-                    jobRepository = jobRepository,
-                    onOpenSheet = onOpenSheet,
-                    accentColor = KKCThemeColors.statusColors.remakeBg,
-                    icon = DashboardSheetRemakeIcon,
-                    title = "Incomplete Remakes",
-                    subtitleFor = { count -> "$count remake${if (count == 1) "" else "s"} pending" },
-                    thumbnailContentDescription = "Remake material preview",
-                    progressAnimationLabel = "remakeProgress"
-                )
-            }
-            AnimatedVisibility(
-                visible = !hasLoadedOnce || dashboard.incompleteMiscMaterials.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                TaggedMaterialSection(
-                    items = dashboard.incompleteMiscMaterials,
-                    hasLoadedOnce = hasLoadedOnce,
-                    jobRepository = jobRepository,
-                    onOpenSheet = onOpenSheet,
-                    accentColor = KKCThemeColors.statusColors.miscBg,
-                    icon = DashboardSheetMiscIcon,
-                    title = "Incomplete Miscellaneous",
-                    subtitleFor = { count -> "$count miscellaneous item${if (count == 1) "" else "s"} pending" },
-                    thumbnailContentDescription = "Miscellaneous material preview",
-                    progressAnimationLabel = "miscProgress"
-                )
-            }
-        }
-        TextButton(onClick = onNavigateToJobs) { Text("View All Jobs") }
+        JobsInProgressSection(
+            rows = jobsInProgress,
+            hasLoadedOnce = hasLoadedOnce,
+            onOpenJob = onOpenJob,
+            onNavigateToJobs = onNavigateToJobs
+        )
     }
 
     if (showBadList) {
@@ -371,12 +330,15 @@ internal fun CncRecentMaterialsSection(
     cncMarks: List<Pair<String, CncSheetMarks>> = emptyList(),
     onOpenLoadedSheet: (jobFolderName: String, pdfFilename: String, page: Int, machineId: String?) -> Unit =
         { job, pdf, page, _ -> onOpenSheet(job, pdf, page) },
+    remakeItems: List<DashboardRecentMaterialItem> = emptyList(),
+    miscItems: List<DashboardRecentMaterialItem> = emptyList(),
 ) {
     val presentation = remember(items, cncProjection, cncMarks) { projectCncDashboard(items, cncProjection, cncMarks) }
+    val hasTagged = remakeItems.isNotEmpty() || miscItems.isNotEmpty()
     DashboardSurfaceCard {
         DashboardSectionHeader(
-            title = "Recent In-Progress Materials",
-            subtitle = if (items.isEmpty()) null else "${items.size} recent material${if (items.size == 1) "" else "s"}",
+            title = "Working now",
+            subtitle = workingNowSubtitle(presentation.rows.size, remakeItems.size, miscItems.size),
             icon = DashboardSheetStackIcon
         )
         // No animateContentSize: it always clipToBounds(), which cuts the material cards'
@@ -394,7 +356,7 @@ internal fun CncRecentMaterialsSection(
                         CncRecentMaterialCard(item = null, thumbnail = null, onClick = {})
                     }
                 }
-                presentation.rows.isEmpty() -> {
+                presentation.rows.isEmpty() && !hasTagged -> {
                     Text(
                         "Nothing is in progress right now.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -410,7 +372,7 @@ internal fun CncRecentMaterialsSection(
                     ) {
                         presentation.rows.forEach { row ->
                             if (row is CncDashboardRow.Unknown) {
-                                Column(Modifier.width(268.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(Modifier.width(WorkingNowCardWidth).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(listOfNotNull(row.machine, row.name).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
                                     Text(if (row.running) "Running" else "Loaded · idle",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -451,6 +413,31 @@ internal fun CncRecentMaterialsSection(
                                 )
                             }
                         }
+                        // Open remake and misc materials share the row, after what is on the machines.
+                        remakeItems.forEach { item ->
+                            key("remake", item.jobFolderName, item.pdfFilename) {
+                                TaggedWorkingNowCard(
+                                    item = item,
+                                    jobRepository = jobRepository,
+                                    accentColor = KKCThemeColors.statusColors.remakeBg,
+                                    thumbnailContentDescription = "Remake material preview",
+                                    progressAnimationLabel = "remakeProgress",
+                                    onOpenSheet = onOpenSheet
+                                )
+                            }
+                        }
+                        miscItems.forEach { item ->
+                            key("misc", item.jobFolderName, item.pdfFilename) {
+                                TaggedWorkingNowCard(
+                                    item = item,
+                                    jobRepository = jobRepository,
+                                    accentColor = KKCThemeColors.statusColors.miscBg,
+                                    thumbnailContentDescription = "Miscellaneous material preview",
+                                    progressAnimationLabel = "miscProgress",
+                                    onOpenSheet = onOpenSheet
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -458,67 +445,147 @@ internal fun CncRecentMaterialsSection(
     }
 }
 
+/** Three Working-now cards fit across a portrait tablet (~824dp) without scrolling. */
+private val WorkingNowCardWidth = 236.dp
+
+internal fun workingNowSubtitle(machineRows: Int, remakes: Int, misc: Int): String? {
+    val parts = buildList {
+        if (machineRows > 0) add("$machineRows material${if (machineRows == 1) "" else "s"}")
+        if (remakes > 0) add("$remakes remake${if (remakes == 1) "" else "s"}")
+        if (misc > 0) add("$misc misc item${if (misc == 1) "" else "s"}")
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
 @Composable
-private fun TaggedMaterialSection(
-    items: List<DashboardRecentMaterialItem>,
-    hasLoadedOnce: Boolean,
+private fun TaggedWorkingNowCard(
+    item: DashboardRecentMaterialItem,
     jobRepository: JobRepository,
-    onOpenSheet: (jobFolderName: String, pdfFilename: String, page: Int) -> Unit,
     accentColor: androidx.compose.ui.graphics.Color,
-    icon: ImageVector,
-    title: String,
-    subtitleFor: (count: Int) -> String,
     thumbnailContentDescription: String,
-    progressAnimationLabel: String
+    progressAnimationLabel: String,
+    onOpenSheet: (jobFolderName: String, pdfFilename: String, page: Int) -> Unit
 ) {
+    val thumbnail by produceState<Bitmap?>(
+        initialValue = null,
+        item.jobFolderName,
+        item.pdfFilename,
+        item.thumbnailPath,
+        item.nextIncompletePage
+    ) {
+        value = withContext(Dispatchers.IO) {
+            loadRecentMaterialThumbnail(jobRepository, item)
+        }
+    }
+    TaggedMaterialCard(
+        item = item,
+        accentColor = accentColor,
+        thumbnailContentDescription = thumbnailContentDescription,
+        progressAnimationLabel = progressAnimationLabel,
+        thumbnail = thumbnail,
+        onClick = { onOpenSheet(item.jobFolderName, item.pdfFilename, item.nextIncompletePage) }
+    )
+}
+
+/**
+ * CNC jobs that still have open sheets, in production order. Rows only, never the whole board:
+ * the Jobs tab stays the full board ("All jobs").
+ */
+@Composable
+private fun JobsInProgressSection(
+    rows: List<DashboardJobProgressRow>,
+    hasLoadedOnce: Boolean,
+    onOpenJob: (String) -> Unit,
+    onNavigateToJobs: () -> Unit
+) {
+    if (hasLoadedOnce && rows.isEmpty()) {
+        TextButton(onClick = onNavigateToJobs) { Text("View All Jobs") }
+        return
+    }
     DashboardSurfaceCard {
-        DashboardSectionHeader(
-            title = title,
-            subtitle = if (!hasLoadedOnce) null else subtitleFor(items.size),
-            icon = icon,
-            iconTint = accentColor
-        )
-        Row(
-            modifier = Modifier
-                .scrollShadowBleed()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = ScrollShadowBleed),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (!hasLoadedOnce) {
-                TaggedMaterialCard(
-                    item = null,
-                    accentColor = accentColor,
-                    thumbnailContentDescription = thumbnailContentDescription,
-                    progressAnimationLabel = progressAnimationLabel,
-                    thumbnail = null,
-                    onClick = {}
-                )
-            } else {
-                items.forEach { item ->
-                    key(item.jobFolderName, item.pdfFilename) {
-                        val thumbnail by produceState<Bitmap?>(
-                            initialValue = null,
-                            item.jobFolderName,
-                            item.pdfFilename,
-                            item.thumbnailPath,
-                            item.nextIncompletePage
-                        ) {
-                            value = withContext(Dispatchers.IO) {
-                                loadRecentMaterialThumbnail(jobRepository, item)
-                            }
-                        }
-                        TaggedMaterialCard(
-                            item = item,
-                            accentColor = accentColor,
-                            thumbnailContentDescription = thumbnailContentDescription,
-                            progressAnimationLabel = progressAnimationLabel,
-                            thumbnail = thumbnail,
-                            onClick = { onOpenSheet(item.jobFolderName, item.pdfFilename, item.nextIncompletePage) }
-                        )
-                    }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DashboardSectionHeader(
+                title = "Jobs in progress",
+                subtitle = if (rows.isEmpty()) null else "${rows.size} with sheets left · production order",
+                icon = com.kkc.sheettracker.ui.components.icons.NavJobsSelected,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onNavigateToJobs) { Text("All jobs") }
+        }
+        Column {
+            rows.forEach { row ->
+                key(row.folderName) {
+                    JobProgressRow(row = row, onClick = { onOpenJob(row.folderName) })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun JobProgressRow(row: DashboardJobProgressRow, onClick: () -> Unit) {
+    Column {
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clickable(onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            row.lineupPosition?.let { pos ->
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        pos.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+            Text(
+                row.jobNumber,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier.width(64.dp)
+            )
+            Text(
+                row.jobName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            LinearProgressIndicator(
+                progress = { row.fraction },
+                modifier = Modifier
+                    .width(170.dp)
+                    .height(10.dp),
+                color = KKCThemeColors.statusColors.completeBg,
+                trackColor = emptyProgressSegmentColor(),
+                drawStopIndicator = {}
+            )
+            Text(
+                "${row.complete}/${row.total}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                "${row.left} left",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
         }
     }
 }
@@ -536,7 +603,7 @@ private fun TaggedMaterialCard(
     val tileShape = DashboardSurfaceDefaults.sectionShape
     DashboardSurfaceCard(
         modifier = Modifier
-            .width(268.dp)
+            .width(WorkingNowCardWidth)
             .bounceClick(onClick = onClick)
             .border(width = 2.dp, color = accentColor, shape = tileShape),
         shape = tileShape,
@@ -735,7 +802,7 @@ private fun CncRecentMaterialCard(
     val tileShape = DashboardSurfaceDefaults.sectionShape
     DashboardSurfaceCard(
         modifier = Modifier
-            .width(268.dp)
+            .width(WorkingNowCardWidth)
             .bounceClick(onClick = onClick)
             .border(
                 width = 1.dp,

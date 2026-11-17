@@ -54,6 +54,19 @@ data class DashboardInventoryItemModel(
     val notes: String? = null
 ): DashboardItemModel
 
+/** One CNC job that still has open sheets, for the dashboard's "Jobs in progress" list. */
+data class DashboardJobProgressRow(
+    val folderName: String,
+    val jobNumber: String,
+    val jobName: String,
+    val lineupPosition: Int?,
+    val complete: Int,
+    val total: Int
+) {
+    val left: Int get() = (total - complete).coerceAtLeast(0)
+    val fraction: Float get() = if (total <= 0) 0f else (complete.toFloat() / total).coerceIn(0f, 1f)
+}
+
 data class SpecialtySummary(
     val jobCount: Int = 0,
     val completedItems: Int = 0,
@@ -70,6 +83,22 @@ sealed interface DashboardWidgetModel {
         val secondaryValue: String? = null,
         val tertiaryValue: String? = null,
         val progressFraction: Float? = null,
+        val accent: DashboardAccent = DashboardAccent.INFO
+    ) : DashboardWidgetModel
+
+    /**
+     * Overall progress and the headline counts in one band (replaces Hero + StatsRow, which showed
+     * the same numbers twice). [qualityClearLabel] is the one-line "no alerts" chip; when there are
+     * quality alerts it is null and the builder emits an [AlertBlock] card instead.
+     */
+    data class SummaryBand(
+        override val key: String,
+        val title: String,
+        val primaryValue: String,
+        val percentLabel: String,
+        val progressFraction: Float,
+        val chips: List<DashboardStatModel>,
+        val qualityClearLabel: String? = null,
         val accent: DashboardAccent = DashboardAccent.INFO
     ) : DashboardWidgetModel
 

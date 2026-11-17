@@ -168,6 +168,13 @@ fun ProgressCard(
     inlineContent: (@Composable ColumnScope.() -> Unit)? = null,
     // Highlights the card (remake / custom material). Filled opaque so the shadow cannot bleed through.
     tintColor: Color? = null,
+    // Opaque card fill that wins over [tintColor]'s wash (e.g. the quiet "finished in this mode" job card).
+    containerColorOverride: Color? = null,
+    // Short emphasized text after the subtitle, e.g. "29 left" on a job that still has work open.
+    subtitleEmphasis: String? = null,
+    progressBarHeight: Dp = 8.dp,
+    // False drops the colored status strip down the card's left edge (finished job cards).
+    showStatusEdge: Boolean = true,
     expandedContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val colors = KKCThemeColors.statusColors
@@ -181,12 +188,13 @@ fun ProgressCard(
         onClick = onClick,
         useBounceClick = useBounceClick,
         shape = MaterialTheme.shapes.medium,
-        containerColor = if (tintColor != null) {
-            tintColor.copy(alpha = if (dark) 0.28f else 0.30f).compositeOver(surface)
-        } else {
-            surface
+        containerColor = when {
+            containerColorOverride != null -> containerColorOverride
+            tintColor != null -> tintColor.copy(alpha = if (dark) 0.28f else 0.30f).compositeOver(surface)
+            else -> surface
         },
         tonalElevation = 3.dp,
+        leftBorderWidth = if (showStatusEdge) 3.dp else 0.dp,
         borderColorOverride = tintColor
     ) {
         Column(
@@ -214,11 +222,27 @@ fun ProgressCard(
                             )
                         }
                         Spacer(Modifier.height(KKCSpacing.textLineGap))
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (subtitleEmphasis.isNullOrBlank()) {
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "$subtitle ·",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    subtitleEmphasis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                     if (headerActions != null) {
                         Row(
@@ -245,7 +269,7 @@ fun ProgressCard(
                             materialSegments = validMaterialSegments,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
+                                .height(progressBarHeight)
                         )
                     } else if (segmentedStatusCounts != null) {
                         Spacer(Modifier.height(KKCSpacing.inCardSpacing))
@@ -253,7 +277,7 @@ fun ProgressCard(
                             counts = segmentedStatusCounts,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
+                                .height(progressBarHeight)
                         )
                     } else if (showBottomProgressBar) {
                         Spacer(Modifier.height(KKCSpacing.inCardSpacing))
