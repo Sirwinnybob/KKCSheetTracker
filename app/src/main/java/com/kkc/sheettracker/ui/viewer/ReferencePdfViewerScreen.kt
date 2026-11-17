@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.viewer
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -17,7 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -150,10 +150,11 @@ fun ReferencePdfViewerScreen(
 
     val topBarAlpha by animateFloatAsState(if (showUi) 1f else 0f, tween(220), label = "topBarAlpha")
 
-    Scaffold(
+    AppContentScaffold(
+        navBarVisible = showUi,
         topBar = {
             // graphicsLayer alpha — no layout shift, no PDF re-render during animation.
-            TopAppBar(
+            com.kkc.sheettracker.ui.components.KKCAdaptiveTopAppBar(
                 modifier = Modifier
                     .graphicsLayer { alpha = topBarAlpha }
                     .headerBackground(),

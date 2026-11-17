@@ -113,7 +113,7 @@ fun JobBoardGrid(
     var expandedItem by remember { mutableStateOf<JobBoardItem?>(null) }
     val preferDarkMode = LocalKKCIsDarkTheme.current
     val navBarDeco = LocalNavBarDecoration.current
-    val listBottomPadding = if (navBarDeco.searchDecoration != null) 172.dp else 112.dp
+    val listBottomPadding = appNavBottomPadding(if (navBarDeco.searchDecoration != null) 172.dp else 112.dp)
 
     SharedTransitionLayout(modifier = modifier) {
         Box(modifier = Modifier.fillMaxSize()) {

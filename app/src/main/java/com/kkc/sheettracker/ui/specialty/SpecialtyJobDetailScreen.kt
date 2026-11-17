@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.specialty
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.rememberLazySectionExpansions
 
 import com.kkc.sheettracker.ui.jobs.stationBarColor
@@ -72,7 +74,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -444,7 +445,7 @@ internal fun SpecialtyJobDetailScreen(
 
     SharedTransitionLayout {
     Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
+    AppContentScaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             KKCTopAppBar(
@@ -552,7 +553,7 @@ internal fun SpecialtyJobDetailScreen(
                 .padding(padding),
             state = listState,
             // Clears the nav bar plus its "Add Item" decoration so the last section is fully visible.
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 172.dp)
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = appNavBottomPadding(172.dp))
         ) {
             item(key = "summary") {
                 Text(

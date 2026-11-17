@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.detail
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.KKCPillAction
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
@@ -40,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -518,7 +519,7 @@ fun JobDetailScreen(
 
     val sharedBoundsModifier = Modifier
 
-    Scaffold(
+    AppContentScaffold(
         modifier = sharedBoundsModifier,
         topBar = {
             KKCTopAppBar(
@@ -596,7 +597,7 @@ fun JobDetailScreen(
                     .fillMaxSize()
                     .padding(padding),
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 162.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = appNavBottomPadding(162.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "reference-doc-buttons") {

@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.settings
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -137,7 +138,7 @@ fun SettingsScreen(
     }
     val wideChips = showWideChips(LocalConfiguration.current.screenWidthDp.toFloat())
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = { Text("Settings", style = MaterialTheme.typography.titleMedium) },
@@ -202,7 +203,7 @@ fun SettingsScreen(
                     selected = section,
                     onSelect = { section = it },
                     updatesBadge = updateCount,
-                    bottomClearance = NavbarClearance,
+                    bottomClearance = appNavBottomPadding(NavbarClearance),
                     modifier = Modifier.fillMaxHeight()
                 )
                 // New scroll state per section so switching always starts at the top.
@@ -213,7 +214,7 @@ fun SettingsScreen(
                         .fillMaxHeight()
                         .verticalScroll(paneScroll)
                         // Inset inside the scroll viewport so card shadows are not clipped at its edges.
-                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = NavbarClearance),
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = appNavBottomPadding(NavbarClearance)),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     SectionHeader(section)

@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.assembly
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -122,7 +123,7 @@ fun AssemblySearchScreen(
         }
     }
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
@@ -173,7 +174,7 @@ fun AssemblySearchScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = appNavBottomPadding(112.dp)),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item {

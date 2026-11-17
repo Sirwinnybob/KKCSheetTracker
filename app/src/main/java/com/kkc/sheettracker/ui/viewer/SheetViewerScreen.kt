@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.viewer
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.data.cnc.inferSheetFiles
 import com.kkc.sheettracker.data.cnc.resolveHeadPage
 import com.kkc.sheettracker.data.cnc.CncSheetRef
@@ -1457,16 +1459,13 @@ fun SheetViewerScreen(
         navBarDeco.extendedControls = if (showUi && penMarkupOverlayActive) markupToolbarContent else null
     }
 
-    Scaffold(
+    AppContentScaffold(
+        navBarVisible = showUi,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            // graphicsLayer alpha — no layout shift, no bitmap re-render during animation.
-            TopAppBar(
-                // Pinned across switch-CNC jumps so only the sheet content slides.
-                modifier = Modifier
-                    .kkcPinnedScreenHeader("sheet-viewer")
-                    .graphicsLayer { alpha = topBarAlpha },
-                title = {
+            // Same title/actions in both orientations; landscape stacks them in the left column.
+            val sideHeader = com.kkc.sheettracker.ui.components.LocalKKCSideHeader.current
+            val viewerTitleContent: @Composable () -> Unit = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1490,15 +1489,8 @@ fun SheetViewerScreen(
                             modifier = Modifier.padding(vertical = 2.dp)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    titleContentColor = topBarTextColor,
-                    actionIconContentColor = topBarTextColor,
-                    navigationIconContentColor = topBarTextColor
-                ),
-                windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
-                actions = {
+            }
+            val viewerActions: @Composable RowScope.() -> Unit = {
                     if (pendingBadPartCount > 0) {
                         TextButton(
                             onClick = {
@@ -1588,13 +1580,65 @@ fun SheetViewerScreen(
                             )
                         }
                     }
-                },
-                navigationIcon = {
+            }
+            val viewerNav: @Composable () -> Unit = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                     }
-                }
-            )
+            }
+            // graphicsLayer alpha — no layout shift, no bitmap re-render during animation.
+            // Pinned across switch-CNC jumps so only the sheet content slides.
+            val headerModifier = Modifier
+                .kkcPinnedScreenHeader("sheet-viewer")
+                .graphicsLayer { alpha = topBarAlpha }
+            if (sideHeader) {
+                com.kkc.sheettracker.ui.components.KKCSideHeader(
+                    modifier = headerModifier,
+                    title = {
+                        // Narrow column: title wraps, chips go underneath instead of squeezing it.
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                viewerTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                viewerMixChip?.let {
+                                    com.kkc.sheettracker.ui.components.StatusChip(
+                                        text = it,
+                                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                                SheetStatusBadge(status = sheetStatus, modifier = Modifier.padding(vertical = 2.dp))
+                            }
+                        }
+                    },
+                    navigationIcon = viewerNav,
+                    actions = viewerActions,
+                    containerColor = topBarColor,
+                    contentColor = topBarTextColor
+                )
+            } else {
+                TopAppBar(
+                    modifier = headerModifier,
+                    title = viewerTitleContent,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = topBarColor,
+                        titleContentColor = topBarTextColor,
+                        actionIconContentColor = topBarTextColor,
+                        navigationIconContentColor = topBarTextColor
+                    ),
+                    windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
+                    actions = viewerActions,
+                    navigationIcon = viewerNav
+                )
+            }
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -2355,7 +2399,7 @@ internal fun SheetNavigatorSheet(
                     start = 12.dp,
                     top = 8.dp,
                     end = 12.dp,
-                    bottom = 112.dp
+                    bottom = appNavBottomPadding(112.dp)
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -2584,7 +2628,7 @@ private fun CncSearchModal(
                             start = 12.dp,
                             end = 12.dp,
                             top = 8.dp,
-                            bottom = 112.dp
+                            bottom = appNavBottomPadding(112.dp)
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -3525,7 +3569,7 @@ private fun PartsTable(
             )
         }
 
-        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 160.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = appNavBottomPadding(160.dp))) {
             itemsIndexed(items = shownParts, key = { _, part -> part.number }) { rowIndex, part ->
                 val isBad = part.number in badParts
                 val isDraft = part.number in draftBadParts

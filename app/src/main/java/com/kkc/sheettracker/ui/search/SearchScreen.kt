@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.search
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -132,7 +134,7 @@ fun SearchScreen(
         }
     }
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
@@ -195,7 +197,7 @@ fun SearchScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 112.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = appNavBottomPadding(112.dp)),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(results) { result ->

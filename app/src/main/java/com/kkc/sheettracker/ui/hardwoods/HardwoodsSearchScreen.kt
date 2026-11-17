@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.hardwoods
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -113,7 +114,7 @@ fun HardwoodsSearchScreen(
     }
     val results = searchMatches.results
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
@@ -163,7 +164,7 @@ fun HardwoodsSearchScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = appNavBottomPadding(112.dp)),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item {

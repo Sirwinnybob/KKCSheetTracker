@@ -2,6 +2,7 @@ package com.kkc.sheettracker.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -58,10 +59,30 @@ internal fun resolveBrandedTitleKind(header: KKCThemeHeaderTokens): BrandedTitle
  */
 @Composable
 fun KKCBrandedTitle(modifier: Modifier = Modifier) {
+    val kind = resolveBrandedTitleKind(LocalKKCThemeTokens.current.header)
+    if (LocalKKCSideHeader.current) {
+        // Landscape side header: logo on top, badge underneath, a size up — the column is narrow
+        // but tall, so branding stacks instead of sharing a line.
+        Column(modifier = modifier.kkcTopBarItem("branded-title")) {
+            BrandedTitleParts(kind = kind, logoHeight = 44.dp, badgeHeight = 34.dp, gap = { Spacer(Modifier.height(10.dp)) })
+        }
+        return
+    }
+    Row(modifier = modifier.kkcTopBarItem("branded-title"), verticalAlignment = Alignment.CenterVertically) {
+        BrandedTitleParts(kind = kind, logoHeight = 34.dp, badgeHeight = 28.dp, gap = { Spacer(Modifier.width(12.dp)) })
+    }
+}
+
+@Composable
+private fun BrandedTitleParts(
+    kind: BrandedTitleKind,
+    logoHeight: androidx.compose.ui.unit.Dp,
+    badgeHeight: androidx.compose.ui.unit.Dp,
+    gap: @Composable () -> Unit
+) {
     val tokens = LocalKKCThemeTokens.current
     val header = tokens.header
-    val kind = resolveBrandedTitleKind(header)
-    Row(modifier = modifier.kkcTopBarItem("branded-title"), verticalAlignment = Alignment.CenterVertically) {
+    run {
         val surface = MaterialTheme.colorScheme.surface
         val headerColor = MaterialTheme.colorScheme.primary
             .copy(alpha = tokens.surface.headerTintAlpha)
@@ -70,9 +91,9 @@ fun KKCBrandedTitle(modifier: Modifier = Modifier) {
             painter = painterResource(R.drawable.ic_kk_logo),
             contentDescription = "KKC",
             tint = defaultLogoTint(headerColor),
-            modifier = Modifier.height(34.dp).aspectRatio(91.74f / 56.63f)
+            modifier = Modifier.height(logoHeight).aspectRatio(91.74f / 56.63f)
         )
-        if (kind != BrandedTitleKind.DEFAULT) Spacer(Modifier.width(12.dp))
+        if (kind != BrandedTitleKind.DEFAULT) gap()
         when (kind) {
             BrandedTitleKind.LOGO -> {
                 val context = LocalContext.current
@@ -83,7 +104,7 @@ fun KKCBrandedTitle(modifier: Modifier = Modifier) {
                     model = File(header.badgeLogoPath!!),
                     contentDescription = "Team logo",
                     imageLoader = imageLoader,
-                    modifier = Modifier.height(28.dp)
+                    modifier = Modifier.height(badgeHeight)
                 )
             }
             BrandedTitleKind.TEXT -> {

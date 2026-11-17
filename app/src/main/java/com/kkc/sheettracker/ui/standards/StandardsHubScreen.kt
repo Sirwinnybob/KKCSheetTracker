@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.standards
 
+import com.kkc.sheettracker.ui.components.appNavSidePadding
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -77,26 +78,28 @@ fun StandardsHubScreen(
     onOpenArchive: () -> Unit,
     safetyNotificationCount: Int = 0
 ) {
-    Column(
+    com.kkc.sheettracker.ui.components.AppHeaderColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        KKCTopAppBar(
-            title = { Text("Library") },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            .background(MaterialTheme.colorScheme.background),
+        header = {
+            KKCTopAppBar(
+                title = { Text("Library") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 }
-            }
-        )
+            )
+        }
+    ) {
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(end = appNavSidePadding())
         ) {
             items(StandardsTile.entries.toList(), key = { it.name }) { tile ->
                 val onClick = when (tile) {

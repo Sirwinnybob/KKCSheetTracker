@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.mixes
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -689,7 +691,7 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
     /** Selected sheet-order mode of an open new-mix draft with a smart suggestion; null hides the toggle. */
     smartMode: MixOrderMode? = null, onSmartMode: (MixOrderMode) -> Unit = {}) {
     val status = LocalKKCStatusColors.current
-    Scaffold(snackbarHost = { snackbar?.let { SnackbarHost(it) } }, topBar = {
+    AppContentScaffold(snackbarHost = { snackbar?.let { SnackbarHost(it) } }, topBar = {
         KKCTopAppBar(title = { Column { Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull("Mixes", machineName?.let { "$it \u00b7 ${machineStatusText(ui.machineStatus)}" }).joinToString(" \u00b7 "),
                     style = MaterialTheme.typography.labelMedium) } },
@@ -703,7 +705,7 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                 val groups = ui.machineGroups.ifEmpty { listOf(MachineGroupModel(ui.nav.firstOrNull()?.machineId ?: "scm", machineName ?: "SCM CNC", ui.machineStatus, ui.nav)) }
                 val select: (String, String) -> Unit = { id, name -> if (navigationEnabled) onSelectMaterial?.invoke(id, name) ?: onMaterial(name) }
                 val move = onMoveMaterial.takeIf { navigationEnabled }
-                if (rail) MixesMaterialNav(groups, true, widthDp, select, Modifier.width(220.dp).padding(top = 8.dp, bottom = 160.dp), move, moveInFlight)
+                if (rail) MixesMaterialNav(groups, true, widthDp, select, Modifier.width(220.dp).padding(top = 8.dp, bottom = appNavBottomPadding(160.dp)), move, moveInFlight)
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!rail) MixesMaterialNav(groups, false, widthDp, select, Modifier.padding(top = 8.dp), move, moveInFlight)
                     if (material == null) {

@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,19 +36,40 @@ fun ModeSwitcherRow(
     modifier: Modifier = Modifier,
     persistKey: String? = null
 ) {
-    val options = remember(modes, selected, onSelect) {
+    val side = LocalKKCSideHeader.current
+    val options = remember(modes, selected, onSelect, side) {
         modes.map { mode ->
             KKCPillOption(
-                label = mode.shortLabel(),
+                label = if (side) mode.sideLabel() else mode.shortLabel(),
                 isSelected = mode == selected,
                 onClick = { onSelect(mode) },
                 icon = mode.modeIcon()
             )
         }
     }
+    if (side) {
+        // Landscape side header: a full-width vertical switcher, one 48dp row per mode, with the
+        // highlight sliding up and down (draw phase only). Takes its own row in the action flow.
+        KKCVerticalSlidingPillColumn(
+            options = options,
+            modifier = modifier.kkcTopBarItem("mode-switcher").fillMaxWidth(),
+            rowHeight = 48.dp,
+            fillWidth = true,
+            showIcons = true
+        )
+        return
+    }
     KKCSlidingPillRow(
         options = options,
         modifier = modifier.kkcTopBarItem("mode-switcher").padding(end = 4.dp),
         persistKey = persistKey
     )
+}
+
+/** Full mode name for the roomy landscape side header. */
+private fun WorkMode.sideLabel(): String = when (this) {
+    WorkMode.CNC -> "CNC"
+    WorkMode.HARDWOODS -> "Hardwoods"
+    WorkMode.ASSEMBLY -> "Assembly"
+    WorkMode.SPECIALTY -> "Specialty"
 }

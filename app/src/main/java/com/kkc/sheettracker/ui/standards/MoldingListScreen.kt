@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.standards
 
+import com.kkc.sheettracker.ui.components.appNavSidePadding
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.ui.graphics.compositeOver
 import com.kkc.sheettracker.ui.theme.kkcZebraTint
@@ -196,28 +198,33 @@ fun MoldingListScreen(
         label = "scrollingUpPadding"
     )
 
-    val listBottomPadding = (if (navBarDeco.searchDecoration != null) 172.dp else 16.dp) + extraPadding
+    val listBottomPadding = appNavBottomPadding((if (navBarDeco.searchDecoration != null) 172.dp else 16.dp) + extraPadding)
 
     SharedTransitionLayout {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                KKCTopAppBar(
-                    title = { Text("Molding") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            com.kkc.sheettracker.ui.components.AppHeaderColumn(
+                modifier = Modifier.fillMaxSize(),
+                header = {
+                    KKCTopAppBar(
+                        title = { Text("Molding") },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                        },
+                        actions = {
+                            Text("Measurements", modifier = Modifier.padding(end = 4.dp))
+                            Switch(checked = showMeasurements, onCheckedChange = { showMeasurements = it })
                         }
-                    },
-                    actions = {
-                        Text("Measurements", modifier = Modifier.padding(end = 4.dp))
-                        Switch(checked = showMeasurements, onCheckedChange = { showMeasurements = it })
-                    }
-                )
+                    )
+                }
+            ) {
 
                 if (library.categories.isNotEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(end = appNavSidePadding())
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         KKCSlidingPillRow(
@@ -246,7 +253,7 @@ fun MoldingListScreen(
                     contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().padding(end = appNavSidePadding())
                 ) {
                     if (isCrownBrowse) {
                         MoldingLibraryScreenLogic.crownFrameGroups(visible).forEach { (group, groupItems) ->

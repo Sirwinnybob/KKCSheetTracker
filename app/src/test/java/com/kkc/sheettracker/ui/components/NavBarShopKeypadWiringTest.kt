@@ -32,7 +32,8 @@ class NavBarShopKeypadWiringTest {
 
         assertTrue(
             "The keypad must be rendered by a popup so it cannot increase the navigation bar height",
-            source.contains("private fun ShopKeypadPopup(")
+            // internal: the landscape rail's search card opens the same popup beside the rail.
+            source.contains("fun ShopKeypadPopup(") && source.contains("Popup(")
         )
     }
 }

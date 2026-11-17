@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.archive
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,7 +115,7 @@ fun ArchiveLibraryScreen(
     val navBarDeco = LocalNavBarDecoration.current
     val focusManager = LocalFocusManager.current
     val currentQuery = query
-    val screenBottomPadding = archiveScreenBottomPadding()
+    val screenBottomPadding = appNavBottomPadding(archiveScreenBottomPadding())
     // Keep the decoration's identity stable across recompositions where the visible query
     // text hasn't changed -- constructing a fresh NavBarSearchDecoration (data class, fresh
     // lambdas) every recomposition made every reader see a "changed" value each time,
@@ -260,7 +261,7 @@ fun ArchiveLibraryScreen(
     }
     val listState = rememberLazyListState()
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = { Text(if (connected) "Archive Library" else "Archive Library (disconnected)") },

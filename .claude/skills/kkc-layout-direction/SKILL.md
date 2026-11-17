@@ -80,10 +80,38 @@ next in one glance, tap it once".
 13. **Bold glass**: on the frosted navbar, transparent/outlined controls use
     `kkcFrostedContentColor()`, never plain `onSurface` (see the viewer action bar).
 
+## Landscape shell (built 2026-11-17, branch `claude/landscape-shell-c83bdc`)
+
+Portrait is untouched; landscape is decided once per window (`LocalLandscapeChrome`, width > height)
+in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, locals),
+`SideHeader.kt` (`KKCSideHeader`, `KKCAdaptiveTopAppBar`), `AppContentScaffold.kt`
+(`AppContentScaffold`, `AppHeaderColumn`, `appNavSidePadding`), `LandscapeNavRail.kt`.
+
+- **Header on the left.** New screens use `AppContentScaffold` (or `AppHeaderColumn` for a
+  Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar uses
+  `KKCAdaptiveTopAppBar`. In landscape the header is a 224dp column: back, title (branding
+  stacks logo over badge), actions wrapping in rows, then clock/date, battery, settings pinned at
+  the bottom. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes a full-width
+  vertical switcher (48dp rows, full mode names, sliding highlight), `TopBarClock` defers to the
+  footer clock.
+- **Navbar on the right.** `LandscapeNavRail`: a full-height frosted rail, every destination in a
+  fixed 64dp slot with its label, Calc before Hours, one highlight sliding in `graphicsLayer`.
+  Decorations render in a frosted **tool card** docked left of the rail, bottom-aligned: search
+  (tall field, Go/Parts, Scan), CNC (prev / "Sheet x of y" / next, Search parts, Red/Blue switch,
+  Re-Nested, Skip, then a 76dp Done — still the single biggest action), specialty (big Add Item),
+  pen tools (`PdfMarkupToolbar` stacks itself when `LocalInNavRail`: tools, colors greyed while
+  erasing, Finger Draw, undo/ink/close). Other row toolbars wrap in a FlowRow.
+- **Bodies reserve, never hide.** Bodies pad their right side by `appNavSidePadding()` (rail, plus
+  the tool card while a decoration shows) instead of the portrait bottom clearance
+  (`appNavBottomPadding(portrait)` returns 16dp in landscape). Never let the card cover the jobs board.
+- **Rotation must not re-create bodies.** The activity handles orientation changes itself, so
+  shells keep the body at the same composition position in both orientations (only the header
+  moves). Don't wrap a body in `if (landscape) Row {…} else Column {…}`.
+- The rail is KKC-only: Hours Tracker mirrors the portrait bar, not the rail, so rail changes need
+  no HT change. Portrait `MorphingNavBar`/`MorphingNavIconRow` changes still do.
+
 ## Surfaces still to do (mockups exist on the canvas)
 
-- Landscape: navbar on the right, header on the left — another agent owns this;
-  coordinate before touching `AppScaffold.kt` (also mirrored in Hours Tracker).
 - Supply: an Overview tab as the default (Needs attention + To order inline);
   never open on an empty tab while others have badges.
 - Library: rows for usable sections; Coming soon as one line.

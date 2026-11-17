@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.standards
 
+import com.kkc.sheettracker.ui.components.appNavSidePadding
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import android.content.Context
 import com.kkc.sheettracker.ui.components.icons.SafetyKeyIcon
 import com.kkc.sheettracker.ui.components.icons.SafetyLockIcon
@@ -152,32 +154,35 @@ fun SafetyDocumentsScreen(basePath: String, onBack: () -> Unit) {
         refreshData()
     }
 
-    Column(
+    com.kkc.sheettracker.ui.components.AppHeaderColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        KKCTopAppBar(
-            title = { Text("Safety / SDS") },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            .background(MaterialTheme.colorScheme.background),
+        header = {
+            KKCTopAppBar(
+                title = { Text("Safety / SDS") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    KKCPillActionRow(
+                        actions = listOf(
+                            KKCPillAction("Report Safety Concern", { showReportDialog = true }, Icons.Filled.Add)
+                        ),
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
                 }
-            },
-            actions = {
-                KKCPillActionRow(
-                    actions = listOf(
-                        KKCPillAction("Report Safety Concern", { showReportDialog = true }, Icons.Filled.Add)
-                    ),
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-            }
-        )
+            )
+        }
+    ) {
 
         // Same full-width sliding selector as the molding library categories.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(end = appNavSidePadding())
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             KKCSlidingPillRow(
@@ -192,7 +197,7 @@ fun SafetyDocumentsScreen(basePath: String, onBack: () -> Unit) {
             )
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().padding(end = appNavSidePadding())) {
             when (selectedTab) {
                 0 -> SafetyPdfList(
                     files = pdfFiles,
@@ -269,7 +274,7 @@ fun SafetyDocumentsScreen(basePath: String, onBack: () -> Unit) {
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 120.dp),
+                            contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = appNavBottomPadding(120.dp)),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             itemsIndexed(concerns, key = { _, it -> it.id }) { index, item ->
@@ -399,7 +404,7 @@ private fun SafetyPdfList(
         val pillStyle = rememberKKCPillStyle()
         val iconAccent = if (pillStyle.filledContainer) pillStyle.container else MaterialTheme.colorScheme.primary
         LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = appNavBottomPadding(120.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             itemsIndexed(files, key = { _, file -> file.absolutePath }) { index, file ->

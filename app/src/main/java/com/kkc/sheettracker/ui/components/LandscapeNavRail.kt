@@ -1,0 +1,806 @@
+package com.kkc.sheettracker.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupPositionProvider
+import com.kkc.sheettracker.data.models.SheetStatus
+import com.kkc.sheettracker.ui.components.icons.NavCalculatorSelected
+import com.kkc.sheettracker.ui.components.icons.NavCalculatorUnselected
+import com.kkc.sheettracker.ui.components.icons.SupplyScanIcon
+import com.kkc.sheettracker.ui.components.icons.ViewerDoneOffIcon
+import com.kkc.sheettracker.ui.components.icons.ViewerDoneOnIcon
+import com.kkc.sheettracker.ui.components.icons.ViewerReNestedIcon
+import com.kkc.sheettracker.ui.components.icons.ViewerSkipIcon
+import com.kkc.sheettracker.ui.theme.KKCThemeColors
+import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
+import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
+import com.kkc.sheettracker.ui.theme.boldGradientBrush
+import com.kkc.sheettracker.ui.theme.contentColorFor
+import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
+import com.kkc.sheettracker.ui.theme.kkcFrostedContentColor
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+
+/** Height of one destination slot in the rail. Fixed, so icons never move. */
+private val RailSlotHeight = 64.dp
+private val RailCornerRadius = 20.dp
+private const val TOOL_CARD_SLIDE_MS = 360
+
+/** Positions a popup (shop keypad) on the content side of the rail, clamped to the visible window. */
+internal class SideNavPopupPositionProvider(private val gapPx: Int) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset = IntOffset(
+        (anchorBounds.left - popupContentSize.width - gapPx)
+            .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+        (anchorBounds.center.y - popupContentSize.height / 2)
+            .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
+    )
+}
+
+/** One rail slot: a destination, or the calculator toggle (always directly before Hours). */
+internal sealed interface RailSlot {
+    data class Destination(val destination: NavDestination) : RailSlot
+    data object Calculator : RailSlot
+}
+
+/** Same order as the portrait bar: Calc sits right before Hours. */
+internal fun railSlots(destinations: List<NavDestination>): List<RailSlot> = buildList {
+    destinations.forEach { dest ->
+        if (dest == NavDestination.HOURS) add(RailSlot.Calculator)
+        add(RailSlot.Destination(dest))
+    }
+}
+
+/** Which tool card the rail shows; extended controls win over decorations, as in portrait. */
+internal fun railToolCardKind(
+    hasExtended: Boolean,
+    hasPen: Boolean,
+    hasSearch: Boolean,
+    hasCnc: Boolean,
+    hasSpecialty: Boolean
+): String = when {
+    hasExtended -> "extended"
+    hasPen -> "pen"
+    hasSearch -> "search"
+    hasCnc -> "cnc"
+    hasSpecialty -> "specialty"
+    else -> "none"
+}
+
+/**
+ * Landscape navbar: a full-height frosted rail on the right edge with every destination in a fixed
+ * 64dp slot (labels always shown), and — when the screen has a navbar decoration — a frosted tool
+ * card docked to its left, bottom-aligned (thumb reach, and where portrait shows decorations: just
+ * above the icons).
+ *
+ * Redraw rules: icon slots never move or resize; selecting a destination only slides one highlight
+ * behind them in the draw phase. The tool card's controls keep a fixed layout; unavailable actions
+ * grey out in place.
+ *
+ * Glass follows the CLAUDE.md frosted rule: external shadow, clip, then hazeEffect (full-opacity
+ * fill), never a translucent Surface with shadowElevation.
+ */
+@Composable
+internal fun LandscapeNavRail(
+    currentDestination: NavDestination,
+    onNavigate: (NavDestination) -> Unit,
+    onCalculatorClick: () -> Unit,
+    isCalculatorOpen: Boolean,
+    destinations: List<NavDestination>,
+    supplyNotificationCount: Int,
+    safetyNotificationCount: Int,
+    hazeState: HazeState?,
+    searchDecoration: NavBarSearchDecoration?,
+    cncDecoration: NavBarCncDecoration?,
+    specialtyDecoration: NavBarSpecialtyDecoration?,
+    penDecoration: NavBarPenDecoration?,
+    extendedControls: (@Composable RowScope.() -> Unit)?,
+    onTimeclockBgEdit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lowEnd = LocalLowEndMode.current
+    // Keep the last value of each decoration so the card can finish sliding out after the screen
+    // clears it (same as the portrait bar).
+    var lastSearch by remember { mutableStateOf(searchDecoration) }
+    var lastCnc by remember { mutableStateOf(cncDecoration) }
+    var lastSpecialty by remember { mutableStateOf(specialtyDecoration) }
+    var lastPen by remember { mutableStateOf(penDecoration) }
+    var lastExtended by remember { mutableStateOf(extendedControls) }
+    if (searchDecoration != null) lastSearch = searchDecoration
+    if (cncDecoration != null) lastCnc = cncDecoration
+    if (specialtyDecoration != null) lastSpecialty = specialtyDecoration
+    if (penDecoration != null) lastPen = penDecoration
+    if (extendedControls != null) lastExtended = extendedControls
+
+    val cardKind = railToolCardKind(
+        hasExtended = extendedControls != null,
+        hasPen = penDecoration != null,
+        hasSearch = searchDecoration != null,
+        hasCnc = cncDecoration != null,
+        hasSpecialty = specialtyDecoration != null
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+            .padding(top = RailEdgeMargin, bottom = RailEdgeMargin, end = RailEdgeMargin),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        AnimatedContent(
+            targetState = cardKind,
+            contentAlignment = Alignment.BottomEnd,
+            transitionSpec = {
+                if (lowEnd.animationsDisabled) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    val slide = tween<IntOffset>(TOOL_CARD_SLIDE_MS, easing = FastOutSlowInEasing)
+                    ContentTransform(
+                        targetContentEnter = slideInHorizontally(slide) { it / 3 } + fadeIn(tween(TOOL_CARD_SLIDE_MS)),
+                        initialContentExit = slideOutHorizontally(slide) { it / 3 } + fadeOut(tween(TOOL_CARD_SLIDE_MS / 2)),
+                        sizeTransform = SizeTransform(clip = false) { _, _ -> NavSpringSize }
+                    )
+                }
+            },
+            label = "railToolCard"
+        ) { kind ->
+            if (kind != "none") {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    RailToolCard(hazeState = hazeState) {
+                        when (kind) {
+                            "search" -> lastSearch?.let { RailSearchPanel(it, hazeState) }
+                            "cnc" -> lastCnc?.let { RailCncPanel(it) }
+                            "specialty" -> lastSpecialty?.let { RailSpecialtyPanel(it) }
+                            "pen" -> lastPen?.let { RailFlowPanel(it.content) }
+                            "extended" -> lastExtended?.let { RailFlowPanel(it) }
+                        }
+                    }
+                    Spacer(Modifier.width(RailToolCardGap))
+                }
+            }
+        }
+        RailIconColumn(
+            currentDestination = currentDestination,
+            onNavigate = onNavigate,
+            onCalculatorClick = onCalculatorClick,
+            isCalculatorOpen = isCalculatorOpen,
+            destinations = destinations,
+            supplyNotificationCount = supplyNotificationCount,
+            safetyNotificationCount = safetyNotificationCount,
+            hazeState = hazeState,
+            onTimeclockBgEdit = onTimeclockBgEdit
+        )
+    }
+}
+
+/** Frosted glass: external shadow, clip, full-opacity Haze fill (CLAUDE.md frosted rule). */
+@Composable
+private fun Modifier.railGlass(hazeState: HazeState?, shape: Shape): Modifier {
+    val lowEnd = LocalLowEndMode.current
+    val surface = kkcFrostedBaseColor()
+    val frostedTokens = LocalKKCThemeTokens.current.frosted
+    val fill = remember(hazeState, surface, frostedTokens, lowEnd.blurDisabled) {
+        if (hazeState != null && !lowEnd.blurDisabled) {
+            Modifier.hazeEffect(
+                hazeState,
+                style = HazeDefaults.style(
+                    backgroundColor = surface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
+                    blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
+                )
+            )
+        } else {
+            Modifier.background(surface)
+        }
+    }
+    return this
+        .shadow(if (lowEnd.shadowsDisabled || lowEnd.webViewBlurSuppressed) 0.dp else 3.dp, shape, clip = false)
+        .clip(shape)
+        .then(fill)
+        // Swallow taps on the glass's own gaps so they never fall through to the content.
+        .clickable(interactionSource = null, indication = null, onClick = {})
+}
+
+@Composable
+private fun RailIconColumn(
+    currentDestination: NavDestination,
+    onNavigate: (NavDestination) -> Unit,
+    onCalculatorClick: () -> Unit,
+    isCalculatorOpen: Boolean,
+    destinations: List<NavDestination>,
+    supplyNotificationCount: Int,
+    safetyNotificationCount: Int,
+    hazeState: HazeState?,
+    onTimeclockBgEdit: () -> Unit
+) {
+    val lowEnd = LocalLowEndMode.current
+    val shape = remember { RoundedCornerShape(RailCornerRadius) }
+    val slots = remember(destinations) { railSlots(destinations) }
+    val selectedIndex = slots.indexOfFirst { it is RailSlot.Destination && it.destination == currentDestination }
+    val slotPx = with(LocalDensity.current) { RailSlotHeight.toPx() }
+    // The highlight's position is only read in graphicsLayer: a selection change slides it in the
+    // draw phase without recomposing or re-laying out the slots.
+    val highlightY by animateFloatAsState(
+        targetValue = selectedIndex.coerceAtLeast(0) * slotPx,
+        animationSpec = if (lowEnd.animationsDisabled) snap() else spring(dampingRatio = 0.9f, stiffness = 500f),
+        label = "railHighlightY"
+    )
+
+    val tokens = LocalKKCThemeTokens.current
+    val palette = tokens.palette(LocalKKCIsDarkTheme.current)
+    val onGlass = kkcFrostedContentColor()
+    val selectedTint = if (tokens.boldMode) onGlass else MaterialTheme.colorScheme.primary
+    val unselectedTint = if (tokens.boldMode) onGlass.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val indicatorShape = MaterialTheme.shapes.medium
+    val indicatorColor = MaterialTheme.colorScheme.surfaceVariant
+    fun Modifier.selectionFill(): Modifier =
+        if (tokens.boldMode) background(boldGradientBrush(palette), indicatorShape, alpha = 0.55f)
+        else background(indicatorColor, indicatorShape)
+
+    Box(
+        modifier = Modifier
+            .width(RailIconColumnWidth)
+            .fillMaxHeight()
+            .railGlass(hazeState, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+            Box {
+                if (selectedIndex >= 0) {
+                    Box(
+                        Modifier
+                            .graphicsLayer { translationY = highlightY }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .width(RailIconColumnWidth - 12.dp)
+                            .height(RailSlotHeight - 8.dp)
+                            .selectionFill()
+                    )
+                }
+                Column {
+                    slots.forEach { slot ->
+                        when (slot) {
+                            RailSlot.Calculator -> RailItem(
+                                icon = { tint ->
+                                    Icon(
+                                        if (isCalculatorOpen) NavCalculatorSelected else NavCalculatorUnselected,
+                                        contentDescription = "Calculator",
+                                        tint = tint,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                label = "Calc",
+                                tint = if (isCalculatorOpen) selectedTint else unselectedTint,
+                                // The calculator is an overlay toggle, not a destination: its own
+                                // static fill while open, the sliding highlight stays on the screen.
+                                fill = if (isCalculatorOpen) Modifier.selectionFill() else Modifier,
+                                onClick = onCalculatorClick
+                            )
+                            is RailSlot.Destination -> {
+                                val dest = slot.destination
+                                val selected = dest == currentDestination
+                                val badge = when (dest) {
+                                    NavDestination.SUPPLY -> supplyNotificationCount
+                                    NavDestination.STANDARDS -> safetyNotificationCount
+                                    else -> 0
+                                }
+                                Box {
+                                    RailItem(
+                                        icon = { tint ->
+                                            val icon = @Composable {
+                                                Icon(
+                                                    if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                    contentDescription = dest.label,
+                                                    tint = tint,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
+                                            if (badge > 0) BadgedBox(badge = { Badge { Text(badge.toString()) } }) { icon() } else icon()
+                                        },
+                                        label = dest.label,
+                                        tint = if (selected) selectedTint else unselectedTint,
+                                        fill = Modifier,
+                                        onClick = { onNavigate(dest) }
+                                    )
+                                    if (dest == NavDestination.TIMECARD && selected) {
+                                        NavEditBadge(
+                                            onClick = onTimeclockBgEdit,
+                                            modifier = Modifier.align(Alignment.TopEnd)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(
+    icon: @Composable (tint: Color) -> Unit,
+    label: String,
+    tint: Color,
+    fill: Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .width(RailIconColumnWidth)
+            .height(RailSlotHeight)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .then(fill)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            icon(tint)
+            // Constant weight: selection only changes color, never a label's width.
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Frosted card holding the current decoration's controls, docked left of the rail. */
+@Composable
+private fun RailToolCard(hazeState: HazeState?, content: @Composable () -> Unit) {
+    val shape = remember { RoundedCornerShape(RailCornerRadius) }
+    Box(
+        modifier = Modifier
+            .width(RailToolCardWidth)
+            .railGlass(hazeState, shape)
+            .padding(10.dp)
+    ) {
+        CompositionLocalProvider(LocalInNavRail provides true) { content() }
+    }
+}
+
+/** Colors for transparent/outlined controls on the glass (bold glass uses its contrast color). */
+private data class RailGlassColors(val onGlass: Color, val text: Color, val hint: Color, val outline: Color, val bold: Boolean)
+
+@Composable
+private fun railGlassColors(): RailGlassColors {
+    val bold = LocalKKCThemeTokens.current.boldMode
+    val onGlass = kkcFrostedContentColor()
+    return RailGlassColors(
+        onGlass = onGlass,
+        text = if (bold) onGlass else MaterialTheme.colorScheme.onSurface,
+        hint = if (bold) onGlass.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
+        outline = if (bold) onGlass.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline,
+        bold = bold
+    )
+}
+
+/**
+ * Search card: context line, a tall field, then Go / Parts side by side and Scan underneath.
+ * Parts keeps its place and greys out when there's nothing to show.
+ */
+@Composable
+private fun RailSearchPanel(dec: NavBarSearchDecoration, hazeState: HazeState?) {
+    val lowEnd = LocalLowEndMode.current
+    val colors = railGlassColors()
+    var isShopKeypadVisible by remember { mutableStateOf(false) }
+    var useAndroidKeyboard by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(dec.shopKeypadEnabled, dec.placeholder) {
+        isShopKeypadVisible = false
+        useAndroidKeyboard = false
+    }
+    LaunchedEffect(dec.shopKeypadEnabled, useAndroidKeyboard) {
+        if (dec.shopKeypadEnabled && useAndroidKeyboard) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
+    val buttonColors = if (colors.bold) ButtonDefaults.buttonColors(
+        containerColor = colors.onGlass.copy(alpha = 0.22f),
+        contentColor = colors.onGlass,
+        disabledContainerColor = colors.onGlass.copy(alpha = 0.08f),
+        disabledContentColor = colors.onGlass.copy(alpha = 0.45f)
+    ) else ButtonDefaults.buttonColors()
+    val fieldShape = remember { RoundedCornerShape(14.dp) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (dec.contextLine.isNotBlank()) {
+            Text(
+                text = dec.contextLine,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.hint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(fieldShape)
+                .background(colors.onGlass.copy(alpha = 0.08f))
+                .border(1.dp, colors.onGlass.copy(alpha = 0.25f), fieldShape)
+                .padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = colors.hint,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            if (dec.shopKeypadEnabled && !useAndroidKeyboard) {
+                ShopKeypadSearchField(
+                    text = dec.searchTextValue.text,
+                    placeholder = dec.placeholder,
+                    modifier = Modifier.weight(1f),
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    textColor = colors.text,
+                    placeholderColor = colors.hint,
+                    onClick = { isShopKeypadVisible = true }
+                )
+            } else {
+                BasicTextField(
+                    value = dec.searchTextValue,
+                    onValueChange = dec.onSearchTextChange,
+                    modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { dec.onGo() }),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (dec.searchTextValue.text.isEmpty()) {
+                                Text(dec.placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.hint, maxLines = 1)
+                            }
+                            inner()
+                        }
+                    }
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { dec.onGo() },
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = buttonColors,
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+                Text("Go", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+            if (dec.showParts) {
+                Button(
+                    onClick = { dec.onParts() },
+                    enabled = dec.isPartsEnabled,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = buttonColors,
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Text("Parts", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        dec.onScan?.let { onScan ->
+            FilledTonalButton(
+                onClick = onScan,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(SupplyScanIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Scan barcode", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    if (dec.shopKeypadEnabled && isShopKeypadVisible) {
+        ShopKeypadPopup(
+            hazeState = hazeState,
+            blurEnabled = !lowEnd.blurDisabled,
+            shadowsEnabled = !lowEnd.shadowsDisabled && !lowEnd.webViewBlurSuppressed,
+            onDismiss = { isShopKeypadVisible = false },
+            onKey = { key -> dec.onSearchTextChange(applyShopKeypadKey(dec.searchTextValue, key)) },
+            onUseAndroidKeyboard = {
+                isShopKeypadVisible = false
+                useAndroidKeyboard = true
+            },
+            besideRail = true
+        )
+    }
+}
+
+/**
+ * Sheet viewer CNC actions, stacked for the rail:
+ *
+ *   [<]   Sheet 3 of 12   [>]
+ *   [ Search parts        ]
+ *   ───────────────────────
+ *   [ Red  |  Blue ]   (file switch, highlight slides)
+ *   [ Re-Nested           ]
+ *   [ Skip                ]
+ *   [█████  DONE  ████████]   the one primary action: biggest, filled, at the bottom
+ *
+ * Every control is always present; prev/next grey out at the ends.
+ */
+@Composable
+private fun RailCncPanel(dec: NavBarCncDecoration) {
+    val colors = railGlassColors()
+    val isRenested = dec.sheetStatus == SheetStatus.RE_NESTED
+    val isSkipped = dec.sheetStatus == SheetStatus.SKIPPED
+    val isComplete = dec.sheetStatus == SheetStatus.COMPLETE || dec.sheetStatus == SheetStatus.HAS_BAD_PARTS
+    val doneIdleFill = if (colors.bold) colors.onGlass else MaterialTheme.colorScheme.primary
+    val tonalArrow = IconButtonDefaults.filledTonalIconButtonColors()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(
+                onClick = dec.onPrevPage,
+                enabled = dec.currentPage > 1,
+                colors = tonalArrow,
+                modifier = Modifier.size(52.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous sheet", modifier = Modifier.size(26.dp))
+            }
+            TextButton(
+                onClick = dec.onOpenToc,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier.weight(1f).height(56.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Sheet", style = MaterialTheme.typography.labelSmall, color = colors.hint)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${dec.currentPage} of ${dec.totalPages}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.text,
+                            maxLines = 1
+                        )
+                        Icon(
+                            Icons.Default.UnfoldMore,
+                            contentDescription = "Open sheet list",
+                            tint = colors.hint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+            FilledTonalIconButton(
+                onClick = dec.onNextPage,
+                enabled = dec.currentPage < dec.totalPages,
+                colors = tonalArrow,
+                modifier = Modifier.size(52.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next sheet", modifier = Modifier.size(26.dp))
+            }
+        }
+        Button(
+            onClick = dec.onOpenSearch,
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.text),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.6f)),
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Search parts", style = MaterialTheme.typography.labelLarge)
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 2.dp),
+            color = colors.onGlass.copy(alpha = 0.15f)
+        )
+        dec.cncSwitch?.let {
+            CncFileSwitch(spec = it, onGlass = colors.onGlass, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+        RailActionButton(
+            label = "Re-Nested",
+            icon = { Icon(ViewerReNestedIcon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            active = isRenested,
+            activeFill = KKCThemeColors.statusColors.remakeBg,
+            idleContent = colors.text,
+            idleBorder = colors.outline,
+            onClick = dec.onToggleRenested
+        )
+        RailActionButton(
+            label = if (isSkipped) "Unskip" else "Skip",
+            icon = { Icon(ViewerSkipIcon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            active = isSkipped,
+            activeFill = KKCThemeColors.statusColors.skipBg,
+            idleContent = colors.text,
+            idleBorder = KKCThemeColors.statusColors.skipBorder,
+            onClick = dec.onToggleSkip
+        )
+        Spacer(Modifier.height(4.dp))
+        // The one primary action on the sheet: biggest, filled, bold.
+        Button(
+            onClick = dec.onToggleComplete,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isComplete) KKCThemeColors.statusColors.complete else doneIdleFill,
+                contentColor = if (isComplete) MaterialTheme.colorScheme.onPrimary
+                               else if (colors.bold) contentColorFor(doneIdleFill)
+                               else MaterialTheme.colorScheme.onPrimary
+            ),
+            shape = RoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(76.dp)
+        ) {
+            Icon(
+                if (isComplete) ViewerDoneOnIcon else ViewerDoneOffIcon,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Done", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+/** Secondary viewer action: outlined until active, then filled with its status color. Same size either way. */
+@Composable
+private fun RailActionButton(
+    label: String,
+    icon: @Composable () -> Unit,
+    active: Boolean,
+    activeFill: Color,
+    idleContent: Color,
+    idleBorder: Color,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (active) activeFill else Color.Transparent,
+            contentColor = if (active) Color.White else idleContent
+        ),
+        // Border always drawn (transparent when active) so the button never changes shape.
+        border = BorderStroke(1.5.dp, if (active) Color.Transparent else idleBorder),
+        shape = MaterialTheme.shapes.extraLarge,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) {
+        icon()
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+/** Specialty: one big filled Add Item button. */
+@Composable
+private fun RailSpecialtyPanel(dec: NavBarSpecialtyDecoration) {
+    Button(
+        onClick = dec.onAddItem,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth().height(56.dp)
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Add Item",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * Row-built toolbars (pen markup, extended controls) wrap into rows inside the card. Toolbars that
+ * know about the rail ([LocalInNavRail], e.g. [com.kkc.sheettracker.ui.markup.PdfMarkupToolbar])
+ * emit one full-width stacked block instead.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RailFlowPanel(content: @Composable RowScope.() -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        content()
+    }
+}

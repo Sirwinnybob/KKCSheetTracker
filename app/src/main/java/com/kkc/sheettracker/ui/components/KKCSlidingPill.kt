@@ -1065,13 +1065,18 @@ private fun KKCPillActionButton(
 @Composable
 fun KKCVerticalSlidingPillColumn(
     options: List<KKCPillOption>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Row (and pill) height; 48dp for touch-first places like the landscape side header. */
+    rowHeight: Dp = 30.dp,
+    /** Stretch to the parent's width instead of hugging the widest label. */
+    fillWidth: Boolean = false,
+    /** Draw each option's [KKCPillOption.icon] before its label. */
+    showIcons: Boolean = false
 ) {
     if (options.isEmpty()) return
     val style = rememberKKCPillStyle()
     val lowEnd = LocalLowEndMode.current
     val selectedIndex = remember(options) { options.indexOfFirst { it.isSelected } }
-    val rowHeight = 30.dp
     val rowGap = 4.dp
     // Read only inside layout/draw lambdas, so the slide doesn't recompose the column each frame
     // (same approach as [KKCSlidingTabRow]).
@@ -1080,8 +1085,9 @@ fun KKCVerticalSlidingPillColumn(
         animationSpec = if (lowEnd.animationsDisabled) snap() else spring(dampingRatio = 1f, stiffness = 260f),
         label = "verticalPillTop"
     )
+    val largeRows = rowHeight >= 44.dp
     KKCPillContainer(style = style, modifier = modifier) {
-        Box(modifier = Modifier.width(IntrinsicSize.Max).padding(4.dp)) {
+        Box(modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(IntrinsicSize.Max)).padding(4.dp)) {
             if (selectedIndex >= 0) {
                 Box(
                     Modifier
@@ -1108,22 +1114,20 @@ fun KKCVerticalSlidingPillColumn(
                     ) {
                         // Constant weight: a bolder active label would widen the widest row and
                         // make the whole column (and pill) jump on every switch.
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                        VerticalPillLabel(
+                            opt = opt,
                             color = baseColor,
-                            maxLines = 1,
+                            large = largeRows,
+                            showIcon = showIcons,
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
                         // On-pill copy clipped to the pill: the label changes color line by line
                         // as the pill slides over it.
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                        VerticalPillLabel(
+                            opt = opt,
                             color = style.selectedText,
-                            maxLines = 1,
+                            large = largeRows,
+                            showIcon = showIcons,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clearAndSetSemantics { }
@@ -1143,5 +1147,30 @@ fun KKCVerticalSlidingPillColumn(
                 }
             }
         }
+    }
+}
+
+/** One vertical-pill label (optional icon + text) in [color]; same size in every state. */
+@Composable
+private fun VerticalPillLabel(
+    opt: KKCPillOption,
+    color: Color,
+    large: Boolean,
+    showIcon: Boolean,
+    modifier: Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        val icon = opt.icon
+        if (showIcon && icon != null) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(if (large) 20.dp else 16.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = opt.label,
+            style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1
+        )
     }
 }
