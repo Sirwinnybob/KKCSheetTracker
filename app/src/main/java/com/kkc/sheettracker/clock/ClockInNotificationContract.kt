@@ -23,7 +23,13 @@ object ClockInNotificationContract {
         val intent = Intent(context, ClockInForegroundService::class.java).apply {
             action = ACTION_START_OR_UPDATE
         }
-        androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        } catch (e: RuntimeException) {
+            // Background-start restrictions (ForegroundServiceStartNotAllowedException) must not
+            // crash the app; the notification is republished the next time the app is opened.
+            com.kkc.sheettracker.logging.AppLog.w("ClockInNotification", "could not start clock-in service", e)
+        }
     }
 
     fun stopService(context: Context) {

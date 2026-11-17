@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.kkc.sheettracker.R
 import com.kkc.sheettracker.data.ClockInSnapshot
 import com.kkc.sheettracker.data.ClockInState
+import com.kkc.sheettracker.logging.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +79,13 @@ class ClockInForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Android 15+: a type with a time limit hit it. specialUse has none, but if the platform ever
+     * calls this, stopping within the grace window is required or the app crashes. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        AppLog.w(TAG, "foreground service timeout (type $fgsType); stopping")
+        stopForegroundAndSelf()
+    }
+
     override fun onDestroy() {
         tickerJob?.cancel()
         serviceScope.cancel()
@@ -92,8 +100,17 @@ class ClockInForegroundService : Service() {
         actions.forEach { action ->
             when (action) {
                 ForegroundAction.StartForeground -> {
-                    startForeground(ClockInNotificationContract.NOTIFICATION_ID, notification)
-                    isForegroundStarted = true
+                    try {
+                        startForeground(ClockInNotificationContract.NOTIFICATION_ID, notification)
+                        isForegroundStarted = true
+                    } catch (e: RuntimeException) {
+                        // Android 12+ can refuse promotion (ForegroundServiceStartNotAllowedException,
+                        // e.g. a type time limit). Stop cleanly instead of crashing the app; the
+                        // clock-in itself lives in ClockInState and the app republishes on next open.
+                        AppLog.w(TAG, "startForeground refused; stopping clock-in service", e)
+                        stopForegroundAndSelf()
+                        return
+                    }
                 }
                 ForegroundAction.Notify -> {
                     postNotification(notification)
@@ -184,6 +201,8 @@ class ClockInForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "ClockInFgService"
+
         fun foregroundActionsForSnapshot(
             snapshot: ClockInSnapshot,
             isForegroundStarted: Boolean

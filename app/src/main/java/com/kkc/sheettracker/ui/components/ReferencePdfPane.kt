@@ -165,10 +165,25 @@ class PdfRenderEngine(private val pdfFile: File) {
     private fun ensureRendererLocked(): PdfRenderer {
         renderer?.let { return it }
         val openedFd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
-        val openedRenderer = PdfRenderer(openedFd)
+        val openedRenderer = try {
+            PdfRenderer(openedFd)
+        } catch (e: Exception) {
+            runCatching { openedFd.close() }
+            throw e
+        }
         fd = openedFd
         renderer = openedRenderer
         return openedRenderer
+    }
+
+    /** Render paths: a missing, half-synced or corrupt PDF yields no bitmap instead of an
+     * uncaught IOException in the caller's coroutine. Nothing is cached, so a later call retries
+     * once the file is complete. */
+    private fun ensureRendererOrNullLocked(): PdfRenderer? = try {
+        ensureRendererLocked()
+    } catch (e: Exception) {
+        AppLog.w("PdfRenderEngine", "cannot open ${pdfFile.name}: ${e.message}")
+        null
     }
 
     // Worker JXL previews never touch PdfRenderer, so they run outside [mutex]: a native decode
@@ -207,7 +222,7 @@ class PdfRenderEngine(private val pdfFile: File) {
     ): Bitmap? = mutex.withLock {
         if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@withLock null
         if (!pdfFile.exists() || viewport.viewSize == IntSize.Zero) return null
-        val localRenderer = ensureRendererLocked()
+        val localRenderer = ensureRendererOrNullLocked() ?: return@withLock null
         if (pageIndex !in 0 until localRenderer.pageCount) return null
         var page: PdfRenderer.Page? = null
         try {
@@ -288,7 +303,7 @@ class PdfRenderEngine(private val pdfFile: File) {
     private suspend fun pageAspectRatioFromPdf(pageIndex: Int): Float? = mutex.withLock {
         if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@withLock null
         if (!pdfFile.exists()) return null
-        val localRenderer = ensureRendererLocked()
+        val localRenderer = ensureRendererOrNullLocked() ?: return@withLock null
         if (pageIndex !in 0 until localRenderer.pageCount) return null
         var page: PdfRenderer.Page? = null
         return try {
@@ -321,7 +336,7 @@ class PdfRenderEngine(private val pdfFile: File) {
         matteColorArgb: Int
     ): Bitmap? = mutex.withLock {
         if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@withLock null
-        val localRenderer = ensureRendererLocked()
+        val localRenderer = ensureRendererOrNullLocked() ?: return@withLock null
         if (pageIndex !in 0 until localRenderer.pageCount) return null
         var page: PdfRenderer.Page? = null
         try {
@@ -371,7 +386,7 @@ class PdfRenderEngine(private val pdfFile: File) {
     ): Bitmap? = mutex.withLock {
         if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@withLock null
         if (!pdfFile.exists() || outputSize == IntSize.Zero) return null
-        val localRenderer = ensureRendererLocked()
+        val localRenderer = ensureRendererOrNullLocked() ?: return@withLock null
         if (pageIndex !in 0 until localRenderer.pageCount) return null
         var page: PdfRenderer.Page? = null
         try {
@@ -446,7 +461,7 @@ class PdfRenderEngine(private val pdfFile: File) {
         matteColorArgb: Int
     ): Bitmap? = mutex.withLock {
         if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@withLock null
-        val localRenderer = ensureRendererLocked()
+        val localRenderer = ensureRendererOrNullLocked() ?: return@withLock null
         if (pageIndex !in 0 until localRenderer.pageCount) return null
         var page: PdfRenderer.Page? = null
         try {

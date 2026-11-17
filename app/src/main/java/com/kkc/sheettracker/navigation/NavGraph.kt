@@ -512,13 +512,20 @@ fun AppNavigation(
     DisposableEffect(progressStore, hardwoodsRepository, sharedHardwoodsProgressStore, jobRepository) {
         val listener = { jobFolderName: String, pdfFilename: String, page: Int, fileFingerprint: String, isComplete: Boolean ->
             coroutineScope.launch(Dispatchers.IO) {
-                com.kkc.sheettracker.data.syncCncToHardwoods(
-                    jobFolderName = jobFolderName,
-                    jobRepository = jobRepository,
-                    progressStore = progressStore,
-                    hardwoodsRepository = hardwoodsRepository,
-                    hardwoodsProgressStore = sharedHardwoodsProgressStore
-                )
+                // Best-effort mirror of a CNC completion into Hardwoods. Shared-storage reads can
+                // fail (field crash 2026-11-16: "close failed: EIO" reading a tracker ndjson);
+                // an uncaught exception here would kill the app mid-cut.
+                try {
+                    com.kkc.sheettracker.data.syncCncToHardwoods(
+                        jobFolderName = jobFolderName,
+                        jobRepository = jobRepository,
+                        progressStore = progressStore,
+                        hardwoodsRepository = hardwoodsRepository,
+                        hardwoodsProgressStore = sharedHardwoodsProgressStore
+                    )
+                } catch (e: Exception) {
+                    AppLog.w("NavGraph", "CNC to Hardwoods sync failed for $jobFolderName", e)
+                }
             }
             Unit
         }
