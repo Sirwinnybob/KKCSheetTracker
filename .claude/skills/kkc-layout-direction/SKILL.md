@@ -14,10 +14,11 @@ description: >-
 Agreed with the shop owner on 2026-11-17 from a mockup canvas
 (https://claude.ai/artifact/VBRB6NoXmF3iZ58ikubRZV — private, owner's account).
 The canvas shows today vs proposed for Dashboard, Jobs (all four modes), Job
-detail, Sheet viewer, Supply and Library. Dashboard, Jobs and Job detail are built
-(branch `feat/ui-layout-refresh`); the rest are still mockups. Reuse the built pieces:
-`JobDetailMaterialRow` / `JobDetailGroupHeader` (ui/detail/JobDetailMaterialRows.kt) for
-grouped status rows, `DashboardWidgetModel.SummaryBand` for summary bands, and
+detail, Sheet viewer, Supply and Library. Dashboard, Jobs, Job detail, Sheet viewer and
+Hardwoods job detail are built (branch `feat/ui-layout-refresh`); the rest are still mockups.
+Reuse the built pieces: `KKCStatusRow` + `KKCSummaryLine` (ui/components/KKCStatusRow.kt) for
+any "list of things with progress" screen (CNC materials, Hardwoods cut lists),
+`StatusProgressBar` for the matching bar, `JobDetailGroupHeader` for grouped sections, `DashboardWidgetModel.SummaryBand` for summary bands, and
 `ProgressCard(containerColorOverride, subtitleEmphasis, progressBarHeight, showStatusEdge)`
 for open/finished card styling.
 
@@ -66,14 +67,23 @@ next in one glance, tap it once".
 10. **Remove dead buttons.** The job card History button was removed on request;
     Cover lives in the card header beside the pin.
 11. **Touch targets ≥ 44dp** (48 preferred), labels on nav icons stay visible.
+12. **Redraw as little as possible.** Switches and segmented controls keep a fixed
+    layout and only move a highlight, animated in the draw phase (`graphicsLayer`),
+    never by recomposing or swapping content. Put controls that must survive a
+    screen-replaces-screen jump somewhere that stays composed (e.g. the navbar
+    decoration) so they draw once. Disabled options grey out in place; a control
+    never hides or changes shape because one option is unavailable. Reference:
+    `CncFileSwitch` (ui/components) — Red / Blue CNC file switch in the viewer's
+    action bar left of Re-Nested; a CNC with nothing loaded is greyed.
+14. **Vertical space is precious** on the viewer: prefer the action bar over new
+    rows above the sheet.
+13. **Bold glass**: on the frosted navbar, transparent/outlined controls use
+    `kkcFrostedContentColor()`, never plain `onSurface` (see the viewer action bar).
 
 ## Surfaces still to do (mockups exist on the canvas)
 
 - Landscape: navbar on the right, header on the left — another agent owns this;
   coordinate before touching `AppScaffold.kt` (also mirrored in Hours Tracker).
-- Sheet viewer: Done as the single large filled button; Re-Nested / Skip
-  outlined; Red SCM / Blue SCM as a two-way switch at the top (it flips between
-  the files loaded on each CNC, for labeling parts).
 - Supply: an Overview tab as the default (Needs attention + To order inline);
   never open on an empty tab while others have badges.
 - Library: rows for usable sections; Coming soon as one line.

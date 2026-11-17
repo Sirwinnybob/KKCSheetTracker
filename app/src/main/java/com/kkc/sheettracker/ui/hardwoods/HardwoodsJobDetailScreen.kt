@@ -54,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,16 +80,16 @@ import com.kkc.sheettracker.data.models.HiddenMaterialsMode
 import com.kkc.sheettracker.data.models.ReferenceDocType
 import com.kkc.sheettracker.data.models.JobPdfRef
 import com.kkc.sheettracker.data.models.StatusCounts
+import com.kkc.sheettracker.ui.components.KKCStatusRow
+import com.kkc.sheettracker.ui.components.KKCSummaryLine
 import com.kkc.sheettracker.ui.components.MaterialSegmentData
-import com.kkc.sheettracker.ui.components.ProgressCard
-import com.kkc.sheettracker.ui.components.StatusSummaryRow
+import com.kkc.sheettracker.ui.components.StatusProgressBar
 import com.kkc.sheettracker.ui.specialty.CompactSpecialtySection
 import com.kkc.sheettracker.BuildConfig
 import com.kkc.sheettracker.data.unified.UnifiedMetadataEngineRegistry
 import com.kkc.sheettracker.ui.specialty.SpecialtySurfaceMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kkc.sheettracker.ui.components.icons.ActionPrintIcon
-import com.kkc.sheettracker.ui.components.icons.HardwoodsPlankIcon
 import com.kkc.sheettracker.ui.components.icons.HardwoodsClosetRodIcon
 import com.kkc.sheettracker.ui.components.icons.HardwoodsFaceFrameIcon
 import com.kkc.sheettracker.ui.components.icons.HardwoodsNailerIcon
@@ -217,8 +216,6 @@ fun HardwoodsJobDetailScreen(
         }
     }
     val summary = detailProgress.summary ?: com.kkc.sheettracker.data.models.HardwoodJobSummary(resolvedJob)
-    var progressExpanded by rememberSaveable(jobFolderName) { mutableStateOf(true) }
-    var expandedDocs by rememberSaveable(jobFolderName) { mutableStateOf(setOf<String>()) }
     val rowProgressMap = detailProgress.rowProgressMap
     val doorPreviews by produceState<CvJobDoorPreviews?>(
         initialValue = null, scanState.snapshot.basePath, jobFolderName, scanState.snapshot.generation
@@ -385,25 +382,19 @@ fun HardwoodsJobDetailScreen(
                 wrap = true
             )
 
-            val jobStatusCounts = summary.counts.toStatusCounts()
-            ProgressCard(
-                title = "Hardwoods Progress",
-                subtitle = "${summary.counts.donePieces}/${summary.counts.effectiveTotalPieces} done",
-                fraction = summary.counts.completionFraction,
-                headerLeading = { CardHeaderIcon(HardwoodsPlankIcon) },
-                expanded = progressExpanded,
-                segmentedStatusCounts = jobStatusCounts,
-                showBottomProgressBar = true,
-                onToggleExpanded = { progressExpanded = !progressExpanded },
-                onClick = {}
-            ) {
-                StatusSummaryRow(jobStatusCounts)
-                Text(
-                    "Bad ${summary.counts.badPieces} • Skipped ${summary.counts.skippedPieces}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            // One summary line replaces the expandable "Hardwoods Progress" card (layout refresh).
+            val visibleDocTypes = HardwoodDocType.entries.filter { it in availableDocsByType.keys }
+            val listCount = 1 + (if (doors.isNotEmpty()) 1 else 0) + visibleDocTypes.size
+            val jobCounts = summary.counts
+            KKCSummaryLine(
+                done = jobCounts.donePieces,
+                total = jobCounts.effectiveTotalPieces,
+                unit = "pieces",
+                left = (jobCounts.effectiveTotalPieces - jobCounts.donePieces - jobCounts.badPieces).coerceAtLeast(0),
+                itemsLabel = "$listCount list${if (listCount == 1) "" else "s"}",
+                bad = jobCounts.badPieces,
+                skipped = jobCounts.skippedPieces
+            )
 
             var boardStockCounts by remember(resolvedJob.index, totalsDoneMap, scanState.snapshot.basePath, rowProgressMap) {
                 mutableStateOf(HardwoodStatusCounts(0, 0))
@@ -432,15 +423,13 @@ fun HardwoodsJobDetailScreen(
                 }
                 boardStockCounts = calculated
             }
-            ProgressCard(
+            // Compact rows (same KKCStatusRow as CNC Job detail), in the familiar fixed order:
+            // Rip Cut List, Door Assembly, then each cut list. Finished lists go quiet in place.
+            HardwoodsListRow(
                 title = "Rip Cut List",
-                subtitle = "${boardStockCounts.donePieces}/${boardStockCounts.effectiveTotalPieces} done",
-                fraction = boardStockCounts.completionFraction,
-                headerLeading = { CardHeaderIcon(HardwoodsRipIcon) },
-                expanded = false,
-                segmentedStatusCounts = boardStockCounts.toStatusCounts(),
-                showBottomProgressBar = true,
-                onToggleExpanded = {},
+                subtitle = "Board stock rips",
+                icon = HardwoodsRipIcon,
+                counts = boardStockCounts,
                 onClick = {
                     suppressLeavePrompt = true
                     onOpenRipCutList()
@@ -451,15 +440,12 @@ fun HardwoodsJobDetailScreen(
                 val doorCounts = HardwoodStatusCounts(
                     totalPieces = doors.size, donePieces = doorsDone, skippedPieces = doors.size - doorsTotal
                 )
-                ProgressCard(
+                HardwoodsListRow(
                     title = "Door Assembly",
-                    subtitle = "$doorsDone/$doorsTotal doors done",
-                    fraction = doorCounts.completionFraction,
-                    headerLeading = { CardHeaderIcon(ReferenceAssemblyIcon) },
-                    expanded = false,
-                    segmentedStatusCounts = doorCounts.toStatusCounts(),
-                    showBottomProgressBar = true,
-                    onToggleExpanded = {},
+                    subtitle = "${doors.size} door${if (doors.size == 1) "" else "s"}",
+                    icon = ReferenceAssemblyIcon,
+                    counts = doorCounts,
+                    countText = "$doorsDone/$doorsTotal",
                     onClick = {
                         suppressLeavePrompt = true
                         onOpenDoorAssembly()
@@ -467,52 +453,24 @@ fun HardwoodsJobDetailScreen(
                 )
             }
 
-            val visibleDocTypes = HardwoodDocType.entries.filter { it in availableDocsByType.keys }
             for (docType in visibleDocTypes) {
                 val doc = availableDocsByType[docType] ?: continue
                 val filteredDoc = filteredDocsByType[docType] ?: doc.copy(rows = emptyList())
-                val docSummary = docSummariesByType[docType]
-                val available = true
-                val counts = docSummary?.counts ?: com.kkc.sheettracker.data.models.HardwoodStatusCounts()
-                val statusCounts = counts.toStatusCounts()
-                val materialSegments = if (available) {
-                    buildHardwoodsMaterialSegments(filteredDoc, rowProgressMap)
-                } else {
-                    null
-                }
-                val expanded = docType.name in expandedDocs
-                ProgressCard(
+                val counts = docSummariesByType[docType]?.counts ?: HardwoodStatusCounts()
+                val rowsLabel = "${filteredDoc.rows.size} row${if (filteredDoc.rows.size == 1) "" else "s"}"
+                val totalsLabel = if (HardwoodDocuments.isMetadataBacked(doc)) null
+                    else "${doc.totals.size} totals block${if (doc.totals.size == 1) "" else "s"}"
+                HardwoodsListRow(
                     title = docType.uiLabel(),
-                    subtitle = "${counts.donePieces}/${counts.effectiveTotalPieces} done • ${filteredDoc.rows.size} rows",
-                    fraction = if (!available) 0f else counts.completionFraction,
-                    headerLeading = { CardHeaderIcon(docType.icon()) },
-                    expanded = expanded,
-                    segmentedStatusCounts = statusCounts,
-                    materialSegments = materialSegments,
-                    showBottomProgressBar = true,
-                    onToggleExpanded = {
-                        expandedDocs = if (expanded) {
-                            expandedDocs - docType.name
-                        } else {
-                            expandedDocs + docType.name
-                        }
-                    },
+                    subtitle = listOfNotNull(rowsLabel, totalsLabel).joinToString(" · "),
+                    icon = docType.icon(),
+                    counts = counts,
+                    materialSegments = buildHardwoodsMaterialSegments(filteredDoc, rowProgressMap),
                     onClick = {
-                        if (available) {
-                            suppressLeavePrompt = true
-                            onOpenWorkspace(docType)
-                        }
+                        suppressLeavePrompt = true
+                        onOpenWorkspace(docType)
                     }
-                ) {
-                    StatusSummaryRow(statusCounts)
-                    if (available && !HardwoodDocuments.isMetadataBacked(doc)) {
-                        Text(
-                            "${doc.totals.size} totals block" + if (doc.totals.size == 1) "" else "s",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                )
             }
 
             CompactSpecialtySection(
@@ -549,13 +507,38 @@ internal fun HardwoodDocType.uiLabel(): String = when (this) {
     HardwoodDocType.DOOR_LIST -> "Door List"
 }
 
+/** One Hardwoods list (rip cut list, door assembly, a cut list) as a compact status row. */
 @Composable
-private fun CardHeaderIcon(icon: ImageVector) {
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(28.dp)
+private fun HardwoodsListRow(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    counts: HardwoodStatusCounts,
+    onClick: () -> Unit,
+    countText: String = "${counts.donePieces}/${counts.effectiveTotalPieces}",
+    materialSegments: List<MaterialSegmentData>? = null,
+) {
+    val statusCounts = counts.toStatusCounts()
+    KKCStatusRow(
+        title = title,
+        subtitle = subtitle,
+        countText = countText,
+        // Same rule as the bar and summary: bad pieces count as worked (they show in the Bad chip).
+        done = statusCounts.total > 0 && statusCounts.complete >= statusCounts.total,
+        onClick = onClick,
+        bad = counts.badPieces,
+        skipped = counts.skippedPieces,
+        leading = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+        },
+        bar = { barModifier ->
+            StatusProgressBar(counts = statusCounts, materialSegments = materialSegments, modifier = barModifier)
+        }
     )
 }
 

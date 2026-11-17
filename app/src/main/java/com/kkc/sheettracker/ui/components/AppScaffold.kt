@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.*
@@ -67,7 +66,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.kkc.sheettracker.data.models.SheetStatus
-import com.kkc.sheettracker.ui.cnc.cncMachineAccent
 import com.kkc.sheettracker.ui.theme.KKCSpacing
 import com.kkc.sheettracker.ui.theme.contentColorFor
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
@@ -783,48 +781,37 @@ private fun MorphingNavBar(
                                             val isSkipped  = dec.sheetStatus == SheetStatus.SKIPPED
                                             val isComplete = dec.sheetStatus == SheetStatus.COMPLETE ||
                                                              dec.sheetStatus == SheetStatus.HAS_BAD_PARTS
+                                            // Bold glass is palette-tinted: outlined buttons take the glass
+                                            // contrast color, and Done becomes a solid chip of it so it can't
+                                            // sink into a tint that matches primary (as search does above).
+                                            val actionBold = LocalKKCThemeTokens.current.boldMode
+                                            val actionOnGlass = kkcFrostedContentColor()
+                                            val outlinedContent = if (actionBold) actionOnGlass else MaterialTheme.colorScheme.onSurface
+                                            val doneIdleFill = if (actionBold) actionOnGlass else MaterialTheme.colorScheme.primary
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                dec.otherCnc?.let { jump ->
-                                                    // Machine-tinted, like the CNC status pill, so the target reads at a glance.
-                                                    val jumpFill = jump.machine?.let(::cncMachineAccent) ?: MaterialTheme.colorScheme.secondary
-                                                    Button(
-                                                        onClick = jump.onClick,
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = jumpFill,
-                                                            contentColor = contentColorFor(jumpFill)
-                                                        ),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                        shape = MaterialTheme.shapes.extraLarge,
-                                                        modifier = Modifier.semantics {
-                                                            contentDescription = "Go to ${jump.label}'s ${if (jump.running) "running" else "loaded"} sheet"
-                                                        }
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.SwapHoriz,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(Modifier.width(3.dp))
-                                                        Text(
-                                                            jump.label,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            maxLines = 1
-                                                        )
-                                                    }
-                                                }
+                                                // Red / Blue CNC file switch: stays composed here across machine
+                                                // jumps, so a switch only slides its highlight.
+                                                dec.cncSwitch?.let { CncFileSwitch(spec = it, onGlass = actionOnGlass) }
+                                                // Secondary actions: outlined until active, same height as Done.
                                                 Button(
                                                     onClick = dec.onToggleRenested,
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (isRenested) KKCThemeColors.statusColors.remakeBg
-                                                                         else MaterialTheme.colorScheme.surfaceVariant,
+                                                                         else Color.Transparent,
                                                         contentColor   = if (isRenested) Color.White
-                                                                         else MaterialTheme.colorScheme.onSurface
+                                                                         else outlinedContent
                                                     ),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                    shape = MaterialTheme.shapes.extraLarge
+                                                    border = if (isRenested) null
+                                                             else androidx.compose.foundation.BorderStroke(
+                                                                 1.5.dp,
+                                                                 if (actionBold) actionOnGlass.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline
+                                                             ),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                    shape = MaterialTheme.shapes.extraLarge,
+                                                    modifier = Modifier.height(48.dp)
                                                 ) {
                                                     Icon(
                                                         ViewerReNestedIcon,
@@ -841,12 +828,15 @@ private fun MorphingNavBar(
                                                     onClick = dec.onToggleSkip,
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (isSkipped) KKCThemeColors.statusColors.skipBg
-                                                                         else MaterialTheme.colorScheme.surfaceVariant,
+                                                                         else Color.Transparent,
                                                         contentColor   = if (isSkipped) Color.White
-                                                                         else MaterialTheme.colorScheme.onSurface
+                                                                         else outlinedContent
                                                     ),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                    shape = MaterialTheme.shapes.extraLarge
+                                                    border = if (isSkipped) null
+                                                             else androidx.compose.foundation.BorderStroke(1.5.dp, KKCThemeColors.statusColors.skipBorder),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                    shape = MaterialTheme.shapes.extraLarge,
+                                                    modifier = Modifier.height(48.dp)
                                                 ) {
                                                     Icon(
                                                         ViewerSkipIcon,
@@ -859,25 +849,33 @@ private fun MorphingNavBar(
                                                         style = MaterialTheme.typography.labelMedium
                                                     )
                                                 }
+                                                // The one primary action on the sheet: biggest, filled, bold.
                                                 Button(
                                                     onClick = dec.onToggleComplete,
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (isComplete) KKCThemeColors.statusColors.complete
-                                                                         else MaterialTheme.colorScheme.primary
+                                                                         else doneIdleFill,
+                                                        contentColor = if (isComplete) MaterialTheme.colorScheme.onPrimary
+                                                                       else if (actionBold) contentColorFor(doneIdleFill)
+                                                                       else MaterialTheme.colorScheme.onPrimary
                                                     ),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                    shape = MaterialTheme.shapes.extraLarge
+                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                                    shape = MaterialTheme.shapes.extraLarge,
+                                                    modifier = Modifier
+                                                        .height(52.dp)
+                                                        .widthIn(min = 124.dp)
                                                 ) {
                                                     Icon(
                                                         if (isComplete) ViewerDoneOnIcon
                                                         else ViewerDoneOffIcon,
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
+                                                        modifier = Modifier.size(22.dp)
                                                     )
-                                                    Spacer(Modifier.width(3.dp))
+                                                    Spacer(Modifier.width(6.dp))
                                                     Text(
                                                         "Done",
-                                                        style = MaterialTheme.typography.labelMedium
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.ExtraBold
                                                     )
                                                 }
                                             }

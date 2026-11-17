@@ -669,6 +669,24 @@ internal fun tintedProgressTrackColor(tint: Color, lightAlpha: Float = 0.20f): C
     return tint.copy(alpha = if (dark) 0.40f else lightAlpha)
 }
 
+/**
+ * The bar ProgressCard draws, usable on its own (compact status rows): per-material segments when
+ * there is more than one material, else one bar split by status.
+ */
+@Composable
+fun StatusProgressBar(
+    counts: StatusCounts,
+    modifier: Modifier = Modifier,
+    materialSegments: List<MaterialSegmentData>? = null
+) {
+    val validSegments = materialSegments.orEmpty().filter { it.counts.total > 0 }
+    if (validSegments.size > 1) {
+        MaterialSegmentedProgressBar(materialSegments = validSegments, modifier = modifier)
+    } else {
+        StatusCountsProgressBar(counts = counts, modifier = modifier)
+    }
+}
+
 @Composable
 private fun StatusCountsProgressBar(
     counts: StatusCounts,
@@ -855,18 +873,21 @@ fun PinButton(
 fun PageStatusBar(
     pageCount: Int,
     getStatus: (Int) -> SheetStatus,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // True: segments fill the height [modifier] gives (compact status rows); else fixed 8dp.
+    fillHeight: Boolean = false
 ) {
     val colors = KKCThemeColors.statusColors
     val emptyColor = emptyProgressSegmentColor()
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(KKCSpacing.textLineGap)
+        horizontalArrangement = Arrangement.spacedBy(KKCSpacing.textLineGap),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         (1..pageCount).forEach { page ->
             Surface(
                 modifier = Modifier
-                    .height(8.dp)
+                    .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier.height(8.dp))
                     .weight(1f),
                 color = when (getStatus(page)) {
                     SheetStatus.COMPLETE -> colors.completeBg

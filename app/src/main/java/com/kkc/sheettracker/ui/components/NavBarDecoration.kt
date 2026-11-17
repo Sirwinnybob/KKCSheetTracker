@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.kkc.sheettracker.data.models.SheetStatus
-import com.kkc.sheettracker.ui.cnc.CncPillMachine
 
 data class NavBarSearchDecoration(
     val searchTextValue: TextFieldValue,
@@ -54,16 +53,23 @@ data class NavBarCncDecoration(
     val onToggleComplete: () -> Unit,
     val onOpenSearch: () -> Unit,
     val onToggleRenested: () -> Unit,
-    /** The other CNC's loaded sheet; null hides the switch button. */
-    val otherCnc: NavBarCncJump? = null
+    /** Red SCM / Blue SCM file switch shown left of Re-Nested; null on archived/non-CNC sheets. */
+    val cncSwitch: NavBarCncSwitch? = null
 )
 
-/** Switch-to-other-CNC button: [label] is the machine name, tinted by [machine]. */
-data class NavBarCncJump(
-    val label: String,
-    val machine: CncPillMachine?,
-    val running: Boolean,
-    val onClick: () -> Unit
+/**
+ * Two-machine file switch in the viewer's action bar. Always drawn in [machineNames] order; the
+ * [currentMachineName] segment is highlighted, [targetMachineName] (the machine with another file
+ * loaded) is tappable, and a machine with nothing loaded is greyed out ([targetMachineName] null).
+ */
+data class NavBarCncSwitch(
+    val machineNames: List<String>,
+    val currentMachineName: String?,
+    val targetMachineName: String?,
+    val targetRunning: Boolean,
+    val onSwitch: (() -> Unit)?,
+    /** False when the material on screen isn't the one loaded on [currentMachineName]: still highlighted, but greyed. */
+    val currentLoaded: Boolean = true
 )
 
 data class NavBarSpecialtyDecoration(

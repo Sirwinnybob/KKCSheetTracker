@@ -3,6 +3,7 @@ package com.kkc.sheettracker.ui.viewer
 import com.kkc.sheettracker.data.cnc.inferSheetFiles
 import com.kkc.sheettracker.data.cnc.resolveHeadPage
 import com.kkc.sheettracker.data.cnc.CncSheetRef
+import com.kkc.sheettracker.data.cnc.CncLoadedMark
 import com.kkc.sheettracker.ui.cnc.*
 import androidx.compose.ui.platform.testTag
 
@@ -146,7 +147,7 @@ import com.kkc.sheettracker.ui.components.ImmersiveSystemBars
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
 import com.kkc.sheettracker.ui.components.LocalNavBarDecoration
 import com.kkc.sheettracker.ui.components.NavBarCncDecoration
-import com.kkc.sheettracker.ui.components.NavBarCncJump
+import com.kkc.sheettracker.ui.components.NavBarCncSwitch
 import com.kkc.sheettracker.ui.components.PdfViewportState
 import com.kkc.sheettracker.ui.components.isStylusPointerType
 import com.kkc.sheettracker.ui.components.ResizeHandle
@@ -1146,8 +1147,10 @@ fun SheetViewerScreen(
         }
     }
     val currentJobNumber = currentCncJob?.jobNumber ?: ""
-    val viewerMaterialTitle = if (activeMixName.isNullOrBlank()) materialName else "$activeMixName - $materialName"
-    val viewerTitle = cncSheetViewerTitle(currentJobNumber, viewerMaterialTitle)
+    // Material name once; the mix is a chip beside it (was "<mix> - <material>").
+    val viewerTitle = cncSheetViewerTitle(currentJobNumber, materialName)
+    val viewerMixChip = activeMixName?.takeIf { it.isNotBlank() }
+        ?.let { com.kkc.sheettracker.ui.detail.jobDetailMixChipLabel(it, materialName) }
     val topBarColor = when (sheetStatus) {
         SheetStatus.COMPLETE -> KKCThemeColors.statusColors.complete
         SheetStatus.SKIPPED -> KKCThemeColors.statusColors.skip
@@ -1273,20 +1276,27 @@ fun SheetViewerScreen(
     val otherCncTarget = if (!loadMixCatalog) null else otherCncJumpTarget(cncMarks,
         CncSheetRef(jobFolderName, pdfFilename, currentMaterial?.resolveHeadPage(currentPage) ?: currentPage),
         mixMachine?.displayName)
-    val cncDecoration = remember(displayPageNumber, visibleTotalPages, sheetStatus, effectiveVisiblePages, currentVisibleIndex, otherCncTarget) {
+    val switchToOtherCnc: (() -> Unit)? = otherCncTarget?.let { target ->
+        {
+            // Always a fresh viewer for the other machine (even for the same material), so
+            // every switch gets the same sideways machine slide and that machine's mix context.
+            val sheet = target.sheet
+            onOpenCncSheet(sheet.jobFolderName, sheet.pdfFilename, sheet.page,
+                CncMachines.all.firstOrNull { it.displayName == target.machineName }?.id)
+        }
+    }
+    // Is this material the one loaded on the machine whose file we're viewing? If not, the switch
+    // still highlights that machine but greys it out.
+    val currentMaterialLoadedOnMachine = mixMachine?.displayName?.let { name ->
+        (cncMarks.firstOrNull { it.first == name }?.second?.loaded as? CncLoadedMark.Matched)?.sheet
+            ?.let { it.jobFolderName == jobFolderName && it.pdfFilename == pdfFilename }
+    } ?: false
+    val cncDecoration = remember(displayPageNumber, visibleTotalPages, sheetStatus, effectiveVisiblePages, currentVisibleIndex,
+        otherCncTarget, mixMachine?.displayName, loadMixCatalog, currentMaterialLoadedOnMachine) {
         NavBarCncDecoration(
             currentPage = displayPageNumber,
             totalPages = visibleTotalPages,
             sheetStatus = sheetStatus,
-            otherCnc = otherCncTarget?.let { target ->
-                NavBarCncJump(target.machineName, target.machine, target.running) {
-                    // Always a fresh viewer for the other machine (even for the same material), so
-                    // every switch gets the same sideways machine slide and that machine's mix context.
-                    val sheet = target.sheet
-                    onOpenCncSheet(sheet.jobFolderName, sheet.pdfFilename, sheet.page,
-                        CncMachines.all.firstOrNull { it.displayName == target.machineName }?.id)
-                }
-            },
             onPrevPage = {
                 if (effectiveVisiblePages.isNotEmpty() && currentVisibleIndex > 0) {
                     currentPage = effectiveVisiblePages[currentVisibleIndex - 1]
@@ -1393,7 +1403,17 @@ fun SheetViewerScreen(
                         else progressStore.markSheetRenested(jobFolderName, pdfFilename, page, fp)
                     }
                 }
-            }
+            },
+            // Lives in the navbar so it stays composed across machine switches: only the
+            // highlight moves. Keyed below on what changes its shape (target, machine).
+            cncSwitch = if (!loadMixCatalog) null else NavBarCncSwitch(
+                machineNames = CncMachines.mixMachines.map { it.displayName },
+                currentMachineName = mixMachine?.displayName,
+                targetMachineName = otherCncTarget?.machineName,
+                targetRunning = otherCncTarget?.running ?: false,
+                onSwitch = switchToOtherCnc,
+                currentLoaded = currentMaterialLoadedOnMachine
+            )
         )
     }
     // Same bug as cncDecoration above, just without the data-class wrapper: a raw lambda has
@@ -1458,6 +1478,13 @@ fun SheetViewerScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        viewerMixChip?.let {
+                            com.kkc.sheettracker.ui.components.StatusChip(
+                                text = it,
+                                backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                         SheetStatusBadge(
                             status = sheetStatus,
                             modifier = Modifier.padding(vertical = 2.dp)
@@ -1593,8 +1620,9 @@ fun SheetViewerScreen(
                 }
                 ?.distinct()
                 .orEmpty()
-            // On the CNC, the machine-tinted status pill takes the machine name's place; other notices stay beside it.
-            val noticeText = if (cncHeaderPill != null) mixNoticeDetail else mixOrderNotice
+            // No bare machine name here: the Red / Blue switch in the action bar already shows it.
+            // Only real notices (offline, natural order) appear under the header.
+            val noticeText = mixNoticeDetail
             val headerDetail = listOfNotNull(
                 remadePartNames.takeIf { it.isNotEmpty() }?.let { "Remade parts: ${it.joinToString(", ")}" },
                 noticeText
