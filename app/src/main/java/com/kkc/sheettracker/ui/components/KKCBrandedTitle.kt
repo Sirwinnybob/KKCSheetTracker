@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,10 +62,19 @@ internal fun resolveBrandedTitleKind(header: KKCThemeHeaderTokens): BrandedTitle
 fun KKCBrandedTitle(modifier: Modifier = Modifier) {
     val kind = resolveBrandedTitleKind(LocalKKCThemeTokens.current.header)
     if (LocalKKCSideHeader.current) {
-        // Landscape side header: logo on top, badge underneath, a size up — the column is narrow
-        // but tall, so branding stacks instead of sharing a line.
-        Column(modifier = modifier.kkcTopBarItem("branded-title")) {
-            BrandedTitleParts(kind = kind, logoHeight = 44.dp, badgeHeight = 34.dp, gap = { Spacer(Modifier.height(10.dp)) })
+        // Landscape header strip (72dp): logo on top, the badge underneath turned 90 degrees so it
+        // runs down the strip instead of widening it.
+        Column(
+            modifier = modifier.kkcTopBarItem("branded-title"),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            BrandedTitleParts(
+                kind = kind,
+                logoHeight = 28.dp,
+                badgeHeight = 24.dp,
+                gap = { Spacer(Modifier.height(8.dp)) },
+                badgeModifier = Modifier.rotatedVertical()
+            )
         }
         return
     }
@@ -78,10 +88,13 @@ private fun BrandedTitleParts(
     kind: BrandedTitleKind,
     logoHeight: androidx.compose.ui.unit.Dp,
     badgeHeight: androidx.compose.ui.unit.Dp,
-    gap: @Composable () -> Unit
+    gap: @Composable () -> Unit,
+    /** Applied to a text badge (the strip turns it 90 degrees); an image badge is capped to the strip instead. */
+    badgeModifier: Modifier? = null
 ) {
     val tokens = LocalKKCThemeTokens.current
     val header = tokens.header
+    val textBadgeModifier = badgeModifier ?: Modifier
     run {
         val surface = MaterialTheme.colorScheme.surface
         val headerColor = MaterialTheme.colorScheme.primary
@@ -104,7 +117,7 @@ private fun BrandedTitleParts(
                     model = File(header.badgeLogoPath!!),
                     contentDescription = "Team logo",
                     imageLoader = imageLoader,
-                    modifier = Modifier.height(badgeHeight)
+                    modifier = Modifier.height(badgeHeight).then(if (badgeModifier != null) Modifier.widthIn(max = 60.dp) else Modifier)
                 )
             }
             BrandedTitleKind.TEXT -> {
@@ -117,7 +130,7 @@ private fun BrandedTitleParts(
                         Color.White.copy(alpha = 0.4f)
                     }
                     Box(
-                        modifier = Modifier
+                        modifier = textBadgeModifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(boldGradientBrush(palette))
                             .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -140,7 +153,8 @@ private fun BrandedTitleParts(
                         text = header.badgeText!!.uppercase(),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = textBadgeModifier
                     )
                 }
             }

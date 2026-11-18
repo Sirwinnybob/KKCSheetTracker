@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -156,6 +158,95 @@ internal fun CncFileSwitch(spec: NavBarCncSwitch, onGlass: Color, modifier: Modi
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                         // The highlight is an opaque surface chip; elsewhere text sits on the glass.
+                        color = if (isCurrent) MaterialTheme.colorScheme.onSurface else onGlass,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val VERTICAL_SEGMENT_HEIGHT = 46.dp
+
+/**
+ * [CncFileSwitch] stacked for the landscape rail: machines top to bottom in the same order, each a
+ * 46dp row (dot over short name), one highlight sliding up and down in the draw phase. Same rules:
+ * nothing hides or re-lays out; a CNC with nothing loaded is greyed and not tappable.
+ */
+@Composable
+internal fun CncFileSwitchVertical(spec: NavBarCncSwitch, onGlass: Color, modifier: Modifier = Modifier) {
+    val currentIndex = spec.machineNames.indexOf(spec.currentMachineName)
+    val lowEnd = LocalLowEndMode.current
+    val highlight = remember {
+        val handedOff = CncFileSwitchMemory.take()
+        Animatable((if (handedOff >= 0) handedOff else currentIndex.coerceAtLeast(0)).toFloat())
+    }
+    LaunchedEffect(currentIndex) {
+        if (currentIndex < 0) return@LaunchedEffect
+        if (lowEnd.animationsDisabled) highlight.snapTo(currentIndex.toFloat())
+        else highlight.animateTo(currentIndex.toFloat(), tween(SLIDE_MS, easing = FastOutSlowInEasing))
+    }
+    val trackShape = RoundedCornerShape(18.dp)
+    val segmentShape = RoundedCornerShape(15.dp)
+    Box(
+        modifier = modifier
+            .clip(trackShape)
+            .background(onGlass.copy(alpha = 0.10f))
+            .border(1.dp, onGlass.copy(alpha = 0.35f), trackShape)
+            .padding(3.dp)
+    ) {
+        if (currentIndex >= 0) {
+            val segmentPx = with(LocalDensity.current) { VERTICAL_SEGMENT_HEIGHT.toPx() }
+            val highlightAlpha = if (spec.currentLoaded) 1f else 0.45f
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        translationY = highlight.value * segmentPx
+                        alpha = highlightAlpha
+                    }
+                    .fillMaxWidth()
+                    .height(VERTICAL_SEGMENT_HEIGHT)
+                    .clip(segmentShape)
+                    .background(MaterialTheme.colorScheme.surface)
+            )
+        }
+        Column {
+            spec.machineNames.forEachIndexed { index, name ->
+                val isCurrent = index == currentIndex
+                val isTarget = spec.onSwitch != null && name == spec.targetMachineName
+                val idle = (!isCurrent && !isTarget) || (isCurrent && !isTarget && !spec.currentLoaded)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(VERTICAL_SEGMENT_HEIGHT)
+                        .clip(segmentShape)
+                        .then(
+                            if (isTarget) Modifier.clickable(role = Role.Button) {
+                                CncFileSwitchMemory.remember(currentIndex)
+                                spec.onSwitch?.invoke()
+                            } else Modifier
+                        )
+                        .semantics {
+                            selected = isCurrent
+                            contentDescription = when {
+                                isTarget -> "Go to $name's ${if (spec.targetRunning) "running" else "loaded"} sheet"
+                                isCurrent && idle -> "$name, this material is not loaded"
+                                idle -> "$name has nothing loaded"
+                                else -> name
+                            }
+                        }
+                        .alpha(if (idle) 0.4f else 1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+                ) {
+                    val dot = if (idle) onGlass.copy(alpha = 0.6f)
+                              else cncPillMachineFor(name)?.let(::cncMachineAccent) ?: Color.Transparent
+                    Box(Modifier.size(9.dp).background(dot, CircleShape))
+                    Text(
+                        cncSwitchShortName(name),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                         color = if (isCurrent) MaterialTheme.colorScheme.onSurface else onGlass,
                         maxLines = 1
                     )

@@ -1071,13 +1071,16 @@ fun KKCVerticalSlidingPillColumn(
     /** Stretch to the parent's width instead of hugging the widest label. */
     fillWidth: Boolean = false,
     /** Draw each option's [KKCPillOption.icon] before its label. */
-    showIcons: Boolean = false
+    showIcons: Boolean = false,
+    /** Icon above a small centered label (narrow places like the landscape header strip). */
+    stacked: Boolean = false
 ) {
     if (options.isEmpty()) return
     val style = rememberKKCPillStyle()
     val lowEnd = LocalLowEndMode.current
     val selectedIndex = remember(options) { options.indexOfFirst { it.isSelected } }
     val rowGap = 4.dp
+    val labelPad = if (stacked) 2.dp else 12.dp
     // Read only inside layout/draw lambdas, so the slide doesn't recompose the column each frame
     // (same approach as [KKCSlidingTabRow]).
     val pillTop = animateDpAsState(
@@ -1101,7 +1104,7 @@ fun KKCVerticalSlidingPillColumn(
                 options.forEachIndexed { idx, opt ->
                     val baseColor = if (opt.enabled) style.unselectedText else style.unselectedText.copy(alpha = 0.38f)
                     Box(
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = if (stacked) Alignment.Center else Alignment.CenterStart,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(rowHeight)
@@ -1119,7 +1122,8 @@ fun KKCVerticalSlidingPillColumn(
                             color = baseColor,
                             large = largeRows,
                             showIcon = showIcons,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            stacked = stacked,
+                            modifier = Modifier.padding(horizontal = labelPad)
                         )
                         // On-pill copy clipped to the pill: the label changes color line by line
                         // as the pill slides over it.
@@ -1128,6 +1132,7 @@ fun KKCVerticalSlidingPillColumn(
                             color = style.selectedText,
                             large = largeRows,
                             showIcon = showIcons,
+                            stacked = stacked,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clearAndSetSemantics { }
@@ -1141,7 +1146,7 @@ fun KKCVerticalSlidingPillColumn(
                                         this@drawWithContent.drawContent()
                                     }
                                 }
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = labelPad)
                         )
                     }
                 }
@@ -1157,8 +1162,22 @@ private fun VerticalPillLabel(
     color: Color,
     large: Boolean,
     showIcon: Boolean,
+    stacked: Boolean = false,
     modifier: Modifier
 ) {
+    if (stacked) {
+        Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            opt.icon?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)) }
+            Text(
+                text = opt.label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1
+            )
+        }
+        return
+    }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         val icon = opt.icon
         if (showIcon && icon != null) {

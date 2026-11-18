@@ -1,6 +1,6 @@
 package com.kkc.sheettracker.ui.components
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -36,26 +36,25 @@ fun ModeSwitcherRow(
     modifier: Modifier = Modifier,
     persistKey: String? = null
 ) {
-    val side = LocalKKCSideHeader.current
-    val options = remember(modes, selected, onSelect, side) {
+    val options = remember(modes, selected, onSelect) {
         modes.map { mode ->
             KKCPillOption(
-                label = if (side) mode.sideLabel() else mode.shortLabel(),
+                label = mode.shortLabel(),
                 isSelected = mode == selected,
                 onClick = { onSelect(mode) },
                 icon = mode.modeIcon()
             )
         }
     }
-    if (side) {
-        // Landscape side header: a full-width vertical switcher, one 48dp row per mode, with the
-        // highlight sliding up and down (draw phase only). Takes its own row in the action flow.
+    if (LocalKKCSideHeader.current) {
+        // Landscape header strip: modes stacked vertically, icon over short label in 52dp rows,
+        // the highlight sliding up and down (draw phase only). Fixed width: fits the 72dp strip.
         KKCVerticalSlidingPillColumn(
             options = options,
-            modifier = modifier.kkcTopBarItem("mode-switcher").fillMaxWidth(),
-            rowHeight = 48.dp,
+            modifier = modifier.kkcTopBarItem("mode-switcher").width(60.dp),
+            rowHeight = 52.dp,
             fillWidth = true,
-            showIcons = true
+            stacked = true
         )
         return
     }
@@ -64,12 +63,4 @@ fun ModeSwitcherRow(
         modifier = modifier.kkcTopBarItem("mode-switcher").padding(end = 4.dp),
         persistKey = persistKey
     )
-}
-
-/** Full mode name for the roomy landscape side header. */
-private fun WorkMode.sideLabel(): String = when (this) {
-    WorkMode.CNC -> "CNC"
-    WorkMode.HARDWOODS -> "Hardwoods"
-    WorkMode.ASSEMBLY -> "Assembly"
-    WorkMode.SPECIALTY -> "Specialty"
 }

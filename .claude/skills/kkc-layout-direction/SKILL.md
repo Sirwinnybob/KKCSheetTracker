@@ -87,23 +87,32 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
 `SideHeader.kt` (`KKCSideHeader`, `KKCAdaptiveTopAppBar`), `AppContentScaffold.kt`
 (`AppContentScaffold`, `AppHeaderColumn`, `appNavSidePadding`), `LandscapeNavRail.kt`.
 
-- **Header on the left.** New screens use `AppContentScaffold` (or `AppHeaderColumn` for a
-  Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar uses
-  `KKCAdaptiveTopAppBar`. In landscape the header is a 224dp column: back, title (branding
-  stacks logo over badge), actions wrapping in rows, then clock/date, battery, settings pinned at
-  the bottom. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes a full-width
-  vertical switcher (48dp rows, full mode names, sliding highlight), `TopBarClock` defers to the
-  footer clock.
-- **Navbar on the right.** `LandscapeNavRail`: a full-height frosted rail, every destination in a
-  fixed 64dp slot with its label, Calc before Hours, one highlight sliding in `graphicsLayer`.
-  Decorations render in a frosted **tool card** docked left of the rail, bottom-aligned: search
-  (tall field, Go/Parts, Scan), CNC (prev / "Sheet x of y" / next, Search parts, Red/Blue switch,
-  Re-Nested, Skip, then a 76dp Done — still the single biggest action), specialty (big Add Item),
-  pen tools (`PdfMarkupToolbar` stacks itself when `LocalInNavRail`: tools, colors greyed while
-  erasing, Finger Draw, undo/ink/close). Other row toolbars wrap in a FlowRow.
-- **Bodies reserve, never hide.** Bodies pad their right side by `appNavSidePadding()` (rail, plus
-  the tool card while a decoration shows) instead of the portrait bottom clearance
-  (`appNavBottomPadding(portrait)` returns 16dp in landscape). Never let the card cover the jobs board.
+- **Chrome stays minimal — the content is the point.** Landscape moves header and navbar to the
+  edges because they ate vertical space; they must not eat width instead. Use the tall edge:
+  stack things vertically, and turn long flat portrait buttons 90 degrees (`Modifier.rotatedVertical()`,
+  reads top to bottom) so they become narrow and tall. Owner rejected a 224dp header column and a
+  240dp tool card as "as bad but the other direction".
+- **Header on the left: a 72dp strip.** New screens use `AppContentScaffold` (or `AppHeaderColumn`
+  for a Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar
+  uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): back, title, actions one under
+  another, then clock ("1:35" over "PM"), battery, settings at the foot. `SideStripStack`
+  measures each title/action once and turns anything wider than the strip 90 degrees (text titles,
+  "Manage code", chip rows). Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
+  a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with
+  the badge turned upright, `TopBarClock` defers to the footer clock. Actions must not use
+  `fillMaxWidth` (it would measure as the strip's whole height).
+- **Navbar on the right: one thin rail.** `LandscapeNavRail`: full-height frosted glass, every
+  destination in a fixed 62dp slot with its label, Calc before Hours, one highlight sliding in
+  `graphicsLayer`. A decoration adds a second 76dp column inside the same glass, left of the icons:
+  CNC (up/down sheet arrows, "Sheet 3/12", Parts search at the top; vertical Red/Blue
+  `CncFileSwitchVertical`, then upright tall Re-Nested, Skip and Done — Done tallest and filled —
+  at the bottom), search (bottom-aligned: hint running down, tall field, Go, Parts, Scan), specialty
+  (tall upright Add Item), pen tools (`PdfMarkupToolbar` emits a 68dp single-file column when
+  `LocalInNavRail`: tools, colors greyed while erasing, finger draw, undo, ink, close). Other row
+  toolbars go through `SideStripStack` (wide items turned upright).
+- **Bodies reserve, never hide.** Bodies pad their right side by `appNavSidePadding()` (rail ~88dp,
+  plus 77dp while a decoration shows) instead of the portrait bottom clearance
+  (`appNavBottomPadding(portrait)` returns 16dp in landscape).
 - **Rotation must not re-create bodies.** The activity handles orientation changes itself, so
   shells keep the body at the same composition position in both orientations (only the header
   moves). Don't wrap a body in `if (landscape) Row {…} else Column {…}`.

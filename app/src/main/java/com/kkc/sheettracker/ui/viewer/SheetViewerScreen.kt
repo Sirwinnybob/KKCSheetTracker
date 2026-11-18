@@ -1594,31 +1594,8 @@ fun SheetViewerScreen(
             if (sideHeader) {
                 com.kkc.sheettracker.ui.components.KKCSideHeader(
                     modifier = headerModifier,
-                    title = {
-                        // Narrow column: title wraps, chips go underneath instead of squeezing it.
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                viewerTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                viewerMixChip?.let {
-                                    com.kkc.sheettracker.ui.components.StatusChip(
-                                        text = it,
-                                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                                SheetStatusBadge(status = sheetStatus, modifier = Modifier.padding(vertical = 2.dp))
-                            }
-                        }
-                    },
+                    // Same title row; the strip turns it 90 degrees to run down the edge.
+                    title = viewerTitleContent,
                     navigationIcon = viewerNav,
                     actions = viewerActions,
                     containerColor = topBarColor,

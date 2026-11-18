@@ -56,6 +56,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Measured
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
@@ -71,16 +77,17 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * Landscape header column (left side of the screen). Same slots as [KKCTopAppBar], stacked:
+ * Landscape header: a thin strip on the left edge ([SideHeaderWidth], 72dp) so the content keeps
+ * nearly the whole width. Same slots as [KKCTopAppBar], stacked down the strip:
  *
  *  back button
- *  title (branding / screen name)
- *  actions, wrapping onto as many rows as they need (a mode switcher takes its own full-width row)
+ *  title (turned 90 degrees when it is wider than the strip, like a book spine)
+ *  actions, one under another; wide ones (text buttons, chip rows) turned 90 degrees too
  *  ── flexible space ──
- *  clock + date, battery, settings (always at the bottom, where a glance finds them)
+ *  clock, battery, settings (always at the foot)
  *
- * The column has a fixed width ([SideHeaderWidth]) and fills the height, so a screen's header never
- * changes shape when an action comes or goes; it only re-flows the action rows.
+ * The strip has a fixed width and fills the height, so it never changes shape when an action
+ * comes or goes.
  *
  * [containerColor] null = the theme header art / tint ([sideHeaderBackground]); a screen with its own
  * colored header (e.g. the sheet viewer's status color) passes it.
@@ -119,55 +126,38 @@ fun KKCSideHeader(
                     .then(contentShared)
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Takes all the height above the footer (so the footer sits at the bottom); scrolls
-                // only if a screen packs more actions than the column can hold.
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    // IconButton has its own 12dp inner padding: pull it to the text edge.
-                    Box(Modifier.offset(x = (-12).dp)) { navigationIcon() }
-                    Box(Modifier.padding(top = 4.dp, bottom = 16.dp)) {
-                        ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)) {
+                navigationIcon()
+                // Title + actions share the middle. Anything wider than the strip (a text title, a
+                // "Manage code" button, a chip row) is turned 90 degrees and runs down the strip.
+                SideStripStack(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp),
+                    title = {
+                        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) {
                             title()
                         }
-                    }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically
-                    ) {
-                        actions()
-                    }
-                }
+                    },
+                    actions = { with(StripRowScope) { actions() } }
+                )
                 if (showSystemItems) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         color = contentColor.copy(alpha = 0.15f)
                     )
                     SideHeaderClock(color = contentColor)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BatteryIndicator(
-                            modifier = Modifier.offset(x = (-6).dp).kkcTopBarItem("battery"),
-                            contentColor = contentColor
-                        )
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).kkcTopBarItem("settings")) {
-                            if (hasPendingUpdates) {
-                                BadgedBox(badge = { Badge {} }) {
-                                    Icon(NavSettingsSelected, contentDescription = "Settings")
-                                }
-                            } else {
+                    BatteryIndicator(
+                        modifier = Modifier.padding(top = 4.dp).kkcTopBarItem("battery"),
+                        contentColor = contentColor
+                    )
+                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).kkcTopBarItem("settings")) {
+                        if (hasPendingUpdates) {
+                            BadgedBox(badge = { Badge {} }) {
                                 Icon(NavSettingsSelected, contentDescription = "Settings")
                             }
+                        } else {
+                            Icon(NavSettingsSelected, contentDescription = "Settings")
                         }
                     }
                 }
@@ -222,11 +212,11 @@ fun KKCAdaptiveTopAppBar(
     }
 }
 
-/** Big clock + date at the foot of the side header. Ticks every 30 s; only its own Text redraws. */
+/** Compact clock at the foot of the strip: "1:35" over "PM". Ticks every 30 s. */
 @Composable
 private fun SideHeaderClock(color: Color) {
-    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    val dateFmt = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+    val timeFmt = remember { SimpleDateFormat("h:mm", Locale.getDefault()) }
+    val amPmFmt = remember { SimpleDateFormat("a", Locale.getDefault()) }
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -234,20 +224,87 @@ private fun SideHeaderClock(color: Color) {
             now = Date()
         }
     }
-    Column(Modifier.kkcTopBarItem("clock")) {
+    Column(Modifier.kkcTopBarItem("clock"), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = timeFmt.format(now),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
             color = color,
             maxLines = 1
         )
         Text(
-            text = dateFmt.format(now),
-            style = MaterialTheme.typography.labelMedium,
+            text = amPmFmt.format(now),
+            style = MaterialTheme.typography.labelSmall,
             color = color.copy(alpha = 0.7f),
             maxLines = 1
         )
+    }
+}
+
+/**
+ * RowScope for header actions laid out by [SideStripStack] (which is not a Row): row-only
+ * modifiers (weight, align) do nothing there.
+ */
+internal object StripRowScope : RowScope {
+    override fun Modifier.weight(weight: Float, fill: Boolean): Modifier = this
+    override fun Modifier.align(alignment: Alignment.Vertical): Modifier = this
+    override fun Modifier.alignBy(alignmentLine: HorizontalAlignmentLine): Modifier = this
+    override fun Modifier.alignByBaseline(): Modifier = this
+    override fun Modifier.alignBy(alignmentLineBlock: (Measured) -> Int): Modifier = this
+}
+
+/**
+ * Stacks the title, then each action, down the header strip. Every item is measured once at its
+ * natural size; one that is wider than the strip is drawn turned 90 degrees (reads top to bottom)
+ * so it runs down the strip instead of widening it. Actions get their room first; the title gets
+ * what is left and ellipsizes inside that length.
+ */
+@Composable
+internal fun SideStripStack(
+    modifier: Modifier,
+    title: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+    /** False: report only the height used (so a parent can bottom-align the stack). */
+    fillHeight: Boolean = true
+) {
+    Layout(contents = listOf(title, actions), modifier = modifier) { (titleMeasurables, actionMeasurables), constraints ->
+        val stripW = constraints.maxWidth
+        val totalH = constraints.maxHeight
+        val gap = 6.dp.roundToPx()
+
+        class Item(val placeable: Placeable, val rotated: Boolean) {
+            val thickness get() = if (rotated) placeable.height else placeable.width
+            val length get() = if (rotated) placeable.width else placeable.height
+        }
+        fun measure(m: Measurable, maxLength: Int): Item {
+            val p = m.measure(Constraints(maxWidth = maxLength.coerceAtLeast(0), maxHeight = maxLength.coerceAtLeast(0)))
+            return Item(p, rotated = p.width > stripW)
+        }
+
+        val actionItems = actionMeasurables.map { measure(it, totalH) }.filter { it.placeable.width > 0 && it.placeable.height > 0 }
+        val actionsLength = actionItems.sumOf { it.length } + gap * actionItems.size
+        val titleRoom = (totalH - actionsLength).coerceAtLeast(0)
+        val titleItems = titleMeasurables.map { measure(it, titleRoom) }
+
+        val usedH = (titleItems + actionItems).sumOf { it.length + gap }.minus(gap).coerceIn(0, totalH)
+        layout(stripW, if (fillHeight && totalH != Constraints.Infinity) totalH else usedH) {
+            var y = 0
+            (titleItems + actionItems).forEach { item ->
+                if (y >= totalH) return@forEach
+                val x = (stripW - item.thickness) / 2
+                if (item.rotated) {
+                    val p = item.placeable
+                    // Turn clockwise about the item's center, landing in a (height x width) slot.
+                    p.placeWithLayer(
+                        x = x + (p.height - p.width) / 2,
+                        y = y + (p.width - p.height) / 2
+                    ) { rotationZ = 90f }
+                } else {
+                    item.placeable.place(x, y)
+                }
+                y += item.length + gap
+            }
+        }
     }
 }
 

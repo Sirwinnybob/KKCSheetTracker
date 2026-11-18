@@ -4,6 +4,9 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -32,26 +35,48 @@ val LocalKKCSideHeader = staticCompositionLocalOf { false }
 /** True inside the rail's tool card, so toolbars (pen markup) can switch to a stacked layout. */
 val LocalInNavRail = staticCompositionLocalOf { false }
 
-/** Width of the left header column. */
-internal val SideHeaderWidth = 224.dp
+// Chrome stays minimal: the content is what matters. In landscape the header and the navbar move
+// to the edges as thin strips and use the tall edge (vertical space) instead of width. Controls
+// that are long and flat in portrait turn 90 degrees ([rotatedVertical]) and become tall.
+
+/** Width of the left header strip. */
+internal val SideHeaderWidth = 72.dp
 
 /** Width of the rail's icon column (inside the glass). */
-internal val RailIconColumnWidth = 84.dp
+internal val RailIconColumnWidth = 76.dp
+
+/** Width of the decoration column added inside the rail glass (left of the icons). */
+internal val RailToolColumnWidth = 76.dp
 
 /** Gap between the rail glass and the screen's right edge / top / bottom. */
-internal val RailEdgeMargin = 10.dp
+internal val RailEdgeMargin = 6.dp
 
-/** Width of the tool card docked left of the rail when the screen has a navbar decoration. */
-internal val RailToolCardWidth = 240.dp
+/** Space the content reserves on its right for the bare rail (icon column + margin + breathing room). */
+internal val LandscapeRailClearance: Dp = RailIconColumnWidth + RailEdgeMargin + 6.dp
 
-/** Gap between the tool card and the rail. */
-internal val RailToolCardGap = 8.dp
+/** Extra space reserved while the rail shows a decoration column (column + divider). */
+internal val LandscapeToolCardClearance: Dp = RailToolColumnWidth + 1.dp
 
-/** Space the content reserves on its right for the bare rail (icon column + margins + breathing room). */
-internal val LandscapeRailClearance: Dp = RailIconColumnWidth + RailEdgeMargin + 12.dp
-
-/** Extra space reserved while the rail shows a tool card. */
-internal val LandscapeToolCardClearance: Dp = RailToolCardWidth + RailToolCardGap
+/**
+ * Lays its content out turned 90 degrees clockwise (reads top to bottom, like a book spine): a
+ * long, flat control becomes narrow and tall. Its length is capped by the incoming max height.
+ */
+fun Modifier.rotatedVertical(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        Constraints(
+            minWidth = constraints.minHeight,
+            maxWidth = constraints.maxHeight,
+            minHeight = constraints.minWidth,
+            maxHeight = constraints.maxWidth
+        )
+    )
+    layout(placeable.height, placeable.width) {
+        placeable.placeWithLayer(
+            x = (placeable.height - placeable.width) / 2,
+            y = (placeable.width - placeable.height) / 2
+        ) { rotationZ = 90f }
+    }
+}
 
 @Composable
 internal fun rememberLandscapeChrome(): Boolean {
