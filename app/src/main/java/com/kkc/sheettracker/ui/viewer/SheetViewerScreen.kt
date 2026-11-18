@@ -304,6 +304,8 @@ private const val STANDARD_SHEET_ASPECT_TOLERANCE = 0.05f
 /** Pause so the new image is on screen (Crossfade 150 ms) before the line items move. */
 internal const val SHEET_SPLIT_RESIZE_DELAY_MS = 180L
 internal const val SHEET_SPLIT_RESIZE_ANIMATION_MS = 280
+/** Landscape: share of the width the parts list starts with (left of the sheet preview). */
+internal const val SHEET_VIEWER_LANDSCAPE_PARTS_WEIGHT = 0.40f
 
 /**
  * Aspect ratio the sheet viewer's split should fit for an image of [width] x [height].
@@ -1294,7 +1296,8 @@ fun SheetViewerScreen(
             ?.let { it.jobFolderName == jobFolderName && it.pdfFilename == pdfFilename }
     } ?: false
     val cncDecoration = remember(displayPageNumber, visibleTotalPages, sheetStatus, effectiveVisiblePages, currentVisibleIndex,
-        otherCncTarget, mixMachine?.displayName, loadMixCatalog, currentMaterialLoadedOnMachine) {
+        otherCncTarget, mixMachine?.displayName, loadMixCatalog, currentMaterialLoadedOnMachine,
+        pendingBadPartCount, fileFingerprint, pdfFilename) {
         NavBarCncDecoration(
             currentPage = displayPageNumber,
             totalPages = visibleTotalPages,
@@ -1415,7 +1418,15 @@ fun SheetViewerScreen(
                 targetRunning = otherCncTarget?.running ?: false,
                 onSwitch = switchToOtherCnc,
                 currentLoaded = currentMaterialLoadedOnMachine
-            )
+            ),
+            // Landscape rail shows "Report N bad" above the CNC switch (portrait keeps it in the header).
+            pendingBadPartCount = pendingBadPartCount,
+            onReportBadParts = {
+                val fp = fileFingerprint
+                scope.launch(Dispatchers.IO) {
+                    progressStore.submitPendingBadParts(jobFolderName, pdfFilename, fp)
+                }
+            }
         )
     }
     // Same bug as cncDecoration above, just without the data-class wrapper: a raw lambda has
@@ -1491,7 +1502,8 @@ fun SheetViewerScreen(
                     }
             }
             val viewerActions: @Composable RowScope.() -> Unit = {
-                    if (pendingBadPartCount > 0) {
+                    // Landscape: Report sits on the rail above the CNC switch instead.
+                    if (pendingBadPartCount > 0 && !sideHeader) {
                         TextButton(
                             onClick = {
                                 val fp = fileFingerprint
@@ -1599,12 +1611,16 @@ fun SheetViewerScreen(
             if (sideHeader) {
                 com.kkc.sheettracker.ui.components.KKCSideHeader(
                     modifier = headerModifier,
-                    // Same title row; the strip turns it 90 degrees to run down the edge.
-                    title = viewerTitleContent,
+                    // Title lives in the body's chip row in landscape (free space above the sheet).
+                    title = {},
                     navigationIcon = viewerNav,
                     actions = viewerActions,
                     containerColor = topBarColor,
-                    contentColor = topBarTextColor
+                    contentColor = topBarTextColor,
+                    // Sheet paging sits at the bottom of the strip in landscape, not on the rail.
+                    bottomContent = if (emptyMix) null else {
+                        { com.kkc.sheettracker.ui.components.SideStripSheetPager(cncDecoration) }
+                    }
                 )
             } else {
                 TopAppBar(
@@ -1653,14 +1669,7 @@ fun SheetViewerScreen(
                 remadePartNames.takeIf { it.isNotEmpty() }?.let { "Remade parts: ${it.joinToString(", ")}" },
                 noticeText
             ).joinToString(" · ").ifBlank { null }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(SHEET_VIEWER_STATUS_ROW_HEIGHT)
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            val statusContent: @Composable RowScope.() -> Unit = {
                 if (loadMixCatalog && mixHolders.size > 1) {
                     // Folder on both machines: an explicit choice, never a merged order.
                     Text("${machineChoiceLabel(mixHolders)}:", style = MaterialTheme.typography.bodySmall)
@@ -1682,6 +1691,19 @@ fun SheetViewerScreen(
                     )
                 }
             }
+            // Landscape: no reserved notice row above the chips (it left an empty band at the top);
+            // the notices sit after the title in the chip row instead.
+            if (!com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SHEET_VIEWER_STATUS_ROW_HEIGHT)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = statusContent
+                )
+            }
             run {
                 val chips = remember(currentPageMetadata) {
                     inferSheetFiles(currentPageMetadata)
@@ -1697,10 +1719,13 @@ fun SheetViewerScreen(
                         val leftChips = remember(chips, sheetSizeLabel) {
                             chips + listOfNotNull(sheetSizeLabel)
                         }
+                        // Landscape: the strip carries no title, so the job/material title and
+                        // status sit here in the free space between the chips and the view switch.
+                        val titleInRow = com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current
                         if (leftChips.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .then(if (titleInRow) Modifier.weight(1f, fill = false) else Modifier.weight(1f))
                                     .scrollShadowBleed()
                                     .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = ScrollShadowBleed),
@@ -1745,8 +1770,33 @@ fun SheetViewerScreen(
                                     }
                                 }
                             }
-                        } else {
+                        } else if (!titleInRow) {
                             Spacer(Modifier.weight(1f))
+                        }
+                        if (titleInRow) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Text(
+                                    viewerTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                viewerMixChip?.let {
+                                    com.kkc.sheettracker.ui.components.StatusChip(
+                                        text = it,
+                                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                                SheetStatusBadge(status = sheetStatus)
+                                statusContent()
+                            }
                         }
                         // Only for a material folder that's actually on the resolved CNC; both-machines waits for the operator's pick.
                         val secondPassMachine = mixMachine?.takeIf {
@@ -1860,6 +1910,7 @@ fun SheetViewerScreen(
             // Lay out at the standard sheet size from the first frame (no 45% default that then
             // animates), and keep it while paging between ordinary sheets. A genuinely different
             // image is shown first, then the line items move to its height in one quick step.
+            val landscapeViewer = com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current
             var splitAspectRatio by remember { mutableFloatStateOf(STANDARD_SHEET_ASPECT_RATIO) }
             LaunchedEffect(bitmap) {
                 val bmp = bitmap ?: return@LaunchedEffect
@@ -1870,13 +1921,7 @@ fun SheetViewerScreen(
                 }
             }
 
-            VerticalSplitLayout(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                aspectRatio = splitAspectRatio,
-                aspectRatioAnimationMillis = SHEET_SPLIT_RESIZE_ANIMATION_MS,
-                topContent = { topModifier ->
+            val sheetPane: @Composable (Modifier) -> Unit = { topModifier ->
                     val mainViewRefData = mainViewReferenceData
                     if (mainViewRefData != null) {
                         UnifiedReferenceViewer(
@@ -1978,8 +2023,8 @@ fun SheetViewerScreen(
                         }
                     }
                     }
-                },
-                bottomContent = { bottomModifier ->
+            }
+            val partsPane: @Composable (Modifier) -> Unit = { bottomModifier ->
                     if (parts.isEmpty()) {
                         Box(
                             modifier = bottomModifier.fillMaxWidth(),
@@ -2050,6 +2095,7 @@ fun SheetViewerScreen(
                     onResizeNameWeight = { delta -> nameWeight = (nameWeight + delta / 900f).coerceIn(0.20f, 0.75f) },
                     onResizeCab = { delta -> cabColDp = (cabColDp + delta / 5f).coerceIn(30f, 90f) },
                     onResizeRoom = { delta -> roomColDp = (roomColDp + delta / 5f).coerceIn(100f, 300f) },
+                    compact = landscapeViewer,
                     modifier = bottomModifier.fillMaxWidth(),
                     onPartClick = { part ->
                         val isDeselecting = selectedPartNumber == part.number
@@ -2087,8 +2133,30 @@ fun SheetViewerScreen(
                     }
                 )
                     }
-                }
-            )
+            }
+
+            // Landscape: parts on the left, sheet preview on the right (same arrangement as the
+            // Hardwoods cut list). Portrait keeps the sheet above the parts.
+            if (landscapeViewer) {
+                com.kkc.sheettracker.ui.components.HorizontalSplitLayout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    initialLeftWeight = SHEET_VIEWER_LANDSCAPE_PARTS_WEIGHT,
+                    leftContent = { m -> partsPane(m) },
+                    rightContent = { m -> sheetPane(m.fillMaxHeight()) }
+                )
+            } else {
+                VerticalSplitLayout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    aspectRatio = splitAspectRatio,
+                    aspectRatioAnimationMillis = SHEET_SPLIT_RESIZE_ANIMATION_MS,
+                    topContent = sheetPane,
+                    bottomContent = partsPane
+                )
+            }
         }
         // Part-tap jump: mirrors ReferenceModalHost's handledCabinet pattern (ReferenceModalOverlay.kt).
         // `handledMainCabinet` is seeded with the cabinet selected at composition start and only
@@ -3394,7 +3462,9 @@ private fun PartsTable(
     modifier: Modifier = Modifier,
     onPartClick: (Part) -> Unit,
     onPartLongPress: (Part) -> Unit,
-    onToggleBadPart: (Part) -> Unit
+    onToggleBadPart: (Part) -> Unit,
+    /** Narrow pane (landscape, left of the sheet): no Room column, the room runs under the name. */
+    compact: Boolean = false
 ) {
     val actionColWidth = 40.dp
     var initialLoadComplete by remember(parts) { mutableStateOf(false) }
@@ -3428,7 +3498,16 @@ private fun PartsTable(
         }
 
         // Fixed width for the marker column — not resizable.
-        val rotColWidth = 20.dp
+        val rotColWidth = if (compact) 14.dp else 20.dp
+        // Compact (landscape, beside the sheet): fixed narrow columns and gaps so the sheet preview
+        // gets the width; the saved portrait column widths are left alone.
+        val numW = if (compact) 26.dp else numberColDp.dp
+        val widthW = if (compact) 50.dp else widthColDp.dp
+        val lengthW = if (compact) 50.dp else lengthColDp.dp
+        val cabW = if (compact) 26.dp else cabColDp.dp
+        val gap = if (compact) 8.dp else 16.dp
+        val outerPad = if (compact) 8.dp else 16.dp
+        val dimStyle = if (compact) DimensionTextStyle.copy(fontSize = 12.sp) else DimensionTextStyle
 
         // Only parts flagged bad (submitted or draft), keeping the current sort order.
         var badOnly by rememberSaveable { mutableStateOf(false) }
@@ -3468,15 +3547,15 @@ private fun PartsTable(
             style = headerPill,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(horizontal = outerPad, vertical = 4.dp)
         ) {
-            val columns = listOf(
+            val columns = listOfNotNull(
                 Triple(SortColumn.NUMBER, "#", onResizeNumber),
                 Triple(SortColumn.WIDTH, "Width", onResizeWidth),
                 Triple(SortColumn.LENGTH, "Length", onResizeLength),
                 Triple(SortColumn.NAME, "Name", onResizeNameWeight),
                 Triple(SortColumn.CAB, "Cab", onResizeCab),
-                Triple(SortColumn.ROOM, "Room", onResizeRoom)
+                if (compact) null else Triple(SortColumn.ROOM, "Room", onResizeRoom)
             )
             fun arrow(col: SortColumn) = if (sortColumn != col) "" else when (sortDirection) {
                 SortDirection.ASC -> " ▲"
@@ -3501,10 +3580,10 @@ private fun PartsTable(
                             )
                         } else null,
                         width = when (col) {
-                            SortColumn.NUMBER -> rotColWidth + numberColDp.dp
-                            SortColumn.WIDTH -> widthColDp.dp
-                            SortColumn.LENGTH -> lengthColDp.dp
-                            SortColumn.CAB -> cabColDp.dp
+                            SortColumn.NUMBER -> rotColWidth + numW
+                            SortColumn.WIDTH -> widthW
+                            SortColumn.LENGTH -> lengthW
+                            SortColumn.CAB -> cabW
                             SortColumn.ROOM -> roomColDp.dp
                             SortColumn.NAME -> null
                         },
@@ -3518,7 +3597,7 @@ private fun PartsTable(
                 itemPadding = 0.dp,
                 itemAlignment = Alignment.CenterStart,
                 pillOutset = 6.dp,
-                separator = { index -> ResizeHandle(onDrag = columns[index].third) },
+                separator = { index -> ResizeHandle(onDrag = columns[index].third, width = gap) },
                 trailing = {
                     // Bad-parts filter, in the rows' flag column.
                     val badColor = KKCThemeColors.statusColors.bad
@@ -3590,7 +3669,7 @@ private fun PartsTable(
                     shadowElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(horizontal = outerPad, vertical = 4.dp)
                         .animateEntrance(rowIndex, initialLoadComplete)
                         .graphicsLayer { translationY = if (isSelected) wiggleY.value else 0f }
                 ) {
@@ -3611,18 +3690,35 @@ private fun PartsTable(
                             banding = part.banding,
                             modifier = Modifier.width(rotColWidth)
                         )
-                        Text("${part.number}", Modifier.width(numberColDp.dp), style = DimensionTextStyle)
-                        Spacer(Modifier.width(16.dp))
-                        Text("${part.width}", Modifier.width(widthColDp.dp), style = DimensionTextStyle)
-                        Spacer(Modifier.width(16.dp))
-                        Text("${part.length}", Modifier.width(lengthColDp.dp), style = DimensionTextStyle)
-                        Spacer(Modifier.width(16.dp))
-                        Text(part.name, Modifier.weight(nameWeight), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.width(16.dp))
-                        Text("${part.cabNumber}", Modifier.width(cabColDp.dp), fontSize = 13.sp)
-                        Spacer(Modifier.width(16.dp))
-                        Text(part.room, Modifier.width(roomColDp.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.width(16.dp))
+                        Text("${part.number}", Modifier.width(numW), style = dimStyle)
+                        Spacer(Modifier.width(gap))
+                        Text("${part.width}", Modifier.width(widthW), style = dimStyle)
+                        Spacer(Modifier.width(gap))
+                        Text("${part.length}", Modifier.width(lengthW), style = dimStyle)
+                        Spacer(Modifier.width(gap))
+                        if (compact) {
+                            Column(Modifier.weight(nameWeight)) {
+                                Text(part.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (part.room.isNotBlank()) {
+                                    Text(
+                                        part.room,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(part.name, Modifier.weight(nameWeight), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(gap))
+                        Text("${part.cabNumber}", Modifier.width(cabW), fontSize = 13.sp)
+                        Spacer(Modifier.width(gap))
+                        if (!compact) {
+                            Text(part.room, Modifier.width(roomColDp.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(16.dp))
+                        }
 
                         IconButton(
                             onClick = { onToggleBadPart(part) },

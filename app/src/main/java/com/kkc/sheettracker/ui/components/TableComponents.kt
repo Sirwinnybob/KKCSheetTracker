@@ -50,10 +50,10 @@ fun SortHeader(
 }
 
 @Composable
-fun ResizeHandle(onDrag: (Float) -> Unit) {
+fun ResizeHandle(onDrag: (Float) -> Unit, width: androidx.compose.ui.unit.Dp = 16.dp) {
     Box(
         modifier = Modifier
-            .width(16.dp)
+            .width(width)
             .height(28.dp)
             .pointerInput(Unit) {
                 detectHorizontalDragGestures { _, dragAmount ->

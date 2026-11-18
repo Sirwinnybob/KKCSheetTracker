@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -100,6 +101,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import com.kkc.sheettracker.data.models.SheetStatus
 import com.kkc.sheettracker.ui.components.icons.NavCalculatorSelected
 import com.kkc.sheettracker.ui.components.icons.NavCalculatorUnselected
+import com.kkc.sheettracker.ui.components.icons.NavSettingsSelected
 import com.kkc.sheettracker.ui.components.icons.SupplyScanIcon
 import com.kkc.sheettracker.ui.components.icons.ViewerDoneOffIcon
 import com.kkc.sheettracker.ui.components.icons.ViewerDoneOnIcon
@@ -170,8 +172,8 @@ internal fun railToolCardKind(
  * Landscape navbar: ONE thin frosted rail on the right edge. Destinations sit in fixed 62dp slots
  * (labels always shown). When the screen has a navbar decoration, a second 76dp column slides in
  * inside the same glass, left of the icons, holding that decoration's controls stacked
- * vertically: long flat portrait buttons (Re-Nested, Skip, Done, Add Item) are turned 90 degrees
- * and made tall, so the rail uses the tall edge instead of eating the content's width.
+ * vertically: long flat portrait buttons (Re-Nested, Skip, Done) become tall buttons with an icon
+ * over a short horizontal label, so the rail uses the tall edge instead of eating the content's width.
  *
  * Redraw rules: icon slots never move or resize; selecting a destination only slides one highlight
  * behind them in the draw phase. Decoration controls keep a fixed layout; unavailable actions grey
@@ -344,10 +346,26 @@ private fun RailIconColumn(
         if (tokens.boldMode) background(boldGradientBrush(palette), indicatorShape, alpha = 0.55f)
         else background(indicatorColor, indicatorShape)
 
+    val onOpenSettings = LocalOnOpenSettings.current
+    val hasPendingUpdates = LocalHasPendingUpdates.current
+    // System items live on the rail in landscape (owner): clock and battery on top, settings at the
+    // bottom, destinations centered between them. Fixed slots, so nothing moves on navigation.
+    Column(
+        modifier = Modifier
+            .width(RailIconColumnWidth)
+            .fillMaxHeight()
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        SideHeaderClock(color = onGlass)
+        BatteryIndicator(
+            modifier = Modifier.padding(top = 4.dp),
+            contentColor = onGlass
+        )
     Box(
         modifier = Modifier
             .width(RailIconColumnWidth)
-            .fillMaxHeight(),
+            .weight(1f),
         contentAlignment = Alignment.Center
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
@@ -421,6 +439,22 @@ private fun RailIconColumn(
             }
         }
     }
+        RailItem(
+            icon = { tint ->
+                if (hasPendingUpdates) {
+                    BadgedBox(badge = { Badge {} }) {
+                        Icon(NavSettingsSelected, contentDescription = "Settings", tint = tint, modifier = Modifier.size(24.dp))
+                    }
+                } else {
+                    Icon(NavSettingsSelected, contentDescription = "Settings", tint = tint, modifier = Modifier.size(24.dp))
+                }
+            },
+            label = "Settings",
+            tint = unselectedTint,
+            fill = Modifier,
+            onClick = onOpenSettings
+        )
+    }
 }
 
 @Composable
@@ -476,8 +510,8 @@ private fun railGlassColors(): RailGlassColors {
 }
 
 /**
- * A portrait-wide button turned upright: full column width, [height] tall, icon on top (kept
- * upright) and the label running down the button (turned 90 degrees).
+ * A portrait-wide button made tall: full column width, [height] tall, icon on top and a short
+ * horizontal label under it (never turned).
  */
 @Composable
 private fun RailTallButton(
@@ -504,13 +538,14 @@ private fun RailTallButton(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             icon()
             Spacer(Modifier.height(8.dp))
+            // Short horizontal label (owner: strip/rail text never runs turned).
             Text(
                 label,
                 style = textStyle,
                 fontWeight = fontWeight,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.rotatedVertical()
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }
@@ -657,7 +692,7 @@ private fun RailSearchColumn(dec: NavBarSearchDecoration, hazeState: HazeState?)
  *
  *   [<]  Sheet 3/12  [>]  [Parts]        paging + part search, top
  *   [Red / Blue]                         file switch, highlight slides up/down
- *   [Re-Nested]  [Skip]  [ DONE ]        upright tall buttons; Done is the tallest, filled
+ *   [ReNest]  [Skip]  [ DONE ]           icon over a short horizontal label; Done is the tallest, filled
  *
  * Every control is always present; prev/next grey out at the ends.
  */
@@ -668,77 +703,42 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
     val isSkipped = dec.sheetStatus == SheetStatus.SKIPPED
     val isComplete = dec.sheetStatus == SheetStatus.COMPLETE || dec.sheetStatus == SheetStatus.HAS_BAD_PARTS
     val doneIdleFill = if (colors.bold) colors.onGlass else MaterialTheme.colorScheme.primary
-    val tonal = IconButtonDefaults.filledTonalIconButtonColors()
 
+    // Sheet paging + part search live at the bottom of the left strip (SideStripSheetPager),
+    // owner's call; the rail keeps only the sheet's actions, bottom-aligned.
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            FilledTonalIconButton(
-                onClick = dec.onPrevPage,
-                enabled = dec.currentPage > 1,
-                colors = tonal,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous sheet", modifier = Modifier.size(30.dp))
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = dec.onOpenToc),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text("Sheet", style = MaterialTheme.typography.labelSmall, color = colors.hint)
-                Text(
-                    "${dec.currentPage}/${dec.totalPages}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                    maxLines = 1
-                )
-            }
-            FilledTonalIconButton(
-                onClick = dec.onNextPage,
-                enabled = dec.currentPage < dec.totalPages,
-                colors = tonal,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next sheet", modifier = Modifier.size(30.dp))
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, colors.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = dec.onOpenSearch),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Default.Search, contentDescription = null, tint = colors.text, modifier = Modifier.size(20.dp))
-                Text("Parts", style = MaterialTheme.typography.labelSmall, color = colors.text)
-            }
-        }
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (dec.pendingBadPartCount > 0) {
+                val bad = KKCThemeColors.statusColors.bad
+                Button(
+                    onClick = dec.onReportBadParts,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = bad, contentColor = contentColorFor(bad)),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(72.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("Report", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text("${dec.pendingBadPartCount} bad", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
             dec.cncSwitch?.let {
                 CncFileSwitchVertical(spec = it, onGlass = colors.onGlass, modifier = Modifier.fillMaxWidth())
             }
             RailTallButton(
-                label = "Re-Nested",
+                label = "ReNest",
                 icon = { Icon(ViewerReNestedIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 onClick = dec.onToggleRenested,
-                height = 112.dp,
+                height = 84.dp,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isRenested) KKCThemeColors.statusColors.remakeBg else Color.Transparent,
                     contentColor = if (isRenested) Color.White else colors.text
@@ -750,7 +750,7 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                 label = if (isSkipped) "Unskip" else "Skip",
                 icon = { Icon(ViewerSkipIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 onClick = dec.onToggleSkip,
-                height = 92.dp,
+                height = 76.dp,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isSkipped) KKCThemeColors.statusColors.skipBg else Color.Transparent,
                     contentColor = if (isSkipped) Color.White else colors.text
@@ -768,7 +768,7 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                     )
                 },
                 onClick = dec.onToggleComplete,
-                height = 152.dp,
+                height = 120.dp,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isComplete) KKCThemeColors.statusColors.complete else doneIdleFill,
                     contentColor = if (isComplete) MaterialTheme.colorScheme.onPrimary
@@ -776,10 +776,63 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                                    else MaterialTheme.colorScheme.onPrimary
                 ),
                 border = null,
-                textStyle = MaterialTheme.typography.headlineSmall,
+                textStyle = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold
             )
         }
+    }
+}
+
+/**
+ * Landscape sheet viewer: sheet paging at the bottom of the left header strip (owner's call):
+ * up arrow, "Sheet 3/12" (opens the sheet list), down arrow, then part search.
+ * Fixed layout; prev/next grey out at the ends.
+ */
+@Composable
+fun SideStripSheetPager(dec: NavBarCncDecoration, modifier: Modifier = Modifier) {
+    val tonal = IconButtonDefaults.filledTonalIconButtonColors()
+    val content = androidx.compose.material3.LocalContentColor.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FilledTonalIconButton(
+            onClick = dec.onPrevPage,
+            enabled = dec.currentPage > 1,
+            colors = tonal,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous sheet", modifier = Modifier.size(30.dp))
+        }
+        Column(
+            modifier = Modifier
+                .width(SideStripItemWidth)
+                .height(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = dec.onOpenToc),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Sheet", style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.75f))
+            Text(
+                "${dec.currentPage}/${dec.totalPages}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = content,
+                maxLines = 1
+            )
+        }
+        FilledTonalIconButton(
+            onClick = dec.onNextPage,
+            enabled = dec.currentPage < dec.totalPages,
+            colors = tonal,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next sheet", modifier = Modifier.size(30.dp))
+        }
+        KKCStripButton(label = "Parts", icon = Icons.Default.Search, onClick = dec.onOpenSearch,
+            border = BorderStroke(1.dp, content.copy(alpha = 0.35f)))
     }
 }
 

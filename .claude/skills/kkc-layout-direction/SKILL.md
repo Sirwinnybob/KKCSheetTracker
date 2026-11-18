@@ -108,8 +108,18 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   240dp tool card as "as bad but the other direction".
 - **Header on the left: a 72dp strip.** New screens use `AppContentScaffold` (or `AppHeaderColumn`
   for a Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar
-  uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): settings, clock ("1:35" over "PM"),
-  battery at the top (owner's order), then back, title, actions one under another. Job detail
+  uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): back, title, actions one under another.
+  Clock ("1:35" over "PM") and battery sit at the top of the nav rail and Settings at its bottom
+  (owner, every screen and mode), not in the strip. The sheet viewer moves its title ("725 - 1_4 MDF"
+  + status badge) out of the strip into the free space of its chip row, between the sheet chips and
+  the 2nd/Sheet/Plans/Assembly controls; the CNC notices (status pill, offline, remade parts,
+  both-machines choice) follow the title there, so landscape has no reserved notice row above the
+  chips (it read as an empty band at the top). Its body is side by side like the Hardwoods cut list:
+  parts on the left (`HorizontalSplitLayout`, 45%, draggable), sheet preview on the right; the
+  parts table goes `compact` there (no Room column, room under the name). Sheet paging (up,
+  "Sheet 1/3" opening the list, down, Parts search) is `SideStripSheetPager`, pinned to the bottom
+  of the left strip via `KKCSideHeader(bottomContent)` — not on the rail, not over the parts. This
+  split swaps panes on rotation (same trade-off as Hardwoods: zoom/scroll reset). Job detail
   (CNC, Hardwoods) puts every button in the strip — the document pills become
   `KKCPillActionColumn` (icon over a one-word label, `KKCPillAction.shortLabel`) — and moves the
   job name and summary to the top of the content instead of the strip. Specialty does the same
@@ -128,9 +138,10 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
 - **Navbar on the right: one thin rail.** `LandscapeNavRail`: full-height frosted glass, every
   destination in a fixed 62dp slot with its label, Calc before Hours, one highlight sliding in
   `graphicsLayer`. A decoration adds a second 76dp column inside the same glass, left of the icons:
-  CNC (up/down sheet arrows, "Sheet 3/12", Parts search at the top; vertical Red/Blue
-  `CncFileSwitchVertical`, then upright tall Re-Nested, Skip and Done — Done tallest and filled —
-  at the bottom), search (bottom-aligned: hint running down, tall field, Go, Parts, Scan), specialty
+  CNC (bottom-aligned: a red "Report / N bad" button while flagged bad parts wait
+  (`NavBarCncDecoration.pendingBadPartCount`; portrait keeps it in the header), vertical Red/Blue
+  `CncFileSwitchVertical`, then tall ReNest, Skip and Done buttons — icon over a short horizontal
+  label, Done tallest and filled — at the bottom), search (bottom-aligned: hint running down, tall field, Go, Parts, Scan), specialty
   (one square filled "+" = Add Item), pen tools (`PdfMarkupToolbar` emits a 68dp single-file column when
   `LocalInNavRail`: tools, colors greyed while erasing, finger draw, undo, ink, close). Other row
   toolbars go through `SideStripStack` (wide items turned upright).
