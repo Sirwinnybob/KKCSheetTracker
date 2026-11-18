@@ -783,20 +783,18 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
     }
 }
 
-/** Specialty: one tall filled Add Item button, bottom of the column. */
+/** Specialty: one filled square "+" (Add Item) button, bottom of the column. */
 @Composable
 private fun RailSpecialtyColumn(dec: NavBarSpecialtyDecoration) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-        RailTallButton(
-            label = "Add Item",
-            icon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(26.dp)) },
+        Button(
             onClick = dec.onAddItem,
-            height = 168.dp,
-            colors = ButtonDefaults.buttonColors(),
-            border = null,
-            textStyle = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+            shape = RoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.fillMaxWidth().height(64.dp)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Add Item", modifier = Modifier.size(32.dp))
+        }
     }
 }
 

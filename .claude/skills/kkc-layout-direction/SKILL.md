@@ -102,7 +102,10 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   (station + document tiles). Buttons in the strip never turn their text: they use horizontal,
   abbreviated labels — `KKCStripButton` (Clock in states, `LegacyClockInButton`),
   `KKCHeaderTextButton` (Archive), a `KKCPillActionColumn` tile ("Code"). Only titles and status
-  chips run turned. The strip scrolls when its buttons are taller than the screen. `SideStripStack`
+  chips run turned. The strip scrolls when its buttons are taller than the screen.
+- **Assembly split viewer** puts the panes side by side in landscape (~440dp each), so each pane's
+  source tabs (Plans, Assembly, Cover, Pulls, 3D, Checklist) are icon-only 48dp tabs there (name kept
+  as the description); portrait keeps the labels. `SideStripStack`
   measures each title/action once and turns anything wider than the strip and wider than tall 90
   degrees (text titles, "Manage code", chip rows); an already-vertical panel never turns. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
   a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with
@@ -114,7 +117,7 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   CNC (up/down sheet arrows, "Sheet 3/12", Parts search at the top; vertical Red/Blue
   `CncFileSwitchVertical`, then upright tall Re-Nested, Skip and Done — Done tallest and filled —
   at the bottom), search (bottom-aligned: hint running down, tall field, Go, Parts, Scan), specialty
-  (tall upright Add Item), pen tools (`PdfMarkupToolbar` emits a 68dp single-file column when
+  (one square filled "+" = Add Item), pen tools (`PdfMarkupToolbar` emits a 68dp single-file column when
   `LocalInNavRail`: tools, colors greyed while erasing, finger draw, undo, ink, close). Other row
   toolbars go through `SideStripStack` (wide items turned upright).
 - **Bodies reserve, never hide.** Bodies pad their right side by `appNavSidePadding()` (rail ~88dp,
