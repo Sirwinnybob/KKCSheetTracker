@@ -305,7 +305,7 @@ private const val STANDARD_SHEET_ASPECT_TOLERANCE = 0.05f
 internal const val SHEET_SPLIT_RESIZE_DELAY_MS = 180L
 internal const val SHEET_SPLIT_RESIZE_ANIMATION_MS = 280
 /** Landscape: share of the width the parts list starts with (left of the sheet preview). */
-internal const val SHEET_VIEWER_LANDSCAPE_PARTS_WEIGHT = 0.45f
+internal const val SHEET_VIEWER_LANDSCAPE_PARTS_WEIGHT = 0.40f
 
 /**
  * Aspect ratio the sheet viewer's split should fit for an image of [width] x [height].
@@ -3481,7 +3481,16 @@ private fun PartsTable(
         }
 
         // Fixed width for the marker column — not resizable.
-        val rotColWidth = 20.dp
+        val rotColWidth = if (compact) 14.dp else 20.dp
+        // Compact (landscape, beside the sheet): fixed narrow columns and gaps so the sheet preview
+        // gets the width; the saved portrait column widths are left alone.
+        val numW = if (compact) 26.dp else numberColDp.dp
+        val widthW = if (compact) 50.dp else widthColDp.dp
+        val lengthW = if (compact) 50.dp else lengthColDp.dp
+        val cabW = if (compact) 26.dp else cabColDp.dp
+        val gap = if (compact) 8.dp else 16.dp
+        val outerPad = if (compact) 8.dp else 16.dp
+        val dimStyle = if (compact) DimensionTextStyle.copy(fontSize = 12.sp) else DimensionTextStyle
 
         // Only parts flagged bad (submitted or draft), keeping the current sort order.
         var badOnly by rememberSaveable { mutableStateOf(false) }
@@ -3521,7 +3530,7 @@ private fun PartsTable(
             style = headerPill,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(horizontal = outerPad, vertical = 4.dp)
         ) {
             val columns = listOfNotNull(
                 Triple(SortColumn.NUMBER, "#", onResizeNumber),
@@ -3554,10 +3563,10 @@ private fun PartsTable(
                             )
                         } else null,
                         width = when (col) {
-                            SortColumn.NUMBER -> rotColWidth + numberColDp.dp
-                            SortColumn.WIDTH -> widthColDp.dp
-                            SortColumn.LENGTH -> lengthColDp.dp
-                            SortColumn.CAB -> cabColDp.dp
+                            SortColumn.NUMBER -> rotColWidth + numW
+                            SortColumn.WIDTH -> widthW
+                            SortColumn.LENGTH -> lengthW
+                            SortColumn.CAB -> cabW
                             SortColumn.ROOM -> roomColDp.dp
                             SortColumn.NAME -> null
                         },
@@ -3571,7 +3580,7 @@ private fun PartsTable(
                 itemPadding = 0.dp,
                 itemAlignment = Alignment.CenterStart,
                 pillOutset = 6.dp,
-                separator = { index -> ResizeHandle(onDrag = columns[index].third) },
+                separator = { index -> ResizeHandle(onDrag = columns[index].third, width = gap) },
                 trailing = {
                     // Bad-parts filter, in the rows' flag column.
                     val badColor = KKCThemeColors.statusColors.bad
@@ -3643,7 +3652,7 @@ private fun PartsTable(
                     shadowElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(horizontal = outerPad, vertical = 4.dp)
                         .animateEntrance(rowIndex, initialLoadComplete)
                         .graphicsLayer { translationY = if (isSelected) wiggleY.value else 0f }
                 ) {
@@ -3664,12 +3673,12 @@ private fun PartsTable(
                             banding = part.banding,
                             modifier = Modifier.width(rotColWidth)
                         )
-                        Text("${part.number}", Modifier.width(numberColDp.dp), style = DimensionTextStyle)
-                        Spacer(Modifier.width(16.dp))
-                        Text("${part.width}", Modifier.width(widthColDp.dp), style = DimensionTextStyle)
-                        Spacer(Modifier.width(16.dp))
-                        Text("${part.length}", Modifier.width(lengthColDp.dp), style = DimensionTextStyle)
-                        Spacer(Modifier.width(16.dp))
+                        Text("${part.number}", Modifier.width(numW), style = dimStyle)
+                        Spacer(Modifier.width(gap))
+                        Text("${part.width}", Modifier.width(widthW), style = dimStyle)
+                        Spacer(Modifier.width(gap))
+                        Text("${part.length}", Modifier.width(lengthW), style = dimStyle)
+                        Spacer(Modifier.width(gap))
                         if (compact) {
                             Column(Modifier.weight(nameWeight)) {
                                 Text(part.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -3686,9 +3695,9 @@ private fun PartsTable(
                         } else {
                             Text(part.name, Modifier.weight(nameWeight), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Spacer(Modifier.width(16.dp))
-                        Text("${part.cabNumber}", Modifier.width(cabColDp.dp), fontSize = 13.sp)
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(gap))
+                        Text("${part.cabNumber}", Modifier.width(cabW), fontSize = 13.sp)
+                        Spacer(Modifier.width(gap))
                         if (!compact) {
                             Text(part.room, Modifier.width(roomColDp.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.width(16.dp))
