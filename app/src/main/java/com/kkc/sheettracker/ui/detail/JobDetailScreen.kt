@@ -3,7 +3,9 @@ package com.kkc.sheettracker.ui.detail
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.KKCPillAction
+import com.kkc.sheettracker.ui.components.KKCHeaderTextButton
 import com.kkc.sheettracker.ui.components.KKCPillActionColumn
+import com.kkc.sheettracker.ui.components.LegacyClockInButton
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
 import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
@@ -579,9 +581,7 @@ fun JobDetailScreen(
                         Icon(Icons.Filled.Refresh, "Refresh job")
                     }
                     if (archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)) {
-                        TextButton(onClick = { showArchiveActionSheet = true }) {
-                            Text("Archive")
-                        }
+                        KKCHeaderTextButton(text = "Archive", onClick = { showArchiveActionSheet = true })
                     }
                     val currentJob = job
                     if (currentJob != null) {
@@ -592,19 +592,10 @@ fun JobDetailScreen(
                                 onClockInClick = { onClockIn(currentJob.jobNumber, currentJob.jobName) }
                             )
                         } else {
-                            Button(
-                                onClick = { onClockIn(currentJob.jobNumber, currentJob.jobName) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF38A169),
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text(
-                                    if (isClockedInHere) "● CLOCKED IN" else "CLOCK IN",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
+                            LegacyClockInButton(
+                                isClockedInHere = isClockedInHere,
+                                onClick = { onClockIn(currentJob.jobNumber, currentJob.jobName) }
+                            )
                         }
                     }
                     if (landscape) {

@@ -1,6 +1,18 @@
 package com.kkc.sheettracker.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,15 +164,21 @@ fun KKCSideHeader(
                 navigationIcon()
                 // Title + actions share the middle. Anything wider than the strip (a text title, a
                 // "Manage code" button, a chip row) is turned 90 degrees and runs down the strip.
-                SideStripStack(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp),
-                    title = {
-                        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) {
-                            title()
-                        }
-                    },
-                    actions = { with(StripRowScope) { actions() } }
-                )
+                // When the actions are taller than the strip (a job with many documents), the stack
+                // scrolls instead of cutting off the last buttons.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+                    val viewport = constraints.maxHeight
+                    SideStripStack(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        viewportHeight = viewport,
+                        title = {
+                            ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) {
+                                title()
+                            }
+                        },
+                        actions = { with(StripRowScope) { actions() } }
+                    )
+                }
             }
         }
     }
@@ -212,7 +230,77 @@ fun KKCAdaptiveTopAppBar(
     }
 }
 
-/** Compact clock at the foot of the strip: "1:35" over "PM". Ticks every 30 s. */
+/** Width of a full-width item inside the header strip (strip minus its 4dp side padding). */
+internal val SideStripItemWidth = SideHeaderWidth - 8.dp
+
+/**
+ * A button sized for the landscape header strip: full strip width, at least 48dp tall, an optional
+ * icon over a short horizontal label (and an optional second line). Use it instead of a text button
+ * that would otherwise be turned 90 degrees; pass an abbreviated [label] ("Code", "Clock in").
+ */
+@Composable
+fun KKCStripButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    secondLine: String? = null,
+    containerColor: Color = Color.Transparent,
+    contentColor: Color = LocalContentColor.current,
+    border: BorderStroke? = null,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    labelStyle: TextStyle = MaterialTheme.typography.labelMedium
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .width(SideStripItemWidth)
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(containerColor, shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.38f)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        leading?.invoke()
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            text = label,
+            style = labelStyle,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false
+        )
+        if (secondLine != null) {
+            Text(
+                text = secondLine,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.85f),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+/** Header text button: a plain [TextButton] in the top bar, a [KKCStripButton] in the side strip. */
+@Composable
+fun KKCHeaderTextButton(text: String, onClick: () -> Unit, shortText: String = text) {
+    if (LocalKKCSideHeader.current) {
+        KKCStripButton(label = shortText, onClick = onClick)
+    } else {
+        TextButton(onClick = onClick) { Text(text) }
+    }
+}
+
+/** Compact clock in the strip: "1:35" over "PM". Ticks every 30 s. */
 @Composable
 private fun SideHeaderClock(color: Color) {
     val timeFmt = remember { SimpleDateFormat("h:mm", Locale.getDefault()) }
@@ -265,11 +353,17 @@ internal fun SideStripStack(
     title: @Composable () -> Unit,
     actions: @Composable () -> Unit,
     /** False: report only the height used (so a parent can bottom-align the stack). */
-    fillHeight: Boolean = true
+    fillHeight: Boolean = true,
+    /**
+     * Visible height when the stack sits in a vertical scroller (whose constraints are unbounded):
+     * items are sized against it and the stack grows past it instead of dropping items.
+     */
+    viewportHeight: Int? = null
 ) {
     Layout(contents = listOf(title, actions), modifier = modifier) { (titleMeasurables, actionMeasurables), constraints ->
         val stripW = constraints.maxWidth
-        val totalH = constraints.maxHeight
+        val scrolls = viewportHeight != null
+        val totalH = viewportHeight ?: constraints.maxHeight
         val gap = 6.dp.roundToPx()
         // dp-to-px rounding can make an item sized for the strip a pixel wider than it.
         val tolerance = 2.dp.roundToPx()
@@ -289,11 +383,17 @@ internal fun SideStripStack(
         val titleRoom = (totalH - actionsLength).coerceAtLeast(0)
         val titleItems = titleMeasurables.map { measure(it, titleRoom) }
 
-        val usedH = (titleItems + actionItems).sumOf { it.length + gap }.minus(gap).coerceIn(0, totalH)
-        layout(stripW, if (fillHeight && totalH != Constraints.Infinity) totalH else usedH) {
+        val contentH = (titleItems + actionItems).sumOf { it.length + gap }.minus(gap).coerceAtLeast(0)
+        val usedH = if (scrolls) contentH else contentH.coerceAtMost(totalH)
+        val height = when {
+            scrolls -> maxOf(contentH, if (fillHeight) totalH else 0)
+            fillHeight && totalH != Constraints.Infinity -> totalH
+            else -> usedH
+        }
+        layout(stripW, height) {
             var y = 0
             (titleItems + actionItems).forEach { item ->
-                if (y >= totalH) return@forEach
+                if (!scrolls && y >= totalH) return@forEach
                 val x = (stripW - item.thickness) / 2
                 if (item.rotated) {
                     val p = item.placeable

@@ -2,7 +2,9 @@ package com.kkc.sheettracker.ui.hardwoods
 
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.KKCPillAction
+import com.kkc.sheettracker.ui.components.KKCHeaderTextButton
 import com.kkc.sheettracker.ui.components.KKCPillActionColumn
+import com.kkc.sheettracker.ui.components.LegacyClockInButton
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
 import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
@@ -341,9 +343,7 @@ fun HardwoodsJobDetailScreen(
                         Icon(ActionPrintIcon, contentDescription = "Print")
                     }
                     if (archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)) {
-                        TextButton(onClick = { showArchiveActionSheet = true }) {
-                            Text("Archive")
-                        }
+                        KKCHeaderTextButton(text = "Archive", onClick = { showArchiveActionSheet = true })
                     }
                     if (clockInState != null) {
                         ClockInButton(
@@ -352,19 +352,10 @@ fun HardwoodsJobDetailScreen(
                             onClockInClick = { onClockIn(resolvedJob.jobNumber, resolvedJob.jobName) }
                         )
                     } else {
-                        Button(
-                            onClick = { onClockIn(resolvedJob.jobNumber, resolvedJob.jobName) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF38A169),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                if (isClockedInHere) "● CLOCKED IN" else "CLOCK IN",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
+                        LegacyClockInButton(
+                            isClockedInHere = isClockedInHere,
+                            onClick = { onClockIn(resolvedJob.jobNumber, resolvedJob.jobName) }
+                        )
                     }
                     if (landscape) {
                         KKCPillActionColumn(actions = referenceActions, trailingActions = jobPacketActions)

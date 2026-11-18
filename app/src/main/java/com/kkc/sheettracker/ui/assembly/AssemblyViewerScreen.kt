@@ -762,9 +762,10 @@ fun AssemblyViewerScreen(
                         if (archiveClientFactory != null &&
                             archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)
                         ) {
-                            TextButton(onClick = { showArchiveActionSheet = true }) {
-                                Text("Archive")
-                            }
+                            com.kkc.sheettracker.ui.components.KKCHeaderTextButton(
+                                text = "Archive",
+                                onClick = { showArchiveActionSheet = true }
+                            )
                         }
                         IconButton(onClick = { continuousScrollEnabled = !continuousScrollEnabled }) {
                             Icon(

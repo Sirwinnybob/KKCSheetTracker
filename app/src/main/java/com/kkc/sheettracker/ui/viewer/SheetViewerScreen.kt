@@ -1522,19 +1522,10 @@ fun SheetViewerScreen(
                                 headerVisible = showUi
                             )
                         } else {
-                            Button(
-                                onClick = { onClockIn(clockInJob.jobNumber, clockInJob.jobName) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF38A169),
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text(
-                                    if (isClockedInHere) "● CLOCKED IN" else "CLOCK IN",
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
+                            com.kkc.sheettracker.ui.components.LegacyClockInButton(
+                                isClockedInHere = isClockedInHere,
+                                onClick = { onClockIn(clockInJob.jobNumber, clockInJob.jobName) }
+                            )
                         }
                     }
                     if (mainViewRef.snapshot.mode == null) {
@@ -1548,13 +1539,27 @@ fun SheetViewerScreen(
                             )
                         }
                     }
-                    Button(
-                        onClick = { currentMaterial?.let { onOpenMixes(it.materialName, mixMachine?.id) } },
-                        enabled = currentMaterial != null
-                    ) {
-                        Icon(ActionMixesIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Manage code")
+                    if (sideHeader) {
+                        // Same yellow "Code" tile as the job detail strip.
+                        com.kkc.sheettracker.ui.components.KKCPillActionColumn(
+                            actions = listOf(
+                                com.kkc.sheettracker.ui.components.KKCPillAction(
+                                    label = "Manage code",
+                                    onClick = { currentMaterial?.let { onOpenMixes(it.materialName, mixMachine?.id) } },
+                                    icon = ActionMixesIcon,
+                                    shortLabel = "Code"
+                                )
+                            )
+                        )
+                    } else {
+                        Button(
+                            onClick = { currentMaterial?.let { onOpenMixes(it.materialName, mixMachine?.id) } },
+                            enabled = currentMaterial != null
+                        ) {
+                            Icon(ActionMixesIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Manage code")
+                        }
                     }
                     Box {
                         IconButton(onClick = { showViewerMenu = true }) {

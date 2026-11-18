@@ -98,7 +98,11 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   battery at the top (owner's order), then back, title, actions one under another. Job detail
   (CNC, Hardwoods) puts every button in the strip — the document pills become
   `KKCPillActionColumn` (icon over a one-word label, `KKCPillAction.shortLabel`) — and moves the
-  job name and summary to the top of the content instead of the strip. `SideStripStack`
+  job name and summary to the top of the content instead of the strip. Specialty does the same
+  (station + document tiles). Buttons in the strip never turn their text: they use horizontal,
+  abbreviated labels — `KKCStripButton` (Clock in states, `LegacyClockInButton`),
+  `KKCHeaderTextButton` (Archive), a `KKCPillActionColumn` tile ("Code"). Only titles and status
+  chips run turned. The strip scrolls when its buttons are taller than the screen. `SideStripStack`
   measures each title/action once and turns anything wider than the strip and wider than tall 90
   degrees (text titles, "Manage code", chip rows); an already-vertical panel never turns. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
   a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with
