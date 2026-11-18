@@ -2,7 +2,9 @@ package com.kkc.sheettracker.ui.hardwoods
 
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.KKCPillAction
+import com.kkc.sheettracker.ui.components.KKCPillActionColumn
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
+import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -285,17 +287,50 @@ fun HardwoodsJobDetailScreen(
         onDispose { if (shouldNotify && !suppressLeavePrompt) notifyFn() }
     }
 
+    // Landscape: every button sits in the left header strip and the job name heads the content.
+    val landscape = LocalLandscapeChrome.current
+    val jobTitle = resolvedJob.folderName.ifBlank { "Hardwoods Job" }
+    val referenceActions = buildList {
+        if (hasAssemblySheet) {
+            add(KKCPillAction("Assembly", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.ASSEMBLY, 1)
+            }, ReferenceAssemblyIcon))
+        }
+        if (hasPlansElevations) {
+            add(KKCPillAction("Plans & Elevations", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.PLANS_ELEVATIONS, 1)
+            }, ReferencePlansIcon))
+        }
+        if (hasDeliverySheet) {
+            add(KKCPillAction("Cover", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.DELIVERY_SHEETS, 1)
+            }, ReferenceDeliverySheetIcon))
+        }
+        if (hasPullsSheet) {
+            add(KKCPillAction("Pulls", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.PULLS, 1)
+            }, ReferencePullsIcon))
+        }
+        if (hasThreeDAssets) {
+            add(KKCPillAction("3D", {
+                suppressLeavePrompt = true
+                onOpenThreeD()
+            }, ReferenceView3DIcon))
+        }
+    }
+
     AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
-                    Text(
-                        resolvedJob.folderName.ifBlank { "Hardwoods Job" },
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    if (!landscape) {
+                        Text(jobTitle, style = MaterialTheme.typography.titleMedium)
+                    }
                 },
-                
-                
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
@@ -331,6 +366,9 @@ fun HardwoodsJobDetailScreen(
                             )
                         }
                     }
+                    if (landscape) {
+                        KKCPillActionColumn(actions = referenceActions, trailingActions = jobPacketActions)
+                    }
                 }
             )
         }
@@ -343,44 +381,21 @@ fun HardwoodsJobDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val referenceActions = buildList {
-                if (hasAssemblySheet) {
-                    add(KKCPillAction("Assembly", {
-                        suppressLeavePrompt = true
-                        onOpenReferenceDocument(ReferenceDocType.ASSEMBLY, 1)
-                    }, ReferenceAssemblyIcon))
-                }
-                if (hasPlansElevations) {
-                    add(KKCPillAction("Plans & Elevations", {
-                        suppressLeavePrompt = true
-                        onOpenReferenceDocument(ReferenceDocType.PLANS_ELEVATIONS, 1)
-                    }, ReferencePlansIcon))
-                }
-                if (hasDeliverySheet) {
-                    add(KKCPillAction("Cover", {
-                        suppressLeavePrompt = true
-                        onOpenReferenceDocument(ReferenceDocType.DELIVERY_SHEETS, 1)
-                    }, ReferenceDeliverySheetIcon))
-                }
-                if (hasPullsSheet) {
-                    add(KKCPillAction("Pulls", {
-                        suppressLeavePrompt = true
-                        onOpenReferenceDocument(ReferenceDocType.PULLS, 1)
-                    }, ReferencePullsIcon))
-                }
-                if (hasThreeDAssets) {
-                    add(KKCPillAction("3D", {
-                        suppressLeavePrompt = true
-                        onOpenThreeD()
-                    }, ReferenceView3DIcon))
-                }
+            if (landscape) {
+                Text(
+                    jobTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2
+                )
+            } else {
+                KKCPillActionRow(
+                    actions = referenceActions,
+                    trailingActions = jobPacketActions,
+                    fillWidth = true,
+                    wrap = true
+                )
             }
-            KKCPillActionRow(
-                actions = referenceActions,
-                trailingActions = jobPacketActions,
-                fillWidth = true,
-                wrap = true
-            )
 
             // One summary line replaces the expandable "Hardwoods Progress" card (layout refresh).
             val visibleDocTypes = HardwoodDocType.entries.filter { it in availableDocsByType.keys }

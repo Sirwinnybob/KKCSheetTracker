@@ -94,8 +94,11 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   240dp tool card as "as bad but the other direction".
 - **Header on the left: a 72dp strip.** New screens use `AppContentScaffold` (or `AppHeaderColumn`
   for a Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar
-  uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): back, title, actions one under
-  another, then clock ("1:35" over "PM"), battery, settings at the foot. `SideStripStack`
+  uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): settings, clock ("1:35" over "PM"),
+  battery at the top (owner's order), then back, title, actions one under another. Job detail
+  (CNC, Hardwoods) puts every button in the strip — the document pills become
+  `KKCPillActionColumn` (icon over a one-word label, `KKCPillAction.shortLabel`) — and moves the
+  job name and summary to the top of the content instead of the strip. `SideStripStack`
   measures each title/action once and turns anything wider than the strip and wider than tall 90
   degrees (text titles, "Manage code", chip rows); an already-vertical panel never turns. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
   a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with

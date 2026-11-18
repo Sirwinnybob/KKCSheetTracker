@@ -80,11 +80,10 @@ import kotlinx.coroutines.delay
  * Landscape header: a thin strip on the left edge ([SideHeaderWidth], 72dp) so the content keeps
  * nearly the whole width. Same slots as [KKCTopAppBar], stacked down the strip:
  *
+ *  settings, clock, battery (always at the top)
  *  back button
  *  title (turned 90 degrees when it is wider than the strip, like a book spine)
  *  actions, one under another; wide ones (text buttons, chip rows) turned 90 degrees too
- *  ── flexible space ──
- *  clock, battery, settings (always at the foot)
  *
  * The strip has a fixed width and fills the height, so it never changes shape when an action
  * comes or goes.
@@ -129,6 +128,27 @@ fun KKCSideHeader(
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // System items lead the strip (owner's order: settings, clock, battery).
+                if (showSystemItems) {
+                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).kkcTopBarItem("settings")) {
+                        if (hasPendingUpdates) {
+                            BadgedBox(badge = { Badge {} }) {
+                                Icon(NavSettingsSelected, contentDescription = "Settings")
+                            }
+                        } else {
+                            Icon(NavSettingsSelected, contentDescription = "Settings")
+                        }
+                    }
+                    SideHeaderClock(color = contentColor)
+                    BatteryIndicator(
+                        modifier = Modifier.padding(top = 4.dp).kkcTopBarItem("battery"),
+                        contentColor = contentColor
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        color = contentColor.copy(alpha = 0.15f)
+                    )
+                }
                 navigationIcon()
                 // Title + actions share the middle. Anything wider than the strip (a text title, a
                 // "Manage code" button, a chip row) is turned 90 degrees and runs down the strip.
@@ -141,26 +161,6 @@ fun KKCSideHeader(
                     },
                     actions = { with(StripRowScope) { actions() } }
                 )
-                if (showSystemItems) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        color = contentColor.copy(alpha = 0.15f)
-                    )
-                    SideHeaderClock(color = contentColor)
-                    BatteryIndicator(
-                        modifier = Modifier.padding(top = 4.dp).kkcTopBarItem("battery"),
-                        contentColor = contentColor
-                    )
-                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).kkcTopBarItem("settings")) {
-                        if (hasPendingUpdates) {
-                            BadgedBox(badge = { Badge {} }) {
-                                Icon(NavSettingsSelected, contentDescription = "Settings")
-                            }
-                        } else {
-                            Icon(NavSettingsSelected, contentDescription = "Settings")
-                        }
-                    }
-                }
             }
         }
     }

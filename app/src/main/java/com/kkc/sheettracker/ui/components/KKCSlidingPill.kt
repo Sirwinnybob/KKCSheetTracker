@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.zIndex
@@ -824,8 +825,66 @@ private fun KKCTabLabel(item: KKCTabItem, color: Color, iconSize: Dp, modifier: 
 data class KKCPillAction(
     val label: String,
     val onClick: () -> Unit,
-    val icon: ImageVector? = null
+    val icon: ImageVector? = null,
+    /** One-word label for narrow places (landscape header strip); null = first word of [label]. */
+    val shortLabel: String? = null
 )
+
+/**
+ * [KKCPillActionRow] for the landscape header strip: the same pills stacked one per row, each an
+ * icon over a one-word label, filling the strip's width. [trailingActions] follow after a gap.
+ */
+@Composable
+fun KKCPillActionColumn(
+    actions: List<KKCPillAction>,
+    modifier: Modifier = Modifier,
+    trailingActions: List<KKCPillAction> = emptyList(),
+    style: KKCPillStyle = rememberKKCPillStyle()
+) {
+    if (actions.isEmpty() && trailingActions.isEmpty()) return
+    val gap = 4.dp
+    KKCPillContainer(style = style, modifier = modifier.width(SideHeaderWidth - 8.dp)) {
+        Column(
+            modifier = Modifier.padding(gap),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            actions.forEach { KKCPillActionTile(it, style) }
+            if (actions.isNotEmpty() && trailingActions.isNotEmpty()) Spacer(Modifier.height(8.dp))
+            trailingActions.forEach { KKCPillActionTile(it, style) }
+        }
+    }
+}
+
+@Composable
+private fun KKCPillActionTile(action: KKCPillAction, style: KKCPillStyle) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .kkcPillIndicator(style)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClickLabel = action.label, onClick = action.onClick)
+    ) {
+        if (action.icon != null) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                tint = style.selectedText,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            text = action.shortLabel ?: action.label.substringBefore(' '),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = style.selectedText,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
 
 /**
  * A row of action buttons (open a PDF, print, ...) styled like the sliding control but with every

@@ -3,7 +3,9 @@ package com.kkc.sheettracker.ui.detail
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.KKCPillAction
+import com.kkc.sheettracker.ui.components.KKCPillActionColumn
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
+import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
 import android.util.Log
 import androidx.compose.foundation.background
@@ -518,16 +520,51 @@ fun JobDetailScreen(
     }
 
     val sharedBoundsModifier = Modifier
+    // Landscape: every button sits in the left header strip and the job name heads the content.
+    val landscape = LocalLandscapeChrome.current
+    val jobTitle = job?.folderName ?: if (jobLoadState == JobDetailLoadState.LOADING) "Loading..." else jobFolderName
+    val referenceActions = buildList {
+        if (hasAssemblySheet) {
+            add(KKCPillAction("Assembly", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.ASSEMBLY, 1)
+            }, ReferenceAssemblyIcon))
+        }
+        if (hasPlansElevations) {
+            add(KKCPillAction("Plans & Elevations", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.PLANS_ELEVATIONS, 1)
+            }, ReferencePlansIcon))
+        }
+        if (hasDeliverySheet) {
+            add(KKCPillAction("Cover", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.DELIVERY_SHEETS, 1)
+            }, ReferenceDeliverySheetIcon))
+        }
+        if (hasPullsSheet) {
+            add(KKCPillAction("Pulls", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.PULLS, 1)
+            }, ReferencePullsIcon))
+        }
+        if (hasThreeDAssets) {
+            add(KKCPillAction("3D", {
+                suppressLeavePrompt = true
+                onOpenThreeD()
+            }, ReferenceView3DIcon))
+        }
+        add(KKCPillAction("Manage code", { onOpenMixes() }, ActionMixesIcon, shortLabel = "Code"))
+    }
 
     AppContentScaffold(
         modifier = sharedBoundsModifier,
         topBar = {
             KKCTopAppBar(
                 title = {
-                    Text(
-                        job?.folderName ?: if (jobLoadState == JobDetailLoadState.LOADING) "Loading..." else jobFolderName,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    if (!landscape) {
+                        Text(jobTitle, style = MaterialTheme.typography.titleMedium)
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -570,6 +607,9 @@ fun JobDetailScreen(
                             }
                         }
                     }
+                    if (landscape) {
+                        KKCPillActionColumn(actions = referenceActions, trailingActions = jobPacketActions)
+                    }
                 }
             )
         }
@@ -600,46 +640,29 @@ fun JobDetailScreen(
                 contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = appNavBottomPadding(162.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "reference-doc-buttons") {
-                    val referenceActions = buildList {
-                        if (hasAssemblySheet) {
-                            add(KKCPillAction("Assembly", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.ASSEMBLY, 1)
-                            }, ReferenceAssemblyIcon))
-                        }
-                        if (hasPlansElevations) {
-                            add(KKCPillAction("Plans & Elevations", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.PLANS_ELEVATIONS, 1)
-                            }, ReferencePlansIcon))
-                        }
-                        if (hasDeliverySheet) {
-                            add(KKCPillAction("Cover", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.DELIVERY_SHEETS, 1)
-                            }, ReferenceDeliverySheetIcon))
-                        }
-                        if (hasPullsSheet) {
-                            add(KKCPillAction("Pulls", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.PULLS, 1)
-                            }, ReferencePullsIcon))
-                        }
-                        if (hasThreeDAssets) {
-                            add(KKCPillAction("3D", {
-                                suppressLeavePrompt = true
-                                onOpenThreeD()
-                            }, ReferenceView3DIcon))
-                        }
-                        add(KKCPillAction("Manage code", { onOpenMixes() }, ActionMixesIcon))
+                if (landscape) {
+                    item(key = "job-title") {
+                        Text(
+                            jobTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2
+                        )
                     }
-                    KKCPillActionRow(
-                        actions = referenceActions,
-                        trailingActions = jobPacketActions,
-                        fillWidth = true,
-                        wrap = true
-                    )
+                    if (materialRows.isNotEmpty()) {
+                        item(key = "job-summary") {
+                            JobDetailSummaryLine(totals = jobTotals, materialCount = job?.materials?.size ?: 0)
+                        }
+                    }
+                } else {
+                    item(key = "reference-doc-buttons") {
+                        KKCPillActionRow(
+                            actions = referenceActions,
+                            trailingActions = jobPacketActions,
+                            fillWidth = true,
+                            wrap = true
+                        )
+                    }
                 }
 
                 item(key = "specialty-compact-section") {
@@ -670,7 +693,7 @@ fun JobDetailScreen(
                     }
                 }
 
-                if (materialRows.isNotEmpty()) {
+                if (!landscape && materialRows.isNotEmpty()) {
                     item(key = "job-summary") {
                         JobDetailSummaryLine(totals = jobTotals, materialCount = job?.materials?.size ?: 0)
                     }
