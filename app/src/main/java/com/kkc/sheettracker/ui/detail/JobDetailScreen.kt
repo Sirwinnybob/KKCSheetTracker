@@ -1,7 +1,13 @@
 package com.kkc.sheettracker.ui.detail
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.KKCPillAction
+import com.kkc.sheettracker.ui.components.KKCHeaderTextButton
+import com.kkc.sheettracker.ui.components.KKCPillActionColumn
+import com.kkc.sheettracker.ui.components.LegacyClockInButton
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
+import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
 import android.util.Log
 import androidx.compose.foundation.background
@@ -40,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -517,16 +522,51 @@ fun JobDetailScreen(
     }
 
     val sharedBoundsModifier = Modifier
+    // Landscape: every button sits in the left header strip and the job name heads the content.
+    val landscape = LocalLandscapeChrome.current
+    val jobTitle = job?.folderName ?: if (jobLoadState == JobDetailLoadState.LOADING) "Loading..." else jobFolderName
+    val referenceActions = buildList {
+        if (hasAssemblySheet) {
+            add(KKCPillAction("Assembly", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.ASSEMBLY, 1)
+            }, ReferenceAssemblyIcon))
+        }
+        if (hasPlansElevations) {
+            add(KKCPillAction("Plans & Elevations", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.PLANS_ELEVATIONS, 1)
+            }, ReferencePlansIcon))
+        }
+        if (hasDeliverySheet) {
+            add(KKCPillAction("Cover", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.DELIVERY_SHEETS, 1)
+            }, ReferenceDeliverySheetIcon))
+        }
+        if (hasPullsSheet) {
+            add(KKCPillAction("Pulls", {
+                suppressLeavePrompt = true
+                onOpenReferenceDocument(ReferenceDocType.PULLS, 1)
+            }, ReferencePullsIcon))
+        }
+        if (hasThreeDAssets) {
+            add(KKCPillAction("3D", {
+                suppressLeavePrompt = true
+                onOpenThreeD()
+            }, ReferenceView3DIcon))
+        }
+        add(KKCPillAction("Manage code", { onOpenMixes() }, ActionMixesIcon, shortLabel = "Code"))
+    }
 
-    Scaffold(
+    AppContentScaffold(
         modifier = sharedBoundsModifier,
         topBar = {
             KKCTopAppBar(
                 title = {
-                    Text(
-                        job?.folderName ?: if (jobLoadState == JobDetailLoadState.LOADING) "Loading..." else jobFolderName,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    if (!landscape) {
+                        Text(jobTitle, style = MaterialTheme.typography.titleMedium)
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -541,9 +581,7 @@ fun JobDetailScreen(
                         Icon(Icons.Filled.Refresh, "Refresh job")
                     }
                     if (archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)) {
-                        TextButton(onClick = { showArchiveActionSheet = true }) {
-                            Text("Archive")
-                        }
+                        KKCHeaderTextButton(text = "Archive", onClick = { showArchiveActionSheet = true })
                     }
                     val currentJob = job
                     if (currentJob != null) {
@@ -554,20 +592,14 @@ fun JobDetailScreen(
                                 onClockInClick = { onClockIn(currentJob.jobNumber, currentJob.jobName) }
                             )
                         } else {
-                            Button(
-                                onClick = { onClockIn(currentJob.jobNumber, currentJob.jobName) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF38A169),
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text(
-                                    if (isClockedInHere) "● CLOCKED IN" else "CLOCK IN",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
+                            LegacyClockInButton(
+                                isClockedInHere = isClockedInHere,
+                                onClick = { onClockIn(currentJob.jobNumber, currentJob.jobName) }
+                            )
                         }
+                    }
+                    if (landscape) {
+                        KKCPillActionColumn(actions = referenceActions, trailingActions = jobPacketActions)
                     }
                 }
             )
@@ -596,49 +628,32 @@ fun JobDetailScreen(
                     .fillMaxSize()
                     .padding(padding),
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 162.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = appNavBottomPadding(162.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "reference-doc-buttons") {
-                    val referenceActions = buildList {
-                        if (hasAssemblySheet) {
-                            add(KKCPillAction("Assembly", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.ASSEMBLY, 1)
-                            }, ReferenceAssemblyIcon))
-                        }
-                        if (hasPlansElevations) {
-                            add(KKCPillAction("Plans & Elevations", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.PLANS_ELEVATIONS, 1)
-                            }, ReferencePlansIcon))
-                        }
-                        if (hasDeliverySheet) {
-                            add(KKCPillAction("Cover", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.DELIVERY_SHEETS, 1)
-                            }, ReferenceDeliverySheetIcon))
-                        }
-                        if (hasPullsSheet) {
-                            add(KKCPillAction("Pulls", {
-                                suppressLeavePrompt = true
-                                onOpenReferenceDocument(ReferenceDocType.PULLS, 1)
-                            }, ReferencePullsIcon))
-                        }
-                        if (hasThreeDAssets) {
-                            add(KKCPillAction("3D", {
-                                suppressLeavePrompt = true
-                                onOpenThreeD()
-                            }, ReferenceView3DIcon))
-                        }
-                        add(KKCPillAction("Manage code", { onOpenMixes() }, ActionMixesIcon))
+                if (landscape) {
+                    item(key = "job-title") {
+                        Text(
+                            jobTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2
+                        )
                     }
-                    KKCPillActionRow(
-                        actions = referenceActions,
-                        trailingActions = jobPacketActions,
-                        fillWidth = true,
-                        wrap = true
-                    )
+                    if (materialRows.isNotEmpty()) {
+                        item(key = "job-summary") {
+                            JobDetailSummaryLine(totals = jobTotals, materialCount = job?.materials?.size ?: 0)
+                        }
+                    }
+                } else {
+                    item(key = "reference-doc-buttons") {
+                        KKCPillActionRow(
+                            actions = referenceActions,
+                            trailingActions = jobPacketActions,
+                            fillWidth = true,
+                            wrap = true
+                        )
+                    }
                 }
 
                 item(key = "specialty-compact-section") {
@@ -669,7 +684,7 @@ fun JobDetailScreen(
                     }
                 }
 
-                if (materialRows.isNotEmpty()) {
+                if (!landscape && materialRows.isNotEmpty()) {
                     item(key = "job-summary") {
                         JobDetailSummaryLine(totals = jobTotals, materialCount = job?.materials?.size ?: 0)
                     }

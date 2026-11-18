@@ -77,7 +77,7 @@ fun AnimatedVisibilityScope.ProvideKKCTopBarRoute(content: @Composable () -> Uni
 }
 
 /** True inside [KKCTopAppBar]'s title/actions, so shared components only tag their top-bar instance. */
-private val LocalInKKCTopBar = staticCompositionLocalOf { false }
+internal val LocalInKKCTopBar = staticCompositionLocalOf { false }
 
 /**
  * Tags a top-bar item (refresh, clock, mode switcher, ...) so that when the incoming screen's bar
@@ -108,7 +108,7 @@ fun Modifier.kkcPinnedScreenHeader(key: String): Modifier =
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun kkcTopBarShared(
+internal fun kkcTopBarShared(
     key: String,
     zIndex: Float,
     crossfade: Boolean,
@@ -209,6 +209,17 @@ fun KKCTopAppBar(
         titleContentColor = MaterialTheme.colorScheme.onSurface
     )
 ) {
+    if (LocalKKCSideHeader.current) {
+        // Landscape: same title/actions, stacked in the left header column.
+        KKCSideHeader(
+            title = title,
+            modifier = modifier,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            contentColor = colors.titleContentColor
+        )
+        return
+    }
     val onOpenSettings = LocalOnOpenSettings.current
     val hasPendingUpdates = LocalHasPendingUpdates.current
     // Layers during a route transition (overlay z-order, bottom to top):

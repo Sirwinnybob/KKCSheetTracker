@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.components
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -44,6 +45,18 @@ fun ModeSwitcherRow(
                 icon = mode.modeIcon()
             )
         }
+    }
+    if (LocalKKCSideHeader.current) {
+        // Landscape header strip: modes stacked vertically, icon over short label in 52dp rows,
+        // the highlight sliding up and down (draw phase only). Fixed width: fits the 72dp strip.
+        KKCVerticalSlidingPillColumn(
+            options = options,
+            modifier = modifier.kkcTopBarItem("mode-switcher").width(60.dp),
+            rowHeight = 52.dp,
+            fillWidth = true,
+            stacked = true
+        )
+        return
     }
     KKCSlidingPillRow(
         options = options,

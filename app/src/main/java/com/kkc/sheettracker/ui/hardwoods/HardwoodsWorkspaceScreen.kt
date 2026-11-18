@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.hardwoods
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.rememberLazySectionExpansions
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -104,7 +106,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -1320,7 +1321,7 @@ fun HardwoodsWorkspaceScreen(
     }
 
     val scaffoldContent: @Composable () -> Unit = {
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
@@ -1656,7 +1657,7 @@ fun HardwoodsWorkspaceScreen(
                         jobWings = jobWings,
                         onViewWing = { selectedWing = it },
                         stateKey = jobFolderName,
-                        bottomPadding = hardwoodsListBottomScrollPadding(),
+                        bottomPadding = appNavBottomPadding(hardwoodsListBottomScrollPadding()),
                         modifier = Modifier.fillMaxSize(),
                         rowProgress = rowProgressMap,
                         query = doorAssemblySearch.text,
@@ -1776,7 +1777,7 @@ fun HardwoodsWorkspaceScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = hardwoodsListBottomScrollPadding()),
+                        contentPadding = PaddingValues(bottom = appNavBottomPadding(hardwoodsListBottomScrollPadding())),
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         visiblePartSections.forEach { visibleSection ->
@@ -2778,7 +2779,7 @@ private fun HardwoodsBoardStockList(
     LazyColumn(
         modifier = modifier,
         state = boardStockListState,
-        contentPadding = PaddingValues(bottom = hardwoodsListBottomScrollPadding()),
+        contentPadding = PaddingValues(bottom = appNavBottomPadding(hardwoodsListBottomScrollPadding())),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         // Admin section shown for "All" (null) and "Stock/Custom" (MANUAL source)

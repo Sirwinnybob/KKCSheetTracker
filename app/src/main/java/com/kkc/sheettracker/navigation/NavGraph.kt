@@ -146,6 +146,8 @@ import com.kkc.sheettracker.ui.assembly.AssemblyViewerScreen
 import com.kkc.sheettracker.ui.settings.AssemblyViewerDefaultsScreen
 import com.kkc.sheettracker.ui.settings.SpecialtyViewerDefaultsScreen
 import com.kkc.sheettracker.ui.components.AppBottomNavBar
+import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
+import com.kkc.sheettracker.ui.components.rememberLandscapeChrome
 import com.kkc.sheettracker.ui.components.LocalNavBarDecoration
 import com.kkc.sheettracker.ui.components.LocalOnOpenSettings
 import com.kkc.sheettracker.ui.components.LocalHasPendingUpdates
@@ -538,6 +540,7 @@ fun AppNavigation(
     }
 
     val flags = remember(appStateFlags) { appStateFlags.snapshot() }
+    CompositionLocalProvider(LocalLandscapeChrome provides rememberLandscapeChrome()) {
     key(workMode) {
         if (flags.navMultiStackEnabled) {
             MultiBackStackNavigation(
@@ -653,6 +656,7 @@ fun AppNavigation(
                 unifiedEngine = liveIndexEngine
             )
         }
+    }
     }
 }
 
@@ -1325,7 +1329,8 @@ private fun MultiBackStackNavigation(
         }
 
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
-        Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
+        Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment =
+            if (LocalLandscapeChrome.current) Alignment.CenterEnd else Alignment.BottomCenter) {
             AppBottomNavBar(
                 hazeState = hazeState,
                 modifier = Modifier
@@ -4129,7 +4134,13 @@ private fun LegacySingleStackNavigation(
                         onBack = { navController.popBackStack() }
                     )
                 }
-                composable("standards/archive") {
+                composable(
+                    "standards/archive",
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                ) {
                     ArchiveLibraryHost(
                         tabletId = tabletId,
                         isDebugBuild = isDebugBuild,
@@ -4247,7 +4258,8 @@ private fun LegacySingleStackNavigation(
         }
 
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
-        Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
+        Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment =
+            if (LocalLandscapeChrome.current) Alignment.CenterEnd else Alignment.BottomCenter) {
             AppBottomNavBar(
                 hazeState = hazeState,
                 modifier = Modifier

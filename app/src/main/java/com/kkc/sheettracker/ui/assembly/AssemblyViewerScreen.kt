@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.assembly
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kkc.sheettracker.ui.components.kkcPillIndicator
 import androidx.compose.ui.platform.LocalDensity
@@ -57,7 +59,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.kkc.sheettracker.data.AdminModeController
@@ -735,11 +736,12 @@ fun AssemblyViewerScreen(
 
     val topBarAlpha by animateFloatAsState(if (showUi) 1f else 0f, tween(220), label = "topBarAlpha")
 
-    Scaffold(
+    AppContentScaffold(
+        navBarVisible = showUi,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             // graphicsLayer alpha — no layout shift, no PDF re-render during animation.
-                TopAppBar(
+                com.kkc.sheettracker.ui.components.KKCAdaptiveTopAppBar(
                     modifier = Modifier
                         .graphicsLayer { alpha = topBarAlpha }
                         .headerBackground(),
@@ -760,9 +762,10 @@ fun AssemblyViewerScreen(
                         if (archiveClientFactory != null &&
                             archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)
                         ) {
-                            TextButton(onClick = { showArchiveActionSheet = true }) {
-                                Text("Archive")
-                            }
+                            com.kkc.sheettracker.ui.components.KKCHeaderTextButton(
+                                text = "Archive",
+                                onClick = { showArchiveActionSheet = true }
+                            )
                         }
                         IconButton(onClick = { continuousScrollEnabled = !continuousScrollEnabled }) {
                             Icon(
@@ -1262,8 +1265,8 @@ private fun PdfPaneWithFloatingControls(
     onToggleMarkupEnabled: (() -> Unit)? = null,
     markupToolState: PdfMarkupToolState? = null,
     customContent: (@Composable () -> Unit)? = null,
-    // true for fullscreen panes and the bottom/right pane in split view (nav bar below them);
-    // false for the top pane in portrait split (bottom edge is the divider, not the nav bar)
+    // Portrait: true for fullscreen panes and the bottom pane (nav bar below them);
+    // false for the top pane in portrait split. Landscape rail clearance belongs to the shell.
     hasNavBarBelow: Boolean = true,
     continuousScrollEnabled: Boolean = false,
     isSplitPaneActive: Boolean = false,
@@ -1290,7 +1293,7 @@ private fun PdfPaneWithFloatingControls(
         label = "topBarPad"
     )
     val botBarPad by animateDpAsState(
-        targetValue = if (showControls && hasNavBarBelow) 112.dp else 0.dp,
+        targetValue = if (showControls && hasNavBarBelow) appNavBottomPadding(112.dp, landscape = 0.dp) else 0.dp,
         animationSpec = tween(220),
         label = "botBarPad"
     )

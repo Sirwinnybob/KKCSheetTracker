@@ -107,7 +107,7 @@ private val ShopKeypadRows = listOf(
 // organically (enlarge/shrink) instead of the mechanical linear-feel of a tween.
 // Slight underdamping (0.82) gives a barely-perceptible settle at the end — premium,
 // not bouncy. StiffnessLow keeps the morph slow and deliberate.
-private val NavSpringDp   = spring<Dp>(
+internal val NavSpringDp   = spring<Dp>(
     dampingRatio = 0.82f,
     stiffness    = Spring.StiffnessLow
 )
@@ -115,7 +115,7 @@ private val NavSpringDp   = spring<Dp>(
 // decoration/extended panels. Same overshoot problem as the corner radius: underdamping on a
 // size animation reads as the whole bar growing past its final height then settling back down
 // ("gets bigger then gets smaller"). Critically damped removes that without slowing the morph.
-private val NavSpringSize = spring<IntSize>(
+internal val NavSpringSize = spring<IntSize>(
     dampingRatio        = 1f,
     stiffness           = Spring.StiffnessLow,
     visibilityThreshold = IntSize(1, 1)
@@ -160,6 +160,29 @@ fun AppBottomNavBar(
         BgPickerSheet(onDismiss = { showBgPicker = false })
     }
 
+    if (LocalLandscapeChrome.current) {
+        // Landscape: a rail on the right; decorations live in a tool card docked beside it.
+        // Separate composable — the portrait bar below is untouched (Hours Tracker mirrors it).
+        LandscapeNavRail(
+            currentDestination = currentDestination,
+            onNavigate = onNavigate,
+            onCalculatorClick = onCalculatorClick,
+            isCalculatorOpen = isCalculatorOpen,
+            destinations = destinations,
+            supplyNotificationCount = supplyNotificationCount,
+            safetyNotificationCount = safetyNotificationCount,
+            hazeState = hazeState,
+            searchDecoration = searchDecoration,
+            cncDecoration = cncDecoration,
+            specialtyDecoration = specialtyDecoration,
+            penDecoration = penDecoration,
+            extendedControls = extendedControls,
+            onTimeclockBgEdit = { showBgPicker = true },
+            modifier = modifier
+        )
+        return
+    }
+
     // Single always-mounted bar. Full ↔ minimized ↔ extended is one morphing
     // surface — height, corner radius, icon size and labels all settle on the
     // shared spring instead of two surfaces sliding past each other.
@@ -185,7 +208,7 @@ fun AppBottomNavBar(
 }
 
 @Composable
-private fun NavEditBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NavEditBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(44.dp)
@@ -981,7 +1004,7 @@ private fun MorphingNavBar(
 }
 
 @Composable
-private fun ShopKeypadSearchField(
+internal fun ShopKeypadSearchField(
     text: String,
     placeholder: String,
     modifier: Modifier,
@@ -1022,17 +1045,19 @@ private class AboveNavPopupPositionProvider(
 }
 
 @Composable
-private fun ShopKeypadPopup(
+internal fun ShopKeypadPopup(
     hazeState: HazeState?,
     blurEnabled: Boolean,
     shadowsEnabled: Boolean,
     onDismiss: () -> Unit,
     onKey: (String) -> Unit,
-    onUseAndroidKeyboard: () -> Unit
+    onUseAndroidKeyboard: () -> Unit,
+    /** True in the landscape rail: open to the LEFT of the tool card instead of above the bar. */
+    besideRail: Boolean = false
 ) {
     val popupGapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val popupPosition = remember(popupGapPx) {
-        AboveNavPopupPositionProvider(popupGapPx)
+    val popupPosition = remember(popupGapPx, besideRail) {
+        if (besideRail) SideNavPopupPositionProvider(popupGapPx) else AboveNavPopupPositionProvider(popupGapPx)
     }
     val shape = remember { RoundedCornerShape(20.dp) }
     val frostedSurface = kkcFrostedBaseColor()
@@ -1148,6 +1173,8 @@ fun AppStatusClock(modifier: Modifier = Modifier) {
 
 @Composable
 fun TopBarClock(modifier: Modifier = Modifier) {
+    // Landscape side header always shows its own big clock at the bottom of the column.
+    if (LocalKKCSideHeader.current) return
     val fmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     var timeText by remember { mutableStateOf(fmt.format(Date())) }
     LaunchedEffect(Unit) {

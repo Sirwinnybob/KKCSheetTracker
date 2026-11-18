@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.jobs
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -49,7 +51,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -241,7 +242,7 @@ fun UnifiedJobsScreen(
     }
 
     val navBarDeco = LocalNavBarDecoration.current
-    val listBottomPadding = if (navBarDeco.searchDecoration != null) 172.dp else 112.dp
+    val listBottomPadding = appNavBottomPadding(if (navBarDeco.searchDecoration != null) 172.dp else 112.dp)
     val focusManager = LocalFocusManager.current
     val ownerId = "jobs_unified_${spec.modeName.lowercase()}"
     JobsSearchNavBar(
@@ -537,7 +538,7 @@ fun UnifiedJobsScreen(
         spec.refresh(RefreshReason.APP_FOREGROUND, force = false)
     }
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {

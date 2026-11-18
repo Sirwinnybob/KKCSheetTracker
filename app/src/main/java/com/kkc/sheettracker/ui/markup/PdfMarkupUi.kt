@@ -8,12 +8,22 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import com.kkc.sheettracker.ui.components.LocalInNavRail
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilterChip
@@ -83,6 +93,10 @@ fun RowScope.PdfMarkupToolbar(
     onToggleVisibility: () -> Unit,
     onHide: (() -> Unit)? = null
 ) {
+    if (LocalInNavRail.current) {
+        PdfMarkupRailPanel(state, hasUndo, onUndo, strokesVisible, onToggleVisibility, onHide)
+        return
+    }
     if (onHide != null) {
         IconButton(onClick = onHide) {
             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Hide pen controls")
@@ -162,6 +176,97 @@ fun RowScope.PdfMarkupToolbar(
             if (strokesVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
             contentDescription = if (strokesVisible) "Hide markup" else "Show markup"
         )
+    }
+}
+
+/**
+ * Pen controls for the landscape rail's narrow decoration column, one per row top to bottom:
+ * pen / highlighter / eraser, the five colors (greyed, not hidden, while erasing), finger draw,
+ * undo, show/hide ink, close.
+ *
+ * Every control keeps its place in every state; only highlights and enabled states change.
+ */
+@Composable
+private fun PdfMarkupRailPanel(
+    state: PdfMarkupToolState,
+    hasUndo: Boolean,
+    onUndo: () -> Unit,
+    strokesVisible: Boolean,
+    onToggleVisibility: () -> Unit,
+    onHide: (() -> Unit)?
+) {
+    val selectedFill = MaterialTheme.colorScheme.primaryContainer
+    // Fixed narrow width: one control per row down the rail's 76dp column.
+    Column(
+        modifier = Modifier.width(64.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        listOf(
+            Triple(DrawingTool.PEN, MarkupPenIcon, "Pen Tool"),
+            Triple(DrawingTool.HIGHLIGHTER, MarkupHighlighterIcon, "Highlighter Tool"),
+            Triple(DrawingTool.ERASER, MarkupEraserIcon, "Eraser Tool")
+        ).forEach { (tool, icon, description) ->
+            IconButton(
+                onClick = { state.selectedTool = tool },
+                modifier = Modifier.size(52.dp),
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = if (state.activeTool == tool) selectedFill else Color.Transparent
+                )
+            ) {
+                Icon(icon, contentDescription = description, modifier = Modifier.size(26.dp))
+            }
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        val inking = state.activeTool == DrawingTool.PEN || state.activeTool == DrawingTool.HIGHLIGHTER
+        listOf(Color.Red, Color.Blue, Color.Green, Color.Black, Color(0xFFE5A823)).forEach { color ->
+            val active = state.activeColor == color
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = inking) { state.activeColor = color }
+                    .alpha(if (inking) 1f else 0.35f),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(color = color, shape = CircleShape)
+                        .border(
+                            width = if (active) 3.dp else 1.dp,
+                            color = if (active) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.5f),
+                            shape = CircleShape
+                        )
+                )
+            }
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        IconButton(
+            onClick = { state.allowFingerDrawing = !state.allowFingerDrawing },
+            modifier = Modifier.size(52.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = if (state.allowFingerDrawing) selectedFill else Color.Transparent
+            )
+        ) {
+            Icon(
+                MarkupFingerDrawIcon,
+                contentDescription = if (state.allowFingerDrawing) "Finger drawing on" else "Finger drawing off",
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        IconButton(onClick = onUndo, enabled = hasUndo, modifier = Modifier.size(48.dp)) {
+            Icon(MarkupUndoIcon, contentDescription = "Undo")
+        }
+        IconButton(onClick = onToggleVisibility, enabled = hasUndo || !strokesVisible, modifier = Modifier.size(48.dp)) {
+            Icon(
+                if (strokesVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                contentDescription = if (strokesVisible) "Hide markup" else "Show markup"
+            )
+        }
+        IconButton(onClick = { onHide?.invoke() }, enabled = onHide != null, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Hide pen controls")
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.hardwoods
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.background
 import com.kkc.sheettracker.ui.components.icons.NavJobsSelected
 import com.kkc.sheettracker.ui.components.icons.StatusOkIcon
@@ -39,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -171,7 +172,7 @@ fun HardwoodsDashboardScreen(
         }
     }
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
@@ -192,7 +193,7 @@ fun HardwoodsDashboardScreen(
             ) {
                 CircularProgressIndicator()
             }
-            return@Scaffold
+            return@AppContentScaffold
         }
 
         val gradientEndPx = with(LocalDensity.current) { 300.dp.toPx() }
@@ -215,7 +216,7 @@ fun HardwoodsDashboardScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .padding(KKCSpacing.screenHorizontal),
-                contentPadding = PaddingValues(bottom = 112.dp),
+                contentPadding = PaddingValues(bottom = appNavBottomPadding(112.dp)),
                 verticalArrangement = Arrangement.spacedBy(KKCSpacing.listItemSpacing)
             ) {
                 item {

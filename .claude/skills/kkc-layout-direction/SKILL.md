@@ -81,10 +81,59 @@ next in one glance, tap it once".
 13. **Bold glass**: on the frosted navbar, transparent/outlined controls use
     `kkcFrostedContentColor()`, never plain `onSurface` (see the viewer action bar).
 
+## Landscape shell (built 2026-11-17, branch `claude/landscape-shell-c83bdc`)
+
+Portrait is untouched; landscape is decided once per window (`LocalLandscapeChrome`, width > height)
+in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, locals),
+`SideHeader.kt` (`KKCSideHeader`, `KKCAdaptiveTopAppBar`), `AppContentScaffold.kt`
+(`AppContentScaffold`, `AppHeaderColumn`, `appNavSidePadding`), `LandscapeNavRail.kt`.
+
+- **Chrome stays minimal — the content is the point.** Landscape moves header and navbar to the
+  edges because they ate vertical space; they must not eat width instead. Use the tall edge:
+  stack things vertically, and turn long flat portrait buttons 90 degrees (`Modifier.rotatedVertical()`,
+  reads top to bottom) so they become narrow and tall. Owner rejected a 224dp header column and a
+  240dp tool card as "as bad but the other direction".
+- **Header on the left: a 72dp strip.** New screens use `AppContentScaffold` (or `AppHeaderColumn`
+  for a Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar
+  uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): settings, clock ("1:35" over "PM"),
+  battery at the top (owner's order), then back, title, actions one under another. Job detail
+  (CNC, Hardwoods) puts every button in the strip — the document pills become
+  `KKCPillActionColumn` (icon over a one-word label, `KKCPillAction.shortLabel`) — and moves the
+  job name and summary to the top of the content instead of the strip. Specialty does the same
+  (station + document tiles). Buttons in the strip never turn their text: they use horizontal,
+  abbreviated labels — `KKCStripButton` (Clock in states, `LegacyClockInButton`),
+  `KKCHeaderTextButton` (Archive), a `KKCPillActionColumn` tile ("Code"). Only titles and status
+  chips run turned. The strip scrolls when its buttons are taller than the screen.
+- **Assembly split viewer** puts the panes side by side in landscape (~440dp each). Each pane's
+  source tabs keep their labels and scroll sideways; the owner prefers a clipped "3D" with scrolling
+  over icon-only tabs. `SideStripStack`
+  measures each title/action once and turns anything wider than the strip and wider than tall 90
+  degrees (text titles, "Manage code", chip rows); an already-vertical panel never turns. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
+  a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with
+  the badge turned upright, `TopBarClock` defers to the footer clock. Actions must not use
+  `fillMaxWidth` (it would measure as the strip's whole height).
+- **Navbar on the right: one thin rail.** `LandscapeNavRail`: full-height frosted glass, every
+  destination in a fixed 62dp slot with its label, Calc before Hours, one highlight sliding in
+  `graphicsLayer`. A decoration adds a second 76dp column inside the same glass, left of the icons:
+  CNC (up/down sheet arrows, "Sheet 3/12", Parts search at the top; vertical Red/Blue
+  `CncFileSwitchVertical`, then upright tall Re-Nested, Skip and Done — Done tallest and filled —
+  at the bottom), search (bottom-aligned: hint running down, tall field, Go, Parts, Scan), specialty
+  (one square filled "+" = Add Item), pen tools (`PdfMarkupToolbar` emits a 68dp single-file column when
+  `LocalInNavRail`: tools, colors greyed while erasing, finger draw, undo, ink, close). Other row
+  toolbars go through `SideStripStack` (wide items turned upright).
+- **Bodies reserve, never hide.** Bodies pad their right side by `appNavSidePadding()` (rail ~88dp,
+  plus 77dp while a decoration shows) instead of the portrait bottom clearance
+  (`appNavBottomPadding(portrait)` returns 16dp in landscape).
+- **Rotation must not re-create bodies.** The activity handles orientation changes itself, so
+  shells keep the body at the same composition position in both orientations (only the header
+  moves). Don't wrap a body in `if (landscape) Row {…} else Column {…}`.
+- The rail is KKC-only: Hours Tracker mirrors the portrait bar, not the rail, so rail changes need
+  no HT change. Portrait `MorphingNavBar`/`MorphingNavIconRow` changes still do.
+
 ## Surfaces still to do (mockups exist on the canvas)
 
-- Landscape: navbar on the right, header on the left — another agent owns this;
-  coordinate before touching `AppScaffold.kt` (also mirrored in Hours Tracker).
+- None open: every mocked surface is built (portrait and the landscape shell). Mock new
+  surfaces on the canvas first, then build them against these rules.
 
 ## Process
 

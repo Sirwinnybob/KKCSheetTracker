@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.settings
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -27,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -60,7 +60,7 @@ fun AssemblyViewerDefaultsScreen(
     val defaults by store.defaults.collectAsState(initial = AssemblyViewerDefaults())
     val scope = rememberCoroutineScope()
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {

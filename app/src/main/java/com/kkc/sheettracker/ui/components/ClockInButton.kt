@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kkc.sheettracker.data.ClockInBilling
 import com.kkc.sheettracker.data.ClockInState
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
@@ -44,8 +45,20 @@ fun ClockInButton(
 ) {
     val snapshot = clockInState.snapshot
     val status = KKCThemeColors.statusColors
+    // Landscape header strip: same states as strip buttons, horizontal short text (never turned).
+    val inStrip = LocalKKCSideHeader.current
 
     if (!snapshot.isActive) {
+        if (inStrip) {
+            KKCStripButton(
+                label = "Clock in",
+                onClick = onClockInClick,
+                modifier = modifier,
+                containerColor = status.complete,
+                contentColor = Color.White
+            )
+            return
+        }
         Button(
             onClick = onClockInClick,
             colors = ButtonDefaults.buttonColors(
@@ -82,6 +95,34 @@ fun ClockInButton(
             }
         }
         .graphicsLayer { alpha = ClockChipCoordinator.chipAlpha }
+
+    if (inStrip) {
+        val elapsed = ClockInBilling.formatElapsed(elapsedMs)
+        if (isClockedInHere) {
+            KKCStripButton(
+                label = elapsed,
+                onClick = openDetails,
+                modifier = chipModifier,
+                containerColor = statusColor,
+                contentColor = Color.White,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+                labelStyle = MaterialTheme.typography.labelMedium.merge(ClockDigits),
+                leading = { ClockStatusDot(isPaused = false, color = Color.White) }
+            )
+        } else {
+            KKCStripButton(
+                label = snapshot.jobNumber,
+                onClick = openDetails,
+                modifier = chipModifier,
+                secondLine = elapsed,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.5.dp, statusColor),
+                leading = { ClockStatusDot(isPaused = false, color = statusColor) }
+            )
+        }
+        return
+    }
 
     if (isClockedInHere) {
         // Clocked in to this job: solid status chip with the live time. The surface ring keeps it
@@ -121,6 +162,35 @@ fun ClockInButton(
                 label = snapshot.jobNumber,
                 elapsedMs = elapsedMs,
                 dotColor = statusColor
+            )
+        }
+    }
+}
+
+/**
+ * Clock-in button for screens without a [ClockInState] (older wiring): green "CLOCK IN" in the top
+ * bar, a horizontal strip button in the landscape header.
+ */
+@Composable
+fun LegacyClockInButton(isClockedInHere: Boolean, onClick: () -> Unit) {
+    val green = Color(0xFF38A169)
+    if (LocalKKCSideHeader.current) {
+        KKCStripButton(
+            label = if (isClockedInHere) "Clocked" else "Clock in",
+            secondLine = if (isClockedInHere) "in" else null,
+            onClick = onClick,
+            containerColor = green,
+            contentColor = Color.White
+        )
+    } else {
+        Button(
+            onClick = onClick,
+            colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = Color.White)
+        ) {
+            Text(
+                if (isClockedInHere) "● CLOCKED IN" else "CLOCK IN",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
             )
         }
     }

@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.zIndex
@@ -824,8 +825,66 @@ private fun KKCTabLabel(item: KKCTabItem, color: Color, iconSize: Dp, modifier: 
 data class KKCPillAction(
     val label: String,
     val onClick: () -> Unit,
-    val icon: ImageVector? = null
+    val icon: ImageVector? = null,
+    /** One-word label for narrow places (landscape header strip); null = first word of [label]. */
+    val shortLabel: String? = null
 )
+
+/**
+ * [KKCPillActionRow] for the landscape header strip: the same pills stacked one per row, each an
+ * icon over a one-word label, filling the strip's width. [trailingActions] follow after a gap.
+ */
+@Composable
+fun KKCPillActionColumn(
+    actions: List<KKCPillAction>,
+    modifier: Modifier = Modifier,
+    trailingActions: List<KKCPillAction> = emptyList(),
+    style: KKCPillStyle = rememberKKCPillStyle()
+) {
+    if (actions.isEmpty() && trailingActions.isEmpty()) return
+    val gap = 4.dp
+    KKCPillContainer(style = style, modifier = modifier.width(SideHeaderWidth - 8.dp)) {
+        Column(
+            modifier = Modifier.padding(gap),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            actions.forEach { KKCPillActionTile(it, style) }
+            if (actions.isNotEmpty() && trailingActions.isNotEmpty()) Spacer(Modifier.height(8.dp))
+            trailingActions.forEach { KKCPillActionTile(it, style) }
+        }
+    }
+}
+
+@Composable
+private fun KKCPillActionTile(action: KKCPillAction, style: KKCPillStyle) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .kkcPillIndicator(style)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClickLabel = action.label, onClick = action.onClick)
+    ) {
+        if (action.icon != null) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                tint = style.selectedText,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            text = action.shortLabel ?: action.label.substringBefore(' '),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = style.selectedText,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
 
 /**
  * A row of action buttons (open a PDF, print, ...) styled like the sliding control but with every
@@ -1065,14 +1124,22 @@ private fun KKCPillActionButton(
 @Composable
 fun KKCVerticalSlidingPillColumn(
     options: List<KKCPillOption>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Row (and pill) height; 48dp for touch-first places like the landscape side header. */
+    rowHeight: Dp = 30.dp,
+    /** Stretch to the parent's width instead of hugging the widest label. */
+    fillWidth: Boolean = false,
+    /** Draw each option's [KKCPillOption.icon] before its label. */
+    showIcons: Boolean = false,
+    /** Icon above a small centered label (narrow places like the landscape header strip). */
+    stacked: Boolean = false
 ) {
     if (options.isEmpty()) return
     val style = rememberKKCPillStyle()
     val lowEnd = LocalLowEndMode.current
     val selectedIndex = remember(options) { options.indexOfFirst { it.isSelected } }
-    val rowHeight = 30.dp
     val rowGap = 4.dp
+    val labelPad = if (stacked) 2.dp else 12.dp
     // Read only inside layout/draw lambdas, so the slide doesn't recompose the column each frame
     // (same approach as [KKCSlidingTabRow]).
     val pillTop = animateDpAsState(
@@ -1080,8 +1147,9 @@ fun KKCVerticalSlidingPillColumn(
         animationSpec = if (lowEnd.animationsDisabled) snap() else spring(dampingRatio = 1f, stiffness = 260f),
         label = "verticalPillTop"
     )
+    val largeRows = rowHeight >= 44.dp
     KKCPillContainer(style = style, modifier = modifier) {
-        Box(modifier = Modifier.width(IntrinsicSize.Max).padding(4.dp)) {
+        Box(modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(IntrinsicSize.Max)).padding(4.dp)) {
             if (selectedIndex >= 0) {
                 Box(
                     Modifier
@@ -1095,7 +1163,7 @@ fun KKCVerticalSlidingPillColumn(
                 options.forEachIndexed { idx, opt ->
                     val baseColor = if (opt.enabled) style.unselectedText else style.unselectedText.copy(alpha = 0.38f)
                     Box(
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = if (stacked) Alignment.Center else Alignment.CenterStart,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(rowHeight)
@@ -1108,22 +1176,22 @@ fun KKCVerticalSlidingPillColumn(
                     ) {
                         // Constant weight: a bolder active label would widen the widest row and
                         // make the whole column (and pill) jump on every switch.
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                        VerticalPillLabel(
+                            opt = opt,
                             color = baseColor,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            large = largeRows,
+                            showIcon = showIcons,
+                            stacked = stacked,
+                            modifier = Modifier.padding(horizontal = labelPad)
                         )
                         // On-pill copy clipped to the pill: the label changes color line by line
                         // as the pill slides over it.
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                        VerticalPillLabel(
+                            opt = opt,
                             color = style.selectedText,
-                            maxLines = 1,
+                            large = largeRows,
+                            showIcon = showIcons,
+                            stacked = stacked,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clearAndSetSemantics { }
@@ -1137,11 +1205,50 @@ fun KKCVerticalSlidingPillColumn(
                                         this@drawWithContent.drawContent()
                                     }
                                 }
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = labelPad)
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/** One vertical-pill label (optional icon + text) in [color]; same size in every state. */
+@Composable
+private fun VerticalPillLabel(
+    opt: KKCPillOption,
+    color: Color,
+    large: Boolean,
+    showIcon: Boolean,
+    stacked: Boolean = false,
+    modifier: Modifier
+) {
+    if (stacked) {
+        Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            opt.icon?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)) }
+            Text(
+                text = opt.label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1
+            )
+        }
+        return
+    }
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        val icon = opt.icon
+        if (showIcon && icon != null) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(if (large) 20.dp else 16.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = opt.label,
+            style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1
+        )
     }
 }

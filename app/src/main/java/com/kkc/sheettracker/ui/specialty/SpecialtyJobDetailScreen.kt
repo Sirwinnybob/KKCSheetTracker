@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.specialty
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.rememberLazySectionExpansions
 
 import com.kkc.sheettracker.ui.jobs.stationBarColor
@@ -26,7 +28,10 @@ import com.kkc.sheettracker.ui.components.icons.ReferencePlansIcon
 import com.kkc.sheettracker.ui.components.icons.ReferencePullsIcon
 import com.kkc.sheettracker.ui.components.icons.ReferenceView3DIcon
 import com.kkc.sheettracker.ui.components.icons.SpecialtyDoorPanelsIcon
+import com.kkc.sheettracker.ui.components.KKCHeaderTextButton
+import com.kkc.sheettracker.ui.components.KKCPillActionColumn
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
+import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -72,7 +77,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -374,10 +378,10 @@ internal fun SpecialtyJobDetailScreen(
     // Remembered so the row (a SubcomposeLayout) isn't handed new lists on every recomposition.
     val specialtyActions = remember(availability.hasClosetRods, onOpenDoorPanels, onOpenSawRipList, onOpenClosetRods, onOpenSplitView) {
         buildList {
-            add(KKCPillAction("Door Panels", onOpenDoorPanels, SpecialtyDoorPanelsIcon))
-            add(KKCPillAction("Rip List", onOpenSawRipList, HardwoodsRipIcon))
-            if (availability.hasClosetRods) add(KKCPillAction("Closet Rods", onOpenClosetRods, HardwoodsClosetRodIcon))
-            add(KKCPillAction("Split View", onOpenSplitView, ActionSplitViewIcon))
+            add(KKCPillAction("Door Panels", onOpenDoorPanels, SpecialtyDoorPanelsIcon, shortLabel = "Doors"))
+            add(KKCPillAction("Rip List", onOpenSawRipList, HardwoodsRipIcon, shortLabel = "Rip"))
+            if (availability.hasClosetRods) add(KKCPillAction("Closet Rods", onOpenClosetRods, HardwoodsClosetRodIcon, shortLabel = "Rods"))
+            add(KKCPillAction("Split View", onOpenSplitView, ActionSplitViewIcon, shortLabel = "Split"))
         }
     }
     val referenceActions = remember(availability, onOpenReferenceDocument, onOpenThreeD) {
@@ -394,6 +398,7 @@ internal fun SpecialtyJobDetailScreen(
         jobFolderName = jobFolderName,
         onOpenJobPacketDocument = onOpenJobPacketDocument
     )
+    val landscape = LocalLandscapeChrome.current
 
     val onToggleChecked: (SpecialtyResolvedItem, SpecialtyChecklistToggle, Boolean) -> Unit = toggle@{ resolved, toggle, next ->
         if (readOnly) return@toggle
@@ -455,15 +460,18 @@ internal fun SpecialtyJobDetailScreen(
 
     SharedTransitionLayout {
     Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
+    AppContentScaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             KKCTopAppBar(
                 title = {
-                    Text(
-                        jobFolderName,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    // Landscape: the job name heads the content; the strip holds the buttons.
+                    if (!landscape) {
+                        Text(
+                            jobFolderName,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -484,9 +492,10 @@ internal fun SpecialtyJobDetailScreen(
                         )
                     }
                     if (archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)) {
-                        TextButton(onClick = { showArchiveActionSheet = true }) {
-                            Text("Archive")
-                        }
+                        KKCHeaderTextButton(text = "Archive", onClick = { showArchiveActionSheet = true })
+                    }
+                    if (landscape) {
+                        KKCPillActionColumn(actions = specialtyActions, trailingActions = referenceActions + jobPacketActions)
                     }
                 },
                 )
@@ -499,6 +508,9 @@ internal fun SpecialtyJobDetailScreen(
                     .padding(padding)
                     .padding(top = 12.dp)
             ) {
+                if (landscape) {
+                    SpecialtyLandscapeTitle(jobFolderName, Modifier.padding(horizontal = 16.dp))
+                }
                 SpecialtySummary(
                     loadingText = summaryText.takeIf { showSummaryAsText },
                     done = completedItems,
@@ -507,14 +519,16 @@ internal fun SpecialtyJobDetailScreen(
                     readOnly = readOnly,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 )
-                // Same inset/height as the station pill row below it, so both bars line up full-width.
-                KKCPillActionRow(
-                    actions = specialtyActions,
-                    trailingActions = referenceActions + jobPacketActions,
-                    fillWidth = true,
-                    wrap = true,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                )
+                if (!landscape) {
+                    // Same inset/height as the station pill row below it, so both bars line up full-width.
+                    KKCPillActionRow(
+                        actions = specialtyActions,
+                        trailingActions = referenceActions + jobPacketActions,
+                        fillWidth = true,
+                        wrap = true,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                    )
+                }
                 // Same inline save-failure text the list shows (in addition to the snackbar).
                 toggleErrorMessage?.takeIf { it.isNotBlank() }?.let { message ->
                     SpecialtyChecklistError(message, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
@@ -565,8 +579,13 @@ internal fun SpecialtyJobDetailScreen(
                 .padding(padding),
             state = listState,
             // Clears the nav bar plus its "Add Item" decoration so the last section is fully visible.
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 172.dp)
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = appNavBottomPadding(172.dp))
         ) {
+            if (landscape) {
+                item(key = "job-title") {
+                    SpecialtyLandscapeTitle(jobFolderName)
+                }
+            }
             item(key = "summary") {
                 SpecialtySummary(
                     loadingText = summaryText.takeIf { showSummaryAsText },
@@ -578,14 +597,16 @@ internal fun SpecialtyJobDetailScreen(
                 )
             }
 
-            item(key = "actions") {
-                KKCPillActionRow(
-                    actions = specialtyActions,
-                    trailingActions = referenceActions + jobPacketActions,
-                    fillWidth = true,
-                    wrap = true,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
+            if (!landscape) {
+                item(key = "actions") {
+                    KKCPillActionRow(
+                        actions = specialtyActions,
+                        trailingActions = referenceActions + jobPacketActions,
+                        fillWidth = true,
+                        wrap = true,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                }
             }
 
             if (sheetRipItems.isNotEmpty()) {
@@ -2030,4 +2051,16 @@ internal fun SpecialtyQuantitySection(
             }
         }
     }
+}
+
+/** Landscape job name at the top of the content (the header strip holds only buttons). */
+@Composable
+private fun SpecialtyLandscapeTitle(jobFolderName: String, modifier: Modifier = Modifier) {
+    Text(
+        text = jobFolderName,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        maxLines = 2,
+        modifier = modifier.padding(bottom = 4.dp)
+    )
 }

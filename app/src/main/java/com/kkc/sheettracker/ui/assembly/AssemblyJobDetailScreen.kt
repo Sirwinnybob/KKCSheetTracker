@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.assembly
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.KKCPillAction
 import com.kkc.sheettracker.ui.components.KKCPillActionRow
 import com.kkc.sheettracker.ui.components.rememberJobPacketActions
@@ -21,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -88,7 +89,7 @@ fun AssemblyJobDetailScreen(
     }
     val totalItems = resolvedItems.size
 
-    Scaffold(
+    AppContentScaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             KKCTopAppBar(
@@ -117,7 +118,7 @@ fun AssemblyJobDetailScreen(
                 .fillMaxSize()
                 .padding(padding),
             state = listState,
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = appNavBottomPadding(112.dp)),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "summary") {

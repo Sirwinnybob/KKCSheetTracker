@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.specialty
 
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +92,7 @@ fun SpecialtyDashboardScreen(
     ) {
         LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = KKCSpacing.listContentHorizontal, top = KKCSpacing.listContentVertical, end = KKCSpacing.listContentHorizontal, bottom = 112.dp),
+        contentPadding = PaddingValues(start = KKCSpacing.listContentHorizontal, top = KKCSpacing.listContentVertical, end = KKCSpacing.listContentHorizontal, bottom = appNavBottomPadding(112.dp)),
         verticalArrangement = Arrangement.spacedBy(KKCSpacing.listItemSpacing)
     ) {
         item(key = "summary") {

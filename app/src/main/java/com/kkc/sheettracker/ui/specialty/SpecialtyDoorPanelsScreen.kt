@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.specialty
 
+import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -98,7 +99,7 @@ fun SpecialtyDoorPanelsScreen(
     }
     val selectedRows = selectedOption?.let { option -> viewModel.rowsByOption[option].orEmpty() }.orEmpty()
 
-    Scaffold(
+    AppContentScaffold(
         topBar = {
             KKCTopAppBar(
                 title = {
@@ -121,7 +122,7 @@ fun SpecialtyDoorPanelsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = KKCSpacing.screenHorizontal),
-            contentPadding = PaddingValues(top = KKCSpacing.listContentVertical, bottom = 112.dp),
+            contentPadding = PaddingValues(top = KKCSpacing.listContentVertical, bottom = appNavBottomPadding(112.dp)),
             verticalArrangement = Arrangement.spacedBy(KKCSpacing.m)
         ) {
             item(key = "job-title") {
