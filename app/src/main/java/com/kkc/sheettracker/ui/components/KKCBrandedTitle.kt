@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
@@ -62,18 +63,20 @@ internal fun resolveBrandedTitleKind(header: KKCThemeHeaderTokens): BrandedTitle
 fun KKCBrandedTitle(modifier: Modifier = Modifier) {
     val kind = resolveBrandedTitleKind(LocalKKCThemeTokens.current.header)
     if (LocalKKCSideHeader.current) {
-        // Landscape header strip (72dp): logo on top, the badge underneath turned 90 degrees so it
-        // runs down the strip instead of widening it.
+        // Landscape header strip (72dp): the KK logo at the top with the team badge directly below,
+        // reading normally (not turned), small, and capped to the strip's width. A text badge's
+        // font shrinks to fit the strip (owner: read normally, smaller).
         Column(
             modifier = modifier.kkcTopBarItem("branded-title"),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             BrandedTitleParts(
                 kind = kind,
-                logoHeight = 28.dp,
-                badgeHeight = 24.dp,
-                gap = { Spacer(Modifier.height(8.dp)) },
-                badgeModifier = Modifier.rotatedVertical()
+                logoHeight = 30.dp,
+                badgeHeight = 32.dp,
+                gap = { Spacer(Modifier.height(6.dp)) },
+                badgeModifier = Modifier.widthIn(max = SideStripItemWidth),
+                compactText = true
             )
         }
         return
@@ -89,12 +92,23 @@ private fun BrandedTitleParts(
     logoHeight: androidx.compose.ui.unit.Dp,
     badgeHeight: androidx.compose.ui.unit.Dp,
     gap: @Composable () -> Unit,
-    /** Applied to a text badge (the strip turns it 90 degrees); an image badge is capped to the strip instead. */
-    badgeModifier: Modifier? = null
+    /** Applied to the badge (the landscape strip caps it to the strip's width). */
+    badgeModifier: Modifier? = null,
+    /** Landscape strip: a small text badge, font shrunk to fit the strip ([stripBadgeFontSizeSp]). */
+    compactText: Boolean = false
 ) {
     val tokens = LocalKKCThemeTokens.current
     val header = tokens.header
     val textBadgeModifier = badgeModifier ?: Modifier
+    val badgeLabel = header.badgeText.orEmpty().uppercase()
+    val badgeTextStyle = if (compactText) {
+        MaterialTheme.typography.labelSmall.copy(
+            fontSize = stripBadgeFontSizeSp(badgeLabel).sp,
+            lineHeight = (stripBadgeFontSizeSp(badgeLabel) + 2f).sp
+        )
+    } else {
+        MaterialTheme.typography.titleMedium
+    }
     run {
         val surface = MaterialTheme.colorScheme.surface
         val headerColor = MaterialTheme.colorScheme.primary
@@ -117,7 +131,8 @@ private fun BrandedTitleParts(
                     model = File(header.badgeLogoPath!!),
                     contentDescription = "Team logo",
                     imageLoader = imageLoader,
-                    modifier = Modifier.height(badgeHeight).then(if (badgeModifier != null) Modifier.widthIn(max = 60.dp) else Modifier)
+                    // Landscape strip: [badgeModifier] caps the upright flag to the strip's width.
+                    modifier = (badgeModifier ?: Modifier).height(badgeHeight)
                 )
             }
             BrandedTitleKind.TEXT -> {
@@ -131,15 +146,17 @@ private fun BrandedTitleParts(
                     }
                     Box(
                         modifier = textBadgeModifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(if (compactText) 6.dp else 8.dp))
                             .background(boldGradientBrush(palette))
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                            .padding(horizontal = if (compactText) 5.dp else 10.dp, vertical = if (compactText) 2.dp else 3.dp)
                     ) {
                         Text(
-                            text = header.badgeText!!.uppercase(),
+                            text = badgeLabel,
                             color = textColor,
                             fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            maxLines = 1,
+                            softWrap = false,
+                            style = badgeTextStyle.copy(
                                 shadow = Shadow(
                                     color = shadowColor,
                                     offset = Offset(0f, 1f),
@@ -150,10 +167,12 @@ private fun BrandedTitleParts(
                     }
                 } else {
                     Text(
-                        text = header.badgeText!!.uppercase(),
+                        text = badgeLabel,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = badgeTextStyle,
                         modifier = textBadgeModifier
                     )
                 }
@@ -161,6 +180,16 @@ private fun BrandedTitleParts(
             BrandedTitleKind.DEFAULT -> Unit
         }
     }
+}
+
+/**
+ * Font size (sp) for a text badge in the landscape header strip: small, and smaller still for
+ * long names so the badge reads normally within the strip's ~54dp of text width.
+ */
+internal fun stripBadgeFontSizeSp(label: String): Float {
+    val chars = label.length.coerceAtLeast(1)
+    // Bold caps run about 0.68em wide.
+    return (54f / (chars * 0.68f)).coerceIn(7f, 11f)
 }
 
 /**

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import com.kkc.sheettracker.ui.components.KKCPillContainer
+import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.ui.components.KKCSlidingTabRow
 import com.kkc.sheettracker.ui.components.KKCTabItem
 import com.kkc.sheettracker.ui.components.rememberKKCPillStyle
@@ -653,7 +654,7 @@ fun SupplyDashboardScreen(
                             initialBuiltColumns = 4,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = 12.dp, bottom = 120.dp),
+                                .padding(top = 12.dp, bottom = appNavBottomPadding(120.dp)),
                             scrollModifier = Modifier.nestedScroll(boardEdgeConnection)
                         ) { categoryId, placed ->
                             val category = categoriesById.getValue(categoryId)
@@ -1232,7 +1233,8 @@ private fun UpdatesPage(
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(bottom = 160.dp),
+        // Clears the floating bottom navbar in portrait; landscape has the side rail instead.
+        contentPadding = PaddingValues(bottom = appNavBottomPadding(160.dp)),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "overview-attention") {
@@ -1556,7 +1558,8 @@ private fun NeedsAttentionPage(
     // Lazy: only tier sections on screen are composed (cards inside an open section stay eager).
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(bottom = 160.dp),
+        // Clears the floating bottom navbar in portrait; landscape has the side rail instead.
+        contentPadding = PaddingValues(bottom = appNavBottomPadding(160.dp)),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(tierGroups, key = { (tier, _) -> tier.title }) { (tier, tierItems) ->
@@ -1723,7 +1726,8 @@ private fun ToOrderPage(
     val sections = remember(groups, collapsedJobIds) { buildToOrderJobSections(groups, collapsedJobIds) }
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(bottom = 160.dp),
+        // Clears the floating bottom navbar in portrait; landscape has the side rail instead.
+        contentPadding = PaddingValues(bottom = appNavBottomPadding(160.dp)),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(sections, key = { it.group.folderName }) { section ->

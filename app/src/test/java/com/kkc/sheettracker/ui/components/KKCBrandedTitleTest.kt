@@ -55,6 +55,14 @@ class KKCBrandedTitleTest {
     }
 
     @Test
+    fun stripBadgeIsSmallAndShrinksForLongNames() {
+        assertEquals(11f, stripBadgeFontSizeSp("DUCKS"), 0.01f)
+        val long = stripBadgeFontSizeSp("SEAHAWKS")
+        assert(long < 11f && long >= 7f) { "long name font $long" }
+        assertEquals(7f, stripBadgeFontSizeSp("A VERY LONG TEAM NAME"), 0.01f)
+    }
+
+    @Test
     fun defaultLogoIsWhiteOnSaturatedDarkHeader() {
         assertEquals(Color.White, defaultLogoTint(Color(0xFF0B3D91)))
     }

@@ -8,6 +8,7 @@ import com.kkc.sheettracker.ui.theme.kkcZebraTint
 import com.kkc.sheettracker.ui.components.rememberKKCPillStyle
 import com.kkc.sheettracker.ui.components.KKCPillOption
 import com.kkc.sheettracker.ui.components.KKCSlidingPillRow
+import com.kkc.sheettracker.ui.components.LocalLandscapeChrome
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -77,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +101,12 @@ import java.io.File
  * Data comes from [MoldingLibraryRepository], which reads the cache Hours Tracker publishes
  * under `.metadata/moldings_cache/` — this screen never writes anything.
  */
+internal const val MOLDING_PREFS = "kkc_ui_prefs"
+internal const val MOLDING_SHOW_MEASUREMENTS_KEY = "molding_show_measurements"
+
+/** Narrowest molding card; the grid fits as many per row as the width allows. */
+internal val MoldingCardMinWidth = 180.dp
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MoldingListScreen(
@@ -113,7 +121,19 @@ fun MoldingListScreen(
 
     var library by remember { mutableStateOf(MoldingLibrary()) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
-    var showMeasurements by remember { mutableStateOf(false) }
+    // The Measurements switch is remembered on this tablet across visits and restarts.
+    val prefsContext = LocalContext.current
+    val uiPrefs = remember(prefsContext) {
+        prefsContext.getSharedPreferences(MOLDING_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var showMeasurements by remember {
+        mutableStateOf(uiPrefs.getBoolean(MOLDING_SHOW_MEASUREMENTS_KEY, false))
+    }
+    val setShowMeasurements: (Boolean) -> Unit = { on ->
+        showMeasurements = on
+        uiPrefs.edit().putBoolean(MOLDING_SHOW_MEASUREMENTS_KEY, on).apply()
+    }
+    val landscape = LocalLandscapeChrome.current
     var usageCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var searchQuery by remember { mutableStateOf(TextFieldValue("")) }
     var expandedItem by remember { mutableStateOf<MoldingLibraryItem?>(null) }
@@ -213,30 +233,48 @@ fun MoldingListScreen(
                             }
                         },
                         actions = {
-                            Text("Measurements", modifier = Modifier.padding(end = 4.dp))
-                            Switch(checked = showMeasurements, onCheckedChange = { showMeasurements = it })
+                            // Landscape: the switch sits beside the category slider instead.
+                            if (!landscape) {
+                                Text("Measurements", modifier = Modifier.padding(end = 4.dp))
+                                Switch(checked = showMeasurements, onCheckedChange = setShowMeasurements)
+                            }
                         }
                     )
                 }
             ) {
 
-                if (library.categories.isNotEmpty()) {
-                    Box(
+                if (library.categories.isNotEmpty() || landscape) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = appNavSidePadding())
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        KKCSlidingPillRow(
-                            options = library.categories.map { category ->
-                                KKCPillOption(
-                                    label = category,
-                                    isSelected = category == selectedCategory,
-                                    onClick = { selectedCategory = category }
+                        if (library.categories.isNotEmpty()) {
+                            Box(Modifier.weight(1f)) {
+                                KKCSlidingPillRow(
+                                    options = library.categories.map { category ->
+                                        KKCPillOption(
+                                            label = category,
+                                            isSelected = category == selectedCategory,
+                                            onClick = { selectedCategory = category }
+                                        )
+                                    },
+                                    fillWidth = true
                                 )
-                            },
-                            fillWidth = true
-                        )
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        if (landscape) {
+                            Text(
+                                "Measurements",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(start = 16.dp, end = 8.dp)
+                            )
+                            Switch(checked = showMeasurements, onCheckedChange = setShowMeasurements)
+                        }
                     }
                 }
 
@@ -249,10 +287,11 @@ fun MoldingListScreen(
 
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = listBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    // As many compact cards per row as fit: ~4 in portrait, ~6 in landscape.
+                    columns = GridCells.Adaptive(MoldingCardMinWidth),
+                    contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = listBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize().padding(end = appNavSidePadding())
                 ) {
                     if (isCrownBrowse) {
@@ -277,8 +316,6 @@ fun MoldingListScreen(
                                         // Cards fade in/out as the section opens/closes and the rest
                                         // of the grid glides into place.
                                         modifier = Modifier.animateItem(),
-                                        // Two cards per row, so stripe by row rather than by card.
-                                        zebraIndex = index / 2,
                                         item = item,
                                         repository = repository,
                                         svgImageLoader = svgImageLoader,
@@ -296,7 +333,6 @@ fun MoldingListScreen(
                         itemsIndexed(visible, key = { _, it -> it.id }) { index, item ->
                             MoldingCard(
                                 modifier = Modifier.animateItem(),
-                                zebraIndex = index / 2,
                                 item = item,
                                 repository = repository,
                                 svgImageLoader = svgImageLoader,
@@ -353,7 +389,6 @@ fun MoldingListScreen(
 @Composable
 private fun MoldingCard(
     modifier: Modifier = Modifier,
-    zebraIndex: Int = 0,
     item: MoldingLibraryItem,
     repository: MoldingLibraryRepository,
     svgImageLoader: ImageLoader,
@@ -377,19 +412,20 @@ private fun MoldingCard(
 
     val isDark = isDarkPreview
     val previewBgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
 
+    // Compact card so a screen holds several rows: profile, then name and use count.
     Surface(
         shape = cardShape,
-        color = kkcZebraTint(zebraIndex).compositeOver(MaterialTheme.colorScheme.surface),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = 2.dp,
+        shadowElevation = 1.dp,
         modifier = modifier
             .fillMaxWidth()
             .clickable { onClick() }
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(8.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -401,7 +437,7 @@ private fun MoldingCard(
             ) {
                 val baseImageModifier = Modifier
                     .fillMaxSize()
-                    .padding(8.dp)
+                    .padding(6.dp)
 
                 val imageModifier = if (sharedTransitionScope != null) {
                     with(sharedTransitionScope) {
@@ -424,31 +460,22 @@ private fun MoldingCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = item.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
-            ) {
-                Text(
-                    text = "Used on $usageCount jobs",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+            Text(
+                text = "Used on $usageCount job${if (usageCount == 1) "" else "s"}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
     }
 }
