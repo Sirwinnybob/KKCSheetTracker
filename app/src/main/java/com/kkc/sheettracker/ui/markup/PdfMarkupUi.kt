@@ -198,7 +198,7 @@ private fun PdfMarkupRailPanel(
     val selectedFill = MaterialTheme.colorScheme.primaryContainer
     // Fixed narrow width: one control per row down the rail's 76dp column.
     Column(
-        modifier = Modifier.width(68.dp),
+        modifier = Modifier.width(64.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

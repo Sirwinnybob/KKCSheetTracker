@@ -271,6 +271,8 @@ internal fun SideStripStack(
         val stripW = constraints.maxWidth
         val totalH = constraints.maxHeight
         val gap = 6.dp.roundToPx()
+        // dp-to-px rounding can make an item sized for the strip a pixel wider than it.
+        val tolerance = 2.dp.roundToPx()
 
         class Item(val placeable: Placeable, val rotated: Boolean) {
             val thickness get() = if (rotated) placeable.height else placeable.width
@@ -278,7 +280,8 @@ internal fun SideStripStack(
         }
         fun measure(m: Measurable, maxLength: Int): Item {
             val p = m.measure(Constraints(maxWidth = maxLength.coerceAtLeast(0), maxHeight = maxLength.coerceAtLeast(0)))
-            return Item(p, rotated = p.width > stripW)
+            // Turn only items that are wide and flat; a tall column (already vertical) never turns.
+            return Item(p, rotated = p.width > stripW + tolerance && p.width > p.height)
         }
 
         val actionItems = actionMeasurables.map { measure(it, totalH) }.filter { it.placeable.width > 0 && it.placeable.height > 0 }

@@ -96,8 +96,8 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   for a Column-with-header screen) with `KKCTopAppBar`; a screen with its own material TopAppBar
   uses `KKCAdaptiveTopAppBar`. The strip (`KKCSideHeader`): back, title, actions one under
   another, then clock ("1:35" over "PM"), battery, settings at the foot. `SideStripStack`
-  measures each title/action once and turns anything wider than the strip 90 degrees (text titles,
-  "Manage code", chip rows). Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
+  measures each title/action once and turns anything wider than the strip and wider than tall 90
+  degrees (text titles, "Manage code", chip rows); an already-vertical panel never turns. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
   a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with
   the badge turned upright, `TopBarClock` defers to the footer clock. Actions must not use
   `fillMaxWidth` (it would measure as the strip's whole height).
