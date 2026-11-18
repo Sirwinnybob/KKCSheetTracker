@@ -82,6 +82,9 @@ private val SupplyModalEnter: EnterTransition =
 private val SupplyModalExit: ExitTransition =
     fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.98f) + slideOutVertically(tween(120)) { it / 24 }
 
+/** Widest a Supply-style modal gets (landscape); narrower screens fill their width. */
+internal val SupplyModalMaxWidth = 880.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupplyModalFrame(
@@ -130,9 +133,12 @@ fun SupplyModalFrame(
             ) {
                 val modalBgColor = if (LocalKKCIsDarkTheme.current) Color(0xFF1B2028) else Color(0xFFFFFFFF)
                 Surface(
+                    // Cap first, then fill: fillMaxWidth() first fixes the width to the whole
+                    // screen and a later widthIn can no longer shrink it (landscape modals ran
+                    // ~1280dp wide). Portrait (~790dp) still fills.
                     modifier = modifier
+                        .widthIn(max = SupplyModalMaxWidth)
                         .fillMaxWidth()
-                        .widthIn(max = 1040.dp)
                         .then(
                             if (wrapContentHeight) Modifier.heightIn(max = maxModalHeight)
                             else Modifier.fillMaxHeight(0.92f)
