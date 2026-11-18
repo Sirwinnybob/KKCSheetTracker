@@ -10,6 +10,7 @@ import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.layout.Layout
@@ -292,6 +293,17 @@ fun SupplyDashboardScreen(
         }
     }
 
+    // Overview: jump to a utility tab by type (its pager page is its index in supplyTabs).
+    val overviewLowEnd = LocalLowEndMode.current
+    fun openUtilityTab(type: SupplyTabType) {
+        val index = supplyTabs.indexOfFirst { it.type == type }
+        if (index < 0) return
+        scope.launch {
+            if (overviewLowEnd.animationsDisabled) pagerState.scrollToPage(index)
+            else pagerState.animateScrollToPage(index)
+        }
+    }
+
     val specialtyStore = remember(basePath, tabletId) {
         SpecialtyProgressStore(File(basePath), tabletId, readOnly = false)
     }
@@ -305,6 +317,8 @@ fun SupplyDashboardScreen(
     // Starts true: the scan is deferred (below), and the page should show a spinner, not
     // "Nothing to order", until it has run.
     var toOrderLoading by remember { mutableStateOf(true) }
+    val overviewToOrder = remember(toOrderGroups) { supplyOverviewToOrder(toOrderGroups) }
+    val overviewAttention = remember(items) { supplyOverviewAttention(items) }
     var editingToOrderItem by remember { mutableStateOf<Pair<String, SpecialtyResolvedItem>?>(null) }
     // Cross-job scan (~2s on a tablet). Deferred until the first item load finishes so it doesn't
     // compete with the board/items I/O that the user is actually waiting on.
@@ -665,7 +679,13 @@ fun SupplyDashboardScreen(
                                     subscriptionManager = subscriptionManager,
                                     onOpenItem = ::openDetailModal,
                                     reloadUpdates = { scope.launch { reloadUpdates() } },
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier.fillMaxSize(),
+                                    attentionItems = overviewAttention,
+                                    toOrderItems = overviewToOrder,
+                                    toOrderLoading = toOrderLoading,
+                                    onOpenNeedsAttention = { openUtilityTab(SupplyTabType.NeedsAttention) },
+                                    onOpenToOrder = { openUtilityTab(SupplyTabType.ToOrder) },
+                                    onLongPress = { item -> statusSheetItem = item }
                                 )
                                 SupplyTabType.NeedsAttention -> NeedsAttentionPage(
                                     items = items,
@@ -1199,30 +1219,94 @@ private fun UpdatesPage(
     subscriptionManager: SupplySubscriptionManager,
     onOpenItem: (String) -> Unit,
     reloadUpdates: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Overview (layout refresh): what needs doing, inline, ahead of the update feed.
+    attentionItems: List<SupplyItem> = emptyList(),
+    toOrderItems: List<Pair<ToOrderGroup, SpecialtyResolvedItem>> = emptyList(),
+    toOrderLoading: Boolean = false,
+    onOpenNeedsAttention: () -> Unit = {},
+    onOpenToOrder: () -> Unit = {},
+    onLongPress: (SupplyItem) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val categoryMap = remember(categories) { categories.associateBy { it.id } }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(bottom = 160.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            DashboardSurfaceCard(accent = if (notifications.isEmpty()) DashboardAccent.NEUTRAL else DashboardAccent.INFO) {
-                DashboardSectionHeader(
-                    title = "Updates",
-                    subtitle = if (notifications.isEmpty()) {
-                        "No active notifications right now."
-                    } else {
-                        "${notifications.size} update${if (notifications.size == 1) "" else "s"} across subscribed items"
-                    }
-                )
-                if (notifications.isEmpty()) {
+        item(key = "overview-attention") {
+            OverviewSectionCard(
+                title = "Needs attention",
+                countLabel = if (attentionItems.isEmpty()) "All clear" else "${attentionItems.size} item${if (attentionItems.size == 1) "" else "s"}",
+                accent = if (attentionItems.isEmpty()) DashboardAccent.NEUTRAL else DashboardAccent.DANGER,
+                actionLabel = "Open tab",
+                onAction = onOpenNeedsAttention
+            ) {
+                attentionItems.take(OVERVIEW_ROW_LIMIT).forEach { item ->
+                    OverviewRow(
+                        title = item.name,
+                        subtitle = categoryMap[item.categoryId]?.name,
+                        status = item.status,
+                        onClick = { onOpenItem(item.id) },
+                        onLongClick = { onLongPress(item) }
+                    )
+                }
+                if (attentionItems.size > OVERVIEW_ROW_LIMIT) {
+                    OverviewMoreRow("${attentionItems.size - OVERVIEW_ROW_LIMIT} more", onNeedsMore = onOpenNeedsAttention)
+                }
+            }
+        }
+        item(key = "overview-to-order") {
+            OverviewSectionCard(
+                title = "To order",
+                countLabel = when {
+                    toOrderLoading && toOrderItems.isEmpty() -> "Loading…"
+                    toOrderItems.isEmpty() -> "Nothing to order"
+                    else -> "${toOrderItems.size} item${if (toOrderItems.size == 1) "" else "s"}"
+                },
+                accent = if (toOrderItems.isEmpty()) DashboardAccent.NEUTRAL else DashboardAccent.WARNING,
+                actionLabel = "Open tab",
+                onAction = onOpenToOrder
+            ) {
+                toOrderItems.take(OVERVIEW_ROW_LIMIT).forEach { (group, resolved) ->
+                    OverviewRow(
+                        title = resolved.item.name,
+                        subtitle = listOf(group.jobNumber, group.jobName).filter { it.isNotBlank() }.joinToString(" · "),
+                        status = "NOT ORDERED",
+                        onClick = onOpenToOrder
+                    )
+                }
+                if (toOrderItems.size > OVERVIEW_ROW_LIMIT) {
+                    OverviewMoreRow("${toOrderItems.size - OVERVIEW_ROW_LIMIT} more", onNeedsMore = onOpenToOrder)
+                }
+            }
+        }
+        item(key = "overview-updates") {
+            if (notifications.isEmpty()) {
+                // Nothing to act on: one quiet line instead of a whole card.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Subscribe to items or categories to receive updates here.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "None right now · subscribe to items or categories to get updates here.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                DashboardSurfaceCard(accent = DashboardAccent.INFO) {
+                    DashboardSectionHeader(
+                        title = "Updates",
+                        subtitle = "${notifications.size} update${if (notifications.size == 1) "" else "s"} across subscribed items"
                     )
                 }
             }
@@ -1296,6 +1380,74 @@ private fun UpdatesPage(
                 }
             }
         }
+    }
+}
+
+private const val OVERVIEW_ROW_LIMIT = 5
+
+/** Overview section: header with count and a jump to the full tab, then a few compact rows. */
+@Composable
+private fun OverviewSectionCard(
+    title: String,
+    countLabel: String,
+    accent: DashboardAccent,
+    actionLabel: String,
+    onAction: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    DashboardSurfaceCard(accent = accent) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DashboardSectionHeader(title = title, subtitle = countLabel, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 44.dp)) { Text(actionLabel) }
+        }
+        Column { content() }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun OverviewRow(
+    title: String,
+    subtitle: String?,
+    status: String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            val baseColor = supplyStatusColor(SUPPLY_STATUS_PRIORITY[status.uppercase()] ?: 99)
+            val (chipBg, chipText) = getSoftStatusColors(status, baseColor)
+            StatusChip(text = status.uppercase(), backgroundColor = chipBg, contentColor = chipText)
+        }
+    }
+}
+
+@Composable
+private fun OverviewMoreRow(label: String, onNeedsMore: () -> Unit) {
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        TextButton(onClick = onNeedsMore, modifier = Modifier.heightIn(min = 44.dp)) { Text(label) }
     }
 }
 

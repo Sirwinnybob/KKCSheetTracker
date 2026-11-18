@@ -91,6 +91,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import com.kkc.sheettracker.ui.components.LocalLowEndMode
+import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -333,6 +342,8 @@ internal fun SpecialtyJobDetailScreen(
         readOnly -> "$completedItems / $totalItems items complete (read-only)"
         else -> "$completedItems / $totalItems items complete"
     }
+    // While loading, the plain text says so; once there are items, the shared summary line shows.
+    val showSummaryAsText = resolvedItems.isEmpty()
 
     val navBarDeco = LocalNavBarDecoration.current
     LaunchedEffect(Unit) {
@@ -488,10 +499,12 @@ internal fun SpecialtyJobDetailScreen(
                     .padding(padding)
                     .padding(top = 12.dp)
             ) {
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SpecialtySummary(
+                    loadingText = summaryText.takeIf { showSummaryAsText },
+                    done = completedItems,
+                    total = totalItems,
+                    stationCount = sections.size,
+                    readOnly = readOnly,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 )
                 // Same inset/height as the station pill row below it, so both bars line up full-width.
@@ -555,10 +568,12 @@ internal fun SpecialtyJobDetailScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 172.dp)
         ) {
             item(key = "summary") {
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SpecialtySummary(
+                    loadingText = summaryText.takeIf { showSummaryAsText },
+                    done = completedItems,
+                    total = totalItems,
+                    stationCount = sections.size,
+                    readOnly = readOnly,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
             }
@@ -593,7 +608,8 @@ internal fun SpecialtyJobDetailScreen(
                                 sectionId = SPECIALTY_VIEWER_SECTION_ID_SHEET_RIPS
                             )
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        showPill = false
                     )
                 }
 
@@ -665,7 +681,8 @@ internal fun SpecialtyJobDetailScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             tintColor = sectionTint,
-                            icon = specialtySectionIcon(section.id)
+                            icon = specialtySectionIcon(section.id),
+                            showPill = false
                         )
                     }
 
@@ -736,7 +753,9 @@ internal fun SpecialtyJobDetailScreen(
                                     onCheckedChange = { toggle, next -> onToggleChecked(resolved, toggle, next) },
                                     readOnly = readOnly,
                                     collapseWhenComplete = true,
-                                    handoff = handoffFlags.uiFor(handoffFlagRef(resolved.item))
+                                    handoff = handoffFlags.uiFor(handoffFlagRef(resolved.item)),
+                                    sectionStation = section.id.takeUnless { it == SPECIALTY_VIEWER_SECTION_ID_OTHER },
+                                    tintColor = sectionTint
                                 )
                             }
                         }
@@ -952,84 +971,6 @@ private fun SpecialtySectionHeader(
     }
 }
 @Composable
-private fun CompactSpecialtyProgressCard(
-    title: String,
-    subtitle: String,
-    fraction: Float,
-    segmentedStatusCounts: StatusCounts,
-    headerLeading: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-    headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-    inlineContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-    progressColor: Color = MaterialTheme.colorScheme.primary,
-) {
-    StatusBorderedCard(
-        status = specialtyCardStatus(segmentedStatusCounts, fraction),
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 2.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 9.dp)
-                .animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    headerLeading()
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    headerActions()
-                }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                        shape = MaterialTheme.shapes.extraLarge
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .background(progressColor, MaterialTheme.shapes.extraLarge)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                inlineContent()
-            }
-        }
-    }
-}
-@Composable
 internal fun SpecialtyChecklistRow(
     resolved: SpecialtyResolvedItem,
     toggles: List<SpecialtyChecklistToggle>,
@@ -1047,7 +988,11 @@ internal fun SpecialtyChecklistRow(
     readOnly: Boolean = false,
     /** Shrinks a fully checked item to its checkbox(es) and name so open items stand out; tap to expand. */
     collapseWhenComplete: Boolean = false,
-    handoff: HandoffItemUi? = null
+    handoff: HandoffItemUi? = null,
+    /** The station section this row is listed under; other stations show as "also in …". */
+    sectionStation: String? = null,
+    /** Station color for the card's faint wash and the check outlines; null = neutral. */
+    tintColor: Color? = null
 ) {
     val item = resolved.item
     val title = specialtyItemTitle(item.cabinetLabel, item.cabinetNumbers, item.name)
@@ -1063,7 +1008,8 @@ internal fun SpecialtyChecklistRow(
                 inFlightUpdates = inFlightUpdates,
                 onCheckedChange = onCheckedChange,
                 onExpand = { expandedWhenComplete = true },
-                readOnly = readOnly
+                readOnly = readOnly,
+                accent = tintColor
             )
         }
         return
@@ -1071,144 +1017,225 @@ internal fun SpecialtyChecklistRow(
     val completionKeys = completionKeysForItem(item)
     val totalSteps = completionKeys.size.coerceAtLeast(1)
     val completedSteps = toggles.count { it.checked }.coerceAtMost(totalSteps)
-    val fraction = if (totalSteps <= 0) 0f else completedSteps.toFloat() / totalSteps.toFloat()
-    val statusCounts = StatusCounts(
-        total = totalSteps,
-        complete = completedSteps,
-        bad = 0,
-        skipped = 0,
-        notStarted = (totalSteps - completedSteps).coerceAtLeast(0)
-    )
     val orderedStations = remember(item.stations, stationOrder) {
         orderSpecialtyStations(item.stations, stationOrder)
     }
+    val meta = specialtyItemMetaLine(completedSteps, totalSteps, orderedStations, sectionStation)
 
-    CompactSpecialtyProgressCard(
-        title = title,
-        subtitle = "$completedSteps/$totalSteps steps complete",
-        fraction = fraction,
-        // Items tagged for a single station take that station's color; multi-station items stay primary.
-        progressColor = orderedStations.singleOrNull()?.let { stationBarColor(it.name) }
-            ?: MaterialTheme.colorScheme.primary,
-        segmentedStatusCounts = statusCounts,
-        headerLeading = {
-            SpecialtyToggleCheckboxes(
-                title = title,
-                toggles = toggles,
-                inFlightUpdates = inFlightUpdates,
-                onCheckedChange = onCheckedChange,
-                readOnly = readOnly
-            )
-        },
-        headerActions = {
-            if (!readOnly) IconButton(
-                onClick = { onEditItem?.invoke(item) },
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = "Edit item",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
+    // Layout refresh (kkc-layout-direction): quiet step checks above the name, one meta line,
+    // View + an overflow menu (Edit / Delete) instead of a red trash can on every item.
+    SpecialtyItemCard(tintColor = tintColor) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val hasChecksRow = toggles.isNotEmpty() || toggles.isEmpty() && orderedStations.isNotEmpty() ||
+                    item.category == com.kkc.sheettracker.data.models.SpecialtyItemCategory.TO_ORDER
+                if (hasChecksRow) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.offset(x = (-6).dp)
+                    ) {
+                        SpecialtyInlineChecks(
+                            title = title,
+                            toggles = toggles,
+                            inFlightUpdates = inFlightUpdates,
+                            onCheckedChange = onCheckedChange,
+                            readOnly = readOnly,
+                            accent = tintColor
+                        )
+                        // Station checkboxes already name each station, so the chips only show when
+                        // there is nothing to check.
+                        if (toggles.isEmpty()) orderedStations.forEach { station ->
+                            val chip = stationChipSpec(station)
+                            StatusChip(text = chip.label, backgroundColor = chip.background, contentColor = chip.content)
+                        }
+                        if (item.category == com.kkc.sheettracker.data.models.SpecialtyItemCategory.TO_ORDER) {
+                            StatusChip(
+                                text = "To Order",
+                                backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            if (!readOnly) IconButton(
-                onClick = { onDeleteItem?.invoke(item.id) },
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "Delete item",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
-            if (item.cabinetNumbers.isNotEmpty() && onJumpToCabinet != null) {
-                Button(
-                    onClick = { onJumpToCabinet(item.cabinetNumbers.first()) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 32.dp)
-                ) {
-                    Text("View", style = MaterialTheme.typography.labelSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (item.cabinetNumbers.isNotEmpty() && onJumpToCabinet != null) {
+                    FilledTonalButton(
+                        onClick = { onJumpToCabinet(item.cabinetNumbers.first()) },
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) { Text("View", style = MaterialTheme.typography.labelLarge) }
+                }
+                if (onOpenWing != null) {
+                    FilledTonalButton(
+                        onClick = { onOpenWing(item) },
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) { Text("View 3D", style = MaterialTheme.typography.labelLarge) }
+                }
+                if (!readOnly && (onEditItem != null || onDeleteItem != null)) {
+                    SpecialtyItemOverflowMenu(
+                        title = title,
+                        onEdit = onEditItem?.let { edit -> { edit(item) } },
+                        onDelete = onDeleteItem?.let { delete -> { delete(item.id) } }
+                    )
                 }
             }
-            if (onOpenWing != null) {
-                Button(
-                    onClick = { onOpenWing(item) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 32.dp)
-                ) {
-                    Text("View 3D", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            if (item.category == com.kkc.sheettracker.data.models.SpecialtyItemCategory.TO_ORDER) {
-                StatusChip(
-                    text = "To Order",
-                    backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-            }
-            // Station checkboxes already name each station (and the section header names a
-            // single-station row), so the chips only show when there is nothing to check.
-            if (toggles.isEmpty()) orderedStations.forEach { station ->
-                val chip = stationChipSpec(station)
-                StatusChip(
-                    text = chip.label,
-                    backgroundColor = chip.background,
-                    contentColor = chip.content
-                )
-            }
-        },
-        inlineContent = {
-            handoff?.let { HandoffTruckChip(it) }
-            SpecialtyItemDetails(
-                item = item,
-                onPatchDims = onPatchDims,
-                basePath = basePath,
-                jobFolderName = jobFolderName,
-                saving = toggles.any { toggle -> !isToggleEnabled(toggle.controlId, inFlightUpdates) },
-                readOnly = readOnly
-            )
         }
-    )
+        // Delivery handoff and dims/material share one line instead of stacking.
+        // Skipped entirely when neither has content so the card leaves no blank gap.
+        val saving = toggles.any { toggle -> !isToggleEnabled(toggle.controlId, inFlightUpdates) }
+        if (handoff != null || specialtyItemHasDetails(item, saving)) Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            handoff?.let { HandoffTruckChip(it) }
+            Box(modifier = Modifier.weight(1f)) {
+                SpecialtyItemDetails(
+                    item = item,
+                    onPatchDims = onPatchDims,
+                    basePath = basePath,
+                    jobFolderName = jobFolderName,
+                    saving = saving,
+                    readOnly = readOnly
+                )
+            }
+        }
+    }
 }
 
-/** One checkbox per completion toggle (with a station label when the item has several). */
+/** "0/3 steps · also in Hardwoods" — the stations other than the section it is listed under. */
+internal fun specialtyItemMetaLine(
+    completedSteps: Int,
+    totalSteps: Int,
+    orderedStations: List<SpecialtyStation>,
+    sectionStation: String?
+): String {
+    val others = if (sectionStation == null) emptyList()
+        else orderedStations.filter { it.name != sectionStation }.map(::stationFilterLabel)
+    return buildList {
+        add("$completedSteps/$totalSteps step${if (totalSteps == 1) "" else "s"}")
+        if (others.isNotEmpty()) add("also in ${others.joinToString(", ")}")
+    }.joinToString(" · ")
+}
+
+/** Open item card: opaque surface with a very faint wash of the station color. */
 @Composable
-private fun SpecialtyToggleCheckboxes(
+private fun SpecialtyItemCard(tintColor: Color?, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val surface = MaterialTheme.colorScheme.surface
+    val dark = LocalKKCIsDarkTheme.current
+    // Always opaque (composited over surface): a translucent fill under a shadow bleeds (CLAUDE.md).
+    val container = tintColor?.copy(alpha = if (dark) 0.14f else 0.06f)?.compositeOver(surface) ?: surface
+    val border = tintColor?.copy(alpha = 0.35f) ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = container,
+        border = BorderStroke(1.dp, border),
+        shadowElevation = if (LocalLowEndMode.current.shadowsDisabled) 0.dp else 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(start = 12.dp, top = 8.dp, end = 6.dp, bottom = 8.dp)
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
+    }
+}
+
+/** Edit / Delete behind ⋮ so delete isn't one stray tap away from the checkboxes. */
+@Composable
+private fun SpecialtyItemOverflowMenu(title: String, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "More actions for $title")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            onEdit?.let { edit ->
+                DropdownMenuItem(
+                    text = { Text("Edit item") },
+                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                    onClick = { open = false; edit() }
+                )
+            }
+            onDelete?.let { delete ->
+                DropdownMenuItem(
+                    text = { Text("Delete item", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = { open = false; delete() }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Quiet step checks: a small box outlined in the station color plus a short label (CNC / HW /
+ * SAW …). The whole label is the touch target (36dp tall, wider than the box).
+ */
+@Composable
+private fun SpecialtyInlineChecks(
     title: String,
     toggles: List<SpecialtyChecklistToggle>,
     inFlightUpdates: Map<String, Boolean>,
     onCheckedChange: (SpecialtyChecklistToggle, Boolean) -> Unit,
-    readOnly: Boolean
+    readOnly: Boolean,
+    accent: Color?
 ) {
+    val outline = accent ?: MaterialTheme.colorScheme.outline
+    val checkedFill = KKCThemeColors.statusColors.completeBorder
     toggles.forEach { toggle ->
         val enabled = !readOnly && isToggleEnabled(toggle.controlId, inFlightUpdates)
+        val label = if (toggles.size > 1) shortDivisionLabel(toggle.label ?: toggle.completionKey) else null
+        val description = if (toggles.size > 1) "$title done at ${toggle.label ?: toggle.completionKey}" else "$title done"
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.material3.LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified
-            ) {
-                val checkboxLabel = if (toggles.size > 1) {
-                    "$title done at ${toggle.label ?: toggle.completionKey}"
-                } else {
-                    "$title done"
-                }
-                Checkbox(
-                    checked = toggle.checked,
-                    onCheckedChange = { next -> onCheckedChange(toggle, next) },
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .widthIn(min = 40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .toggleable(
+                    value = toggle.checked,
                     enabled = enabled,
-                    modifier = Modifier
-                        .scale(0.8f)
-                        .semantics { contentDescription = checkboxLabel }
+                    role = androidx.compose.ui.semantics.Role.Checkbox,
+                    onValueChange = { next: Boolean -> onCheckedChange(toggle, next) }
                 )
+                .semantics { contentDescription = description }
+                .padding(horizontal = 6.dp)
+                .alpha(if (enabled || readOnly) 1f else 0.5f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (toggle.checked) checkedFill else Color.Transparent)
+                    .border(1.5.dp, if (toggle.checked) checkedFill else outline, RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (toggle.checked) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                }
             }
-            if (toggles.size > 1) {
+            if (label != null) {
                 Text(
-                    text = shortDivisionLabel(toggle.label ?: toggle.completionKey),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1224,7 +1251,8 @@ private fun CollapsedSpecialtyChecklistRow(
     inFlightUpdates: Map<String, Boolean>,
     onCheckedChange: (SpecialtyChecklistToggle, Boolean) -> Unit,
     onExpand: () -> Unit,
-    readOnly: Boolean
+    readOnly: Boolean,
+    accent: Color? = null
 ) {
     StatusBorderedCard(
         status = SheetStatus.COMPLETE,
@@ -1235,16 +1263,17 @@ private fun CollapsedSpecialtyChecklistRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            SpecialtyToggleCheckboxes(
+            SpecialtyInlineChecks(
                 title = title,
                 toggles = toggles,
                 inFlightUpdates = inFlightUpdates,
                 onCheckedChange = onCheckedChange,
-                readOnly = readOnly
+                readOnly = readOnly,
+                accent = accent
             )
             Text(
                 text = title,
@@ -1257,6 +1286,22 @@ private fun CollapsedSpecialtyChecklistRow(
         }
     }
 }
+
+/** True when [SpecialtyItemDetails] would draw anything; mirrors its conditions so callers can skip an empty slot. */
+internal fun specialtyItemHasDetails(item: com.kkc.sheettracker.data.models.SpecialtyItem, saving: Boolean): Boolean =
+    saving ||
+        !item.notes.isNullOrBlank() ||
+        !item.supplier.isNullOrBlank() ||
+        !item.model.isNullOrBlank() ||
+        !item.tracking.isNullOrBlank() ||
+        !item.orderDate.isNullOrBlank() ||
+        !item.orderUrl.isNullOrBlank() ||
+        item.category == com.kkc.sheettracker.data.models.SpecialtyItemCategory.TO_ORDER ||
+        SpecialtyStation.SAW in item.stations ||
+        item.dimensions != null ||
+        item.quantity != null ||
+        !item.material.isNullOrBlank() ||
+        item.attachments.isNotEmpty()
 
 /**
  * An item's notes, order details, dims / quantity editor, attachments menu and "Saving..." line:
@@ -1377,6 +1422,38 @@ internal fun SpecialtyItemDetails(
             )
         }
     }
+}
+
+/**
+ * "2 / 8 items complete · 6 left · 6 stations" (layout refresh; same KKCSummaryLine as CNC and
+ * Hardwoods job detail). [loadingText] replaces it while the checklist has no items yet.
+ */
+@Composable
+private fun SpecialtySummary(
+    loadingText: String?,
+    done: Int,
+    total: Int,
+    stationCount: Int,
+    readOnly: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (loadingText != null) {
+        Text(
+            text = loadingText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+        return
+    }
+    com.kkc.sheettracker.ui.components.KKCSummaryLine(
+        done = done,
+        total = total,
+        unit = "items",
+        left = (total - done).coerceAtLeast(0),
+        itemsLabel = "$stationCount station${if (stationCount == 1) "" else "s"}" + if (readOnly) " · read-only" else "",
+        modifier = modifier
+    )
 }
 
 /** The inline checklist save-failure text (shown with the snackbar) in both layouts. */
@@ -1757,20 +1834,6 @@ private fun stationChipSpec(station: SpecialtyStation): StationChipSpec {
     }
 }
 
-private fun specialtyCardStatus(
-    segmentedStatusCounts: StatusCounts,
-    fraction: Float
-): SheetStatus {
-    val total = segmentedStatusCounts.total.coerceAtLeast(0)
-    return when {
-        total <= 0 && fraction <= 0f -> SheetStatus.NOT_STARTED
-        segmentedStatusCounts.bad > 0 -> SheetStatus.HAS_BAD_PARTS
-        segmentedStatusCounts.skipped >= total && total > 0 -> SheetStatus.SKIPPED
-        segmentedStatusCounts.complete >= total && total > 0 -> SheetStatus.COMPLETE
-        segmentedStatusCounts.complete <= 0 && segmentedStatusCounts.skipped <= 0 && fraction <= 0f -> SheetStatus.NOT_STARTED
-        else -> SheetStatus.IN_PROGRESS
-    }
-}
 
 @Composable
 private fun SpecialtyMetaRow(

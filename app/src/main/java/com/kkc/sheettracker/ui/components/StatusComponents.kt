@@ -326,7 +326,9 @@ fun SectionProgressHeader(
     // Optional icon before the title (full-size headers only), in the section color.
     icon: ImageVector? = null,
     // Material-use lists share the cutlist disclosure chrome without a completion target.
-    showProgress: Boolean = true
+    showProgress: Boolean = true,
+    // False drops the done/total pill: the bar + "done/total" text already say it (Specialty detail).
+    showPill: Boolean = true
 ) {
     val colors = KKCThemeColors.statusColors
     val safeTotal = total.coerceAtLeast(0)
@@ -497,7 +499,7 @@ fun SectionProgressHeader(
                                     content = headerActions
                                 )
                             }
-                            if (showProgress) ProgressPill(
+                            if (showProgress && showPill) ProgressPill(
                                 done = safeDone,
                                 total = safeTotal,
                                 state = if (skipped) ProgressState.SKIPPED else ProgressState.from(safeDone, safeTotal),
@@ -572,7 +574,7 @@ fun SectionProgressHeader(
                                     content = headerActions
                                 )
                             }
-                            if (showProgress) ProgressPill(
+                            if (showProgress && showPill) ProgressPill(
                                 done = safeDone,
                                 total = safeTotal,
                                 state = if (skipped) ProgressState.SKIPPED else ProgressState.from(safeDone, safeTotal),

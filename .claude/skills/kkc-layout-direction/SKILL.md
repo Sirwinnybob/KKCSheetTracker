@@ -14,8 +14,9 @@ description: >-
 Agreed with the shop owner on 2026-11-17 from a mockup canvas
 (https://claude.ai/artifact/VBRB6NoXmF3iZ58ikubRZV — private, owner's account).
 The canvas shows today vs proposed for Dashboard, Jobs (all four modes), Job
-detail, Sheet viewer, Supply and Library. Dashboard, Jobs, Job detail, Sheet viewer and
-Hardwoods job detail are built (branch `feat/ui-layout-refresh`); the rest are still mockups.
+detail, Sheet viewer, Supply and Library. Dashboard, Jobs, Job detail, Sheet viewer,
+Hardwoods job detail and Supply (first tab is now "Overview": needs attention + to order
+inline, updates collapse to one line) and Library (rows + one "Coming soon" line) are built (branch `feat/ui-layout-refresh`); the rest are still mockups.
 Reuse the built pieces: `KKCStatusRow` + `KKCSummaryLine` (ui/components/KKCStatusRow.kt) for
 any "list of things with progress" screen (CNC materials, Hardwoods cut lists),
 `StatusProgressBar` for the matching bar, `JobDetailGroupHeader` for grouped sections, `DashboardWidgetModel.SummaryBand` for summary bands, and
@@ -84,9 +85,6 @@ next in one glance, tap it once".
 
 - Landscape: navbar on the right, header on the left — another agent owns this;
   coordinate before touching `AppScaffold.kt` (also mirrored in Hours Tracker).
-- Supply: an Overview tab as the default (Needs attention + To order inline);
-  never open on an empty tab while others have badges.
-- Library: rows for usable sections; Coming soon as one line.
 
 ## Process
 
