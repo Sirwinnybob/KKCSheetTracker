@@ -43,6 +43,8 @@ class SyncthingSupervisor(
     private val preferencesStore: SyncthingPreferencesStore,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Extra gate for the automatic visible launch (e.g. "user has been quiet for a minute"). */
+    private val visibleLaunchAllowed: () -> Boolean = { true },
     private val managerFactory: (String) -> SyncController = { apiKey ->
         SyncthingManager(
             context = requireNotNull(context) {
@@ -65,6 +67,8 @@ class SyncthingSupervisor(
     private val closeStarted = AtomicBoolean(false)
     private var idlePauseDesired = false
     private var idlePauseActual: Boolean? = null
+    @Volatile
+    private var lastVisibleLaunchAtMs: Long? = null
 
     private val _apiKey = MutableStateFlow("")
     val apiKey: StateFlow<String> = _apiKey.asStateFlow()
@@ -170,7 +174,7 @@ class SyncthingSupervisor(
             delay(runtimeConfig.watchdog.restartVerificationDelayMs)
             val isRunning = withContext(ioDispatcher) {
                 controller.isServiceRunning()
-            }
+            } || tryVisibleLaunch(controller, userRequested = true)
             if (isRunning) {
                 reconcileIdleSync(currentApiKey, controller)
             }
@@ -312,7 +316,7 @@ class SyncthingSupervisor(
                 delay(runtimeConfig.watchdog.restartVerificationDelayMs)
                 val isRunningAfterStart = withContext(ioDispatcher) {
                     controller.isServiceRunning()
-                }
+                } || tryVisibleLaunch(controller, userRequested = !isAutomaticMonitoring)
                 if (isRunningAfterStart) {
                     reconcileIdleSync(apiKey, controller)
                     _status.value = _status.value.copy(
@@ -377,6 +381,36 @@ class SyncthingSupervisor(
                 )
             }
         }
+    }
+
+    /**
+     * Second-stage wake: the silent START broadcast did not bring Syncthing up, so open its app.
+     * That gives it foreground standing to start its service (Android 12+ blocks the broadcast
+     * path from the background) and replaces a frozen process. Returns true when the API answered.
+     * Automatic checks only do this while this app is in front, the caller's gate allows it, and
+     * the cooldown has passed; a user tap on "Start" skips those limits.
+     */
+    private suspend fun tryVisibleLaunch(controller: SyncController, userRequested: Boolean): Boolean {
+        val watchdog = runtimeConfig.watchdog
+        if (!watchdog.visibleLaunchOnFailure) return false
+        val now = System.currentTimeMillis()
+        if (!userRequested) {
+            if (!appIsForeground.get() || !visibleLaunchAllowed()) return false
+            val last = lastVisibleLaunchAtMs
+            if (last != null && now - last < watchdog.visibleLaunchCooldownMs) return false
+        }
+        lastVisibleLaunchAtMs = now
+        if (!controller.launchApp()) return false
+
+        var running = false
+        var waitedMs = 0L
+        while (!running && waitedMs < watchdog.visibleLaunchTimeoutMs) {
+            delay(watchdog.visibleLaunchPollIntervalMs)
+            waitedMs += watchdog.visibleLaunchPollIntervalMs
+            running = withContext(ioDispatcher) { controller.isServiceRunning() }
+        }
+        controller.returnToForeground()
+        return running
     }
 
     private suspend fun reconcileIdleSync(

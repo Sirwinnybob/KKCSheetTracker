@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.sync
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,16 @@ interface SyncController {
     fun stopService()
     suspend fun pauseSync(): Boolean
     suspend fun resumeSync(): Boolean
+
+    /**
+     * Visible fallback when the silent START broadcast did not bring Syncthing up: clears any
+     * stuck background process and opens the Syncthing app so it starts its own service from the
+     * foreground. Returns false when nothing could be launched.
+     */
+    fun launchApp(): Boolean = false
+
+    /** Brings this app back to the front after [launchApp]. */
+    fun returnToForeground() = Unit
 }
 
 data class SyncthingIntentConfig(
@@ -42,10 +53,17 @@ data class SyncthingNetworkConfig(
 )
 
 data class SyncthingWatchdogConfig(
-    val intervalMs: Long = 3_600_000L,
+    val intervalMs: Long = 300_000L,
     val autoStartOnFailure: Boolean = true,
     val restartVerificationDelayMs: Long = 2_000L,
-    val failureConfirmationWindowMs: Long = 30_000L
+    val failureConfirmationWindowMs: Long = 30_000L,
+    /** Open the Syncthing app when the silent broadcast fails. Needs "Appear on top" to work from the background. */
+    val visibleLaunchOnFailure: Boolean = true,
+    /** Minimum gap between visible launches so a wrong API key cannot make Syncthing flash up every check. */
+    val visibleLaunchCooldownMs: Long = 900_000L,
+    /** How long to wait for the API to answer after a visible launch before giving up. */
+    val visibleLaunchTimeoutMs: Long = 10_000L,
+    val visibleLaunchPollIntervalMs: Long = 1_000L
 )
 
 data class SyncthingRuntimeConfig(
@@ -84,13 +102,66 @@ class AndroidBroadcastSyncthingCommandSender(
     }
 }
 
+interface SyncthingAppLauncher {
+    /** Kills the package's cached/background processes. Cannot touch a process holding a foreground service. */
+    fun killBackgroundProcesses(packageName: String)
+
+    /** Opens the package's launcher activity. Returns false when it is not installed or the start was refused. */
+    fun launch(packageName: String): Boolean
+
+    /** Reopens this app's task at the front without recreating it. */
+    fun bringSelfToFront()
+}
+
+object NoOpSyncthingAppLauncher : SyncthingAppLauncher {
+    override fun killBackgroundProcesses(packageName: String) = Unit
+    override fun launch(packageName: String): Boolean = false
+    override fun bringSelfToFront() = Unit
+}
+
+class AndroidSyncthingAppLauncher(
+    private val context: Context
+) : SyncthingAppLauncher {
+    override fun killBackgroundProcesses(packageName: String) {
+        try {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            manager?.killBackgroundProcesses(packageName)
+        } catch (_: Exception) {
+            // Missing permission or OEM restriction: the launch below still runs.
+        }
+    }
+
+    override fun launch(packageName: String): Boolean {
+        return try {
+            val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override fun bringSelfToFront() {
+        try {
+            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            // Background-start refused; the user can return with Recents.
+        }
+    }
+}
+
 class SyncthingManager(
     context: Context?,
     private val config: SyncthingRuntimeConfig,
     private val connectionFactory: SyncthingConnectionFactory = DefaultSyncthingConnectionFactory,
     private val commandSender: SyncthingCommandSender = AndroidBroadcastSyncthingCommandSender(
         requireNotNull(context) { "Context is required when using default Syncthing command sender." }
-    )
+    ),
+    private val appLauncher: SyncthingAppLauncher =
+        context?.let { AndroidSyncthingAppLauncher(it) } ?: NoOpSyncthingAppLauncher
 ) : SyncController {
 
     override suspend fun isServiceRunning(): Boolean = withContext(Dispatchers.IO) {
@@ -130,6 +201,15 @@ class SyncthingManager(
 
     override fun stopService() {
         commandSender.sendCommand(config.intents.stopAction, config.intents)
+    }
+
+    override fun launchApp(): Boolean {
+        appLauncher.killBackgroundProcesses(config.intents.packageName)
+        return appLauncher.launch(config.intents.packageName)
+    }
+
+    override fun returnToForeground() {
+        appLauncher.bringSelfToFront()
     }
 
     override suspend fun pauseSync(): Boolean = postCommand(config.endpoint.pausePath)
