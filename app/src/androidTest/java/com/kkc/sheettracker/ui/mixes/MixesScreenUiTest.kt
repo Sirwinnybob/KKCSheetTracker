@@ -103,8 +103,10 @@ class MixesScreenUiTest {
         compose.onNodeWithTag("mixes-apply").assertIsEnabled().performClick()
         assertEquals(1, applied)
         compose.onNodeWithText("Apply 2nd pass (1)").assertIsEnabled()
-        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasText("COMPLETED · LOCKED"))
-        compose.onNodeWithText("COMPLETED · LOCKED").assertExists()
+        // Completed sheets are folded behind one line; open it to see them.
+        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasText("COMPLETED · LOCKED", substring = true))
+        compose.onNodeWithText("COMPLETED · LOCKED", substring = true).assertExists().performClick()
+        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · a.pgm"))
         compose.onNodeWithContentDescription("2ND · a.pgm").assertIsOn().assertIsNotEnabled()
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val shot = File(target.getExternalFilesDir(null), "task7-mixes-${target.resources.configuration.orientation}.png")

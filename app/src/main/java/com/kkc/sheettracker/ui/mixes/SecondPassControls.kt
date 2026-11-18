@@ -133,7 +133,7 @@ internal fun SecondPassMenu(draft: SecondPassDraft?, pgms: List<String>, enabled
     onSet: (SecondPassField, Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        MixesPillButton("Second pass", { open = true }, enabled = draft != null, trailingIcon = Icons.Default.ArrowDropDown)
+        MixesMenuButton("Second pass", { open = true }, enabled = draft != null)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text("Apply to all ${pgms.size} files", Modifier.padding(12.dp), style = MaterialTheme.typography.labelLarge)
             Box(Modifier.padding(12.dp)) { SecondPassControls(draft, pgms, enabled, revertSupported, onSet, compact = false) }

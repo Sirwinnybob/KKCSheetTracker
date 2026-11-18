@@ -32,8 +32,10 @@ Hardwoods cut list (built 2026-11-18, portrait + landscape) adds:
 - `KKCTabItem(sublabel = "4/10")`: tabs that show their own progress (give the strip
   `height = 56.dp, pillHeight = 48.dp`).
 - Dimension text on rows: `HardwoodsRowDimensionStyle` (mono 18sp bold).
-- `HardwoodsRowLayout(narrow)`: rows in a list narrower than 720dp (the landscape split) put
-  their controls on a second line, right-aligned, so text never gets squeezed. Landscape split
+- Control sizes: `HardwoodsControlsCompact` (40dp stepper, 36dp View/Skip) on part, rip and
+  board-stock rows so controls sit inline with the size and name (owner, 2026-11-18); a narrow
+  list (< 720dp) moves the part name under the size. Door Assembly keeps `HardwoodsControlsFull`
+  and `HardwoodsRowLayout(narrow)` (controls on a second line when narrow). Landscape split
   starts at 45% list / 55% PDF (`HardwoodsLandscapeListWeight`; owner: the list at 60% was too wide).
 
 This is a **refinement**, not a new look. Keep the existing theme system

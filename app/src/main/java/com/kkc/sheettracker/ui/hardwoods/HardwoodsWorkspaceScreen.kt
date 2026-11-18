@@ -171,6 +171,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -2360,7 +2364,7 @@ private fun HardwoodsPartRow(
     onZero: () -> Unit,
     onSkipToggle: () -> Unit,
     onJump: () -> Unit,
-    /** Narrow list (landscape split): the controls go under the text ([HardwoodsRowLayout]). */
+    /** Narrow list (landscape split): the part name moves under the size, before the cabinets. */
     narrow: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
@@ -2469,8 +2473,10 @@ private fun HardwoodsPartRow(
                         }
                     }
             )
+            // Compact controls sit inline beside the size and name on every width (owner); in a narrow
+            // list the part name moves under the size instead of the controls moving under the text.
             HardwoodsRowLayout(
-                narrow = narrow,
+                narrow = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -2507,7 +2513,7 @@ private fun HardwoodsPartRow(
                             color = dimColor,
                             maxLines = 1
                         )
-                        Text(
+                        if (!narrow) Text(
                             row.description,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (quiet) FontWeight.Medium else FontWeight.SemiBold,
@@ -2517,7 +2523,14 @@ private fun HardwoodsPartRow(
                         )
                     }
                     Text(
-                        text = "Cab(s) ${rowUi.cabDisplayText}",
+                        text = if (narrow && row.description.isNotBlank()) {
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = dimColor, fontWeight = FontWeight.SemiBold)) { append(row.description) }
+                                append(" · Cab(s) ${rowUi.cabDisplayText}")
+                            }
+                        } else {
+                            AnnotatedString("Cab(s) ${rowUi.cabDisplayText}")
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = muted,
                         maxLines = 1,
@@ -2532,7 +2545,8 @@ private fun HardwoodsPartRow(
                         totalCabs = rowUi.normalizedCabs.size,
                         onIncrement = onIncrement, onDecrement = onDecrement,
                         onComplete = onComplete, onZero = onZero,
-                        onSkipToggle = onSkipToggle, onJump = onJump
+                        onSkipToggle = onSkipToggle, onJump = onJump,
+                        controls = HardwoodsControlsCompact
                     )
                 }
             )
@@ -3124,7 +3138,8 @@ private fun HardwoodsBoardStockList(
                                         )
                                         // Items without a tally ("none needed", sheets off the saw) stay one line.
                                         HardwoodsRowLayout(
-                                            narrow = narrow && showsTallyControls && !isNoneItem,
+                                            // Compact controls stay inline with the item at every width.
+                                            narrow = false,
                                             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                                             info = {
                                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -3220,10 +3235,12 @@ private fun HardwoodsBoardStockList(
                                                         if (done < boards && sheetSawTally) setSheetSawTally(boards)
                                                         else if (done < boards) progressStore.setAdminBoardStockDone(jobFolderName, material, item.id, doneCount = boards)
                                                         true
-                                                    }
+                                                    },
+                                                    controls = HardwoodsControlsCompact
                                                 )
                                                 if (allowsSkip && !materialSkipped) {
                                                     HardwoodsSkipButton(
+                                                        controls = HardwoodsControlsCompact,
                                                         skipped = itemSkipped,
                                                         label = if (itemSkipped) "Skipped" else "Skip",
                                                         onClick = { progressStore.setAdminBoardStockSkipped(jobFolderName, material, item.id, !itemSkipped) }
@@ -3372,7 +3389,8 @@ private fun HardwoodsBoardStockList(
                                     val canDecrementRip = !lineSkipped && done > 0
                                     val canIncrementRip = !lineSkipped && done < line.neededRips
                                     HardwoodsRowLayout(
-                                        narrow = narrow,
+                                        // Compact controls stay inline with the rip line at every width.
+                                        narrow = false,
                                         modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                                         info = {
                                         Box(
@@ -3398,8 +3416,9 @@ private fun HardwoodsBoardStockList(
                                         }
                                         },
                                         actions = {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         HardwoodsTallyStepper(
+                                            controls = HardwoodsControlsCompact,
                                             done = done,
                                             total = line.neededRips,
                                             state = rowState.toHardwoodsRowState(),
@@ -3411,9 +3430,10 @@ private fun HardwoodsBoardStockList(
                                             onHoldIncrement = { if (canIncrementRip) { progressStore.setBoardStockRipDone(jobFolderName, line.material, line.normalizedWidth, line.source.name, line.neededRips); true } else false }
                                         )
                                         if (lineComplete && !lineSkipped) {
-                                            Spacer(Modifier.width(HardwoodsSkipButtonWidth))
+                                            Spacer(Modifier.width(HardwoodsControlsCompact.skipWidth))
                                         } else {
                                             HardwoodsSkipButton(
+                                                controls = HardwoodsControlsCompact,
                                                 skipped = lineSkipped,
                                                 label = if (lineSkipped) "Skipped" else "Skip",
                                                 onClick = {

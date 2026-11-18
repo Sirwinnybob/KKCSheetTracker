@@ -2,6 +2,7 @@ package com.kkc.sheettracker.ui.mixes
 
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.appNavBottomPadding
+import com.kkc.sheettracker.ui.components.KKCSummaryLine
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -705,37 +706,32 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                 val groups = ui.machineGroups.ifEmpty { listOf(MachineGroupModel(ui.nav.firstOrNull()?.machineId ?: "scm", machineName ?: "SCM CNC", ui.machineStatus, ui.nav)) }
                 val select: (String, String) -> Unit = { id, name -> if (navigationEnabled) onSelectMaterial?.invoke(id, name) ?: onMaterial(name) }
                 val move = onMoveMaterial.takeIf { navigationEnabled }
-                if (rail) MixesMaterialNav(groups, true, widthDp, select, Modifier.width(220.dp).padding(top = 8.dp, bottom = appNavBottomPadding(160.dp)), move, moveInFlight)
+                // Rail wide enough for a material name and its status chip on one row.
+                if (rail) MixesMaterialNav(groups, true, widthDp, select, Modifier.width(MixesRailWidth).padding(top = 8.dp, bottom = appNavBottomPadding(160.dp)), move, moveInFlight)
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!rail) MixesMaterialNav(groups, false, widthDp, select, Modifier.padding(top = 8.dp), move, moveInFlight)
                     if (material == null) {
                         Text("No job materials available. Refresh the job and try again.", Modifier.padding(16.dp))
                     } else {
-                        // Hero card: the selected material, its mixes, progress, and every pending-change action.
-                        // Same card vocabulary as the job detail material cards: status edge + wash, done/left count
-                        // chips, a per-sheet status bar, and the theme's sliding-pill controls.
+                        // The selected material, flat on the screen (no hero card): name and machine, the shared
+                        // summary line ("2 / 6 sheets complete · 4 left · 1 mix") with the per-sheet bar, then the
+                        // mix tabs and actions. Same vocabulary as Job detail and the Hardwoods screens.
                         val scheme = MaterialTheme.colorScheme
                         val selectedTab = ui.tabs.firstOrNull { it.key == ui.selectedTab }
-                        val heroStatus = ui.card?.let { card -> when {
-                            selectedTab?.error == true -> SheetStatus.HAS_BAD_PARTS
-                            selectedTab?.interrupted == true -> SheetStatus.SKIPPED
-                            card.total > 0 && card.cut >= card.total -> SheetStatus.COMPLETE
-                            card.cut > 0 -> SheetStatus.IN_PROGRESS
-                            else -> SheetStatus.NOT_STARTED
-                        } } ?: SheetStatus.NOT_STARTED
-                        StatusBorderedCard(heroStatus, Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(material, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                Text(listOfNotNull(machineName, "$sheetCount sheets", "${ui.tabs.size} ${if (ui.tabs.size == 1) "mix" else "mixes"}").joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp)) {
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(material, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Text(listOfNotNull(machineName, "$sheetCount sheets").joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1)
                             }
+                            val mixesLabel = "${ui.tabs.size} ${if (ui.tabs.size == 1) "mix" else "mixes"}" +
+                                if (selectedTab?.interrupted == true) " · interrupted" else ""
                             ui.card?.let { card ->
-                                CountStatusChip("Done", card.cut, status.completeBorder, forceFilled = card.total > 0 && card.cut >= card.total)
-                                if (card.total > card.cut) CountStatusChip("Left", card.total - card.cut,
-                                    if (selectedTab?.interrupted == true) status.skipBorder else status.inProgress, forceFilled = true)
+                                KKCSummaryLine(done = card.cut, total = card.total, unit = "sheets",
+                                    left = (card.total - card.cut).coerceAtLeast(0), itemsLabel = mixesLabel,
+                                    modifier = Modifier.padding(top = 4.dp))
                             }
                         }
                         ui.groups?.let { g ->
@@ -743,11 +739,11 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                                 g.completed.map { SheetStatus.COMPLETE } + g.remaining.map { row -> row.tabletStatus?.takeIf { it != SheetStatus.COMPLETE } ?: SheetStatus.NOT_STARTED }
                             }
                             if (bar.isNotEmpty()) PageStatusBar(bar.size, { bar[(it - 1).coerceIn(0, bar.lastIndex)] },
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(10.dp))
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).height(10.dp))
                         }
                         // Mix tabs and the material/mix actions, wrapping on narrow screens.
-                        FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.CenterVertically) {
                             if (ui.tabs.isNotEmpty()) KKCSlidingPillRow(ui.tabs.map { tab ->
                                 KKCPillOption(tab.title + when { tab.error -> " · Error"; tab.interrupted -> " · Interrupted"; else -> "" } + if (tab.companionMismatch) " · Files differ" else "",
@@ -755,37 +751,39 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                                     icon = when { tab.error -> Icons.Default.ErrorOutline; tab.interrupted -> Icons.Default.Pause; else -> null })
                             }, accent = if (selectedTab?.interrupted == true || selectedTab?.error == true) KKCPillAccent.ATTENTION else KKCPillAccent.PRIMARY,
                                 persistKey = "mixes-tabs")
-                            MixesPillTrack { Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MixesPillButton("New mix", onNew, icon = Icons.Default.Add, enabled = !ui.readOnly && navigationEnabled)
+                            // One filled action (New mix); the rest are quiet menus, so the row isn't a wall of
+                            // equal yellow buttons. Mix-level actions always live in the Mix menu. Each button is
+                            // its own FlowRow item, so a narrow screen wraps them one by one.
+                            Button(onClick = onNew, enabled = !ui.readOnly && navigationEnabled, modifier = Modifier.height(44.dp),
+                                contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                                Icon(Icons.Default.Add, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("New mix", fontWeight = FontWeight.Bold)
+                            }
                             val pgms = secondPass?.wanted?.keys?.toList() ?: inventory
                             SecondPassMenu(secondPass, pgms, secondEditingEnabled, revertSupported, { field, on -> onSecondPass(pgms, field, on) })
                             var revisionsMenu by remember { mutableStateOf(false) }
                             val withRevisions = revisionGroups.filter { it.mixRevisions.isNotEmpty() || it.frzRevisions.isNotEmpty() }
                             if (materialMenu.isNotEmpty()) Box {
                                 var open by remember { mutableStateOf(false) }
-                                MixesPillButton("Material", { open = true }, modifier = Modifier.testTag("mixes-material-menu"), trailingIcon = Icons.Default.ArrowDropDown)
+                                MixesMenuButton("Material", { open = true }, modifier = Modifier.testTag("mixes-material-menu"))
                                 DropdownMenu(open, { open = false }) { materialMenu.forEach { action ->
                                     DropdownMenuItem(text = { Text(action.label) }, enabled = action.enabled, onClick = { open = false; action.onClick() })
                                 } }
                             }
                             if (withRevisions.isNotEmpty()) Box {
-                                MixesPillButton("Revisions", { revisionsMenu = true }, icon = Icons.Default.History, trailingIcon = Icons.Default.ArrowDropDown)
+                                MixesMenuButton("Revisions", { revisionsMenu = true })
                                 DropdownMenu(revisionsMenu, { revisionsMenu = false }) { withRevisions.forEach { revisions ->
                                     DropdownMenuItem(text = { Text(revisions.title + if (revisions.mix == null && revisions.frz == null) " · Deleted" else "") },
                                         onClick = { revisionsMenu = false; onMaterialRevisions(revisions.key) })
                                 } }
                             }
                         ui.card?.let { card ->
-                                    if (rail) {
-                                        MixesPillButton("Rename", { onCardAction?.invoke(MixCardAction.RENAME) }, enabled = onCardAction != null && (catalogActionsEnabled || newMix && mixEditingEnabled && !ui.readOnly))
-                                        MixesPillButton("Split", { onCardAction?.invoke(MixCardAction.SPLIT) }, enabled = onCardAction != null && mixEditingEnabled && card.splitEnabled)
-                                        MixesPillButton("Delete", { onCardAction?.invoke(MixCardAction.DELETE) }, enabled = onCardAction != null && catalogActionsEnabled)
-                                        MixesPillButton("Mix revisions", { onCardAction?.invoke(MixCardAction.REVISIONS) }, enabled = onCardAction != null && !newMix)
-                                    } else Box {
+                                    Box {
                                         var menu by remember { mutableStateOf(false) }
-                                        MixesPillButton("Mix actions", { menu = true }, enabled = onCardAction != null, trailingIcon = Icons.Default.ArrowDropDown)
+                                        MixesMenuButton("Mix", { menu = true }, enabled = onCardAction != null)
                                         DropdownMenu(menu, { menu = false }) {
-                                            listOf(MixCardAction.RENAME to "Rename", MixCardAction.SPLIT to "Split", MixCardAction.DELETE to "Delete", MixCardAction.REVISIONS to "Revisions").forEach { (action, label) ->
+                                            listOf(MixCardAction.RENAME to "Rename", MixCardAction.SPLIT to "Split", MixCardAction.DELETE to "Delete", MixCardAction.REVISIONS to "Mix revisions").forEach { (action, label) ->
                                                 DropdownMenuItem(text = { Text(label) }, enabled = when (action) {
                                                     MixCardAction.REVISIONS -> !newMix
                                                     MixCardAction.SPLIT -> mixEditingEnabled && card.splitEnabled
@@ -797,11 +795,10 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                                     }
                                     if (ui.remainingMixAvailable && onCreateRemaining != null) {
                                         // CNC pause: a fresh MIX of the remaining sheets for review. Not an FRZ resume.
-                                        MixesPillButton("Create remaining MIX", onCreateRemaining, enabled = mixEditingEnabled && navigationEnabled,
-                                            modifier = Modifier.testTag("mixes-create-remaining"))
+                                        MixesMenuButton("Create remaining MIX", onCreateRemaining, enabled = mixEditingEnabled && navigationEnabled,
+                                            modifier = Modifier.testTag("mixes-create-remaining"), trailingIcon = null, tonal = true)
                                     }
                         }
-                            } }
                         }
                         smartMode?.let { mode ->
                             // Sheet-order choice for a new mix whose job has full part placements. The shared sliding pill owns the slider theming.
@@ -846,7 +843,6 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                                     Text(if (historyLoading) "Loading second-pass history" else "Retry second-pass history")
                                 }
                             }
-                        }
                         }
                         }
                         ui.banner?.let { banner ->

@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kkc.sheettracker.data.cnc.MachineStatus
 import com.kkc.sheettracker.data.models.SheetStatus
+import com.kkc.sheettracker.ui.cnc.cncMachineAccent
+import com.kkc.sheettracker.ui.cnc.cncPillMachineFor
+import androidx.compose.ui.draw.shadow
 import com.kkc.sheettracker.ui.components.KKCPillStyle
 import com.kkc.sheettracker.ui.components.StatusBorderedCard
 import com.kkc.sheettracker.ui.components.icons.ActionMixesIcon
@@ -46,6 +49,9 @@ import com.kkc.sheettracker.ui.theme.KKCShapeTokens
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 
 internal fun useRail(widthDp: Int): Boolean = widthDp >= 1000
+
+/** Width of the landscape materials rail. */
+internal val MixesRailWidth = 280.dp
 internal fun stripColumns(widthDp: Int): Int = (widthDp / 240).coerceAtLeast(1)
 internal fun selectAvailableMaterial(current: String?, materials: List<String>): String? =
     if (materials.isEmpty() || current in materials) current else materials.first()
@@ -82,12 +88,14 @@ internal fun MixesMaterialNav(groups: List<MachineGroupModel>, rail: Boolean, wi
             .zIndex(if (drag?.machineId == group.machineId) 1f else 0f)
             .onGloballyPositioned { bounds[group.machineId] = it.boundsInRoot() }
             .testTag("mixes-machine-group-${group.machineId}")) {
-            // The status card is a background layer: its Card clips, and a dragged chip must not be clipped.
-            StatusBorderedCard(machineCardStatus(group.status), Modifier.matchParentSize()
-                .then(if (targeted) Modifier.border(2.dp, scheme.primary, MaterialTheme.shapes.medium) else Modifier),
-                containerColor = if (targeted) scheme.primaryContainer.copy(alpha = 0.45f).compositeOver(scheme.surface) else scheme.surface) {}
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MachineHeader(group)
+            // A plain white card (background layer, so a dragged chip is not clipped); the machine's state is
+            // its status pill, not a colored frame. A drop target lights up in primary.
+            Box(Modifier.matchParentSize()
+                .shadow(2.dp, MachineCardShape, clip = false)
+                .background(if (targeted) scheme.primaryContainer.copy(alpha = 0.45f).compositeOver(scheme.surface) else scheme.surface, MachineCardShape)
+                .border(if (targeted) 2.dp else 1.dp, if (targeted) scheme.primary else scheme.outlineVariant, MachineCardShape))
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MachineHeader(group, stacked = rail)
                 if (group.items.isEmpty() && inbound == null) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .border(1.dp, if (targeted) scheme.primary else scheme.outlineVariant, ChipShape)
@@ -96,15 +104,16 @@ internal fun MixesMaterialNav(groups: List<MachineGroupModel>, rail: Boolean, wi
                             style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                     }
                 }
-                if (group.items.isNotEmpty() || inbound != null) MixesPillTrack(style = pill) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                // Materials sit straight on the card (no green track); the selected one wears the sliding-pill fill.
+                if (group.items.isNotEmpty() || inbound != null) Box {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     inbound?.let { InboundMaterialTile(it.material, group.name) }
                     group.items.forEach { item -> key(item.machineId, item.material) {
                                 val dragging = drag?.let { it.machineId == item.machineId && it.material == item.material } == true
                                 val others = groups.filter { it.machineId != item.machineId }
                                 val outgoing = moveInFlight?.let { it.material == item.material && it.fromMachineId == item.machineId } == true
-                                MaterialTile(item, pill, { onSelect(item.machineId, item.material) }, Modifier
+                                MaterialTile(item, pill, { onSelect(item.machineId, item.material) }, fill = rail, modifier = Modifier
                                     .alpha(if (outgoing) 0.4f else 1f)
                                     .zIndex(if (dragging) 1f else 0f)
                                     .graphicsLayer {
@@ -152,7 +161,8 @@ internal fun MixesMaterialNav(groups: List<MachineGroupModel>, rail: Boolean, wi
     }
 }
 
-private val ChipShape = RoundedCornerShape(6.dp)
+private val ChipShape = RoundedCornerShape(10.dp)
+private val MachineCardShape = RoundedCornerShape(14.dp)
 
 /** A drop whose move checks and preview are still running; the source tile dims while the target shows [InboundMaterialTile]. */
 internal data class MoveInFlight(val material: String, val fromMachineId: String, val toMachineId: String)
@@ -179,8 +189,9 @@ private fun machineCardStatus(status: MachineStatus): SheetStatus = when {
     else -> SheetStatus.NOT_STARTED
 }
 
+/** [stacked] (landscape rail): the loaded program goes on its own line, not squeezed after the status pill. */
 @Composable
-private fun MachineHeader(group: MachineGroupModel) {
+private fun MachineHeader(group: MachineGroupModel, stacked: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val live = group.status as? MachineStatus.Live
     val label = machineHeaderLabel(group.status)
@@ -190,12 +201,21 @@ private fun MachineHeader(group: MachineGroupModel) {
         "ready" -> DashboardAccent.INFO
         else -> DashboardAccent.NEUTRAL
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        DashboardHeaderIcon(ActionMixesIcon)
-        Text(group.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        DashboardAccentPill(label, accent)
-        live?.loaded?.name?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val program = live?.loaded?.name?.takeIf { it.isNotBlank() }
+    // The machine's own color (red / blue dot, same as Job detail), then name and status pill.
+    val dot = cncPillMachineFor(group.name)?.let(::cncMachineAccent) ?: scheme.outline
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(10.dp).background(dot, androidx.compose.foundation.shape.CircleShape))
+            Text(group.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            DashboardAccentPill(label, accent)
+            if (!stacked) program?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (stacked) program?.let {
+            Text("Loaded: $it", Modifier.padding(start = 18.dp), style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -220,8 +240,12 @@ private fun Modifier.materialDrag(item: MaterialNavItem, onStart: (DragState) ->
         }
 }
 
+/**
+ * One material. [fill] (landscape rail): the tile spans the rail's width, the name gets the room left of the
+ * status chip (wrapping to two lines at most), and the chip is never squeezed.
+ */
 @Composable
-private fun MaterialTile(item: MaterialNavItem, style: KKCPillStyle, onSelect: () -> Unit, modifier: Modifier) {
+private fun MaterialTile(item: MaterialNavItem, style: KKCPillStyle, onSelect: () -> Unit, modifier: Modifier, fill: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val status = KKCThemeColors.statusColors
     // Status as the app's filled count chips, readable on any pill or track color.
@@ -236,17 +260,21 @@ private fun MaterialTile(item: MaterialNavItem, style: KKCPillStyle, onSelect: (
     // surface pill, so neighbours read as separate buttons on any track color.
     val text = if (item.selected) style.selectedText else scheme.onSurface
     Row(modifier.heightIn(min = 44.dp)
+        .then(if (fill) Modifier.fillMaxWidth() else Modifier)
         .then(if (item.selected) Modifier.kkcPillIndicator(style)
-            else Modifier.background(scheme.surface, ChipShape).border(1.dp, scheme.outlineVariant, ChipShape))
+            else Modifier.background(scheme.surfaceVariant.copy(alpha = 0.45f).compositeOver(scheme.surface), ChipShape))
         .clip(ChipShape)
         .selectable(item.selected, role = Role.Tab, onClick = onSelect)
         .padding(horizontal = 12.dp, vertical = 6.dp).testTag("mixes-material-${item.machineId}-${item.material}"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column {
-            Text(item.material, style = MaterialTheme.typography.labelLarge, fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Normal, color = text)
+        Column(if (fill) Modifier.weight(1f) else Modifier) {
+            Text(item.material, style = MaterialTheme.typography.labelLarge, fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Normal, color = text,
+                maxLines = if (fill) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             item.transfer?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = text) }
         }
+        // One line always: a squeezed chip used to stack "No mix" a letter per line.
         Text(label, Modifier.clip(KKCShapeTokens.pill).background(tone).padding(horizontal = 8.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color.White)
+            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color.White,
+            maxLines = 1, softWrap = false)
     }
 }

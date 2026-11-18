@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Image
@@ -28,6 +30,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -54,6 +59,9 @@ internal fun MixesSheetList(groups: SheetGroups, secondPass: SecondPassDraft?, r
     supportedRowActions: Set<MixRowAction> = MixRowAction.entries.toSet(), secondPassEnabled: Boolean = enabled,
     splitMode: Boolean = false, splitIds: Set<Long> = emptySet(), onSplitSelection: (RowModel) -> Unit = {}) {
     val listState = rememberLazyListState()
+    // Folded while sheets are left to cut; open when there is nothing else to show (a finished mix).
+    val nothingElse = groups.remaining.isEmpty() && groups.unmatched.isEmpty() && groups.notInMix.isEmpty()
+    var showCompleted by remember(nothingElse) { mutableStateOf(nothingElse) }
     var rows by remember(groups.remaining, groups.unmatched) { mutableStateOf(groups.remaining + groups.unmatched) }
     val moves = remember { mutableListOf<Pair<RowModel, RowModel>>() }
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
@@ -66,7 +74,8 @@ internal fun MixesSheetList(groups: SheetGroups, secondPass: SecondPassDraft?, r
     }
     // Horizontal/top padding leaves room for the row cards' shadows inside the list's clip.
     LazyColumn(state = listState, modifier = modifier.testTag("mixes-sheet-list"),
-        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 160.dp)) {
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp,
+            bottom = com.kkc.sheettracker.ui.components.appNavBottomPadding(160.dp))) {
         fun section(title: String, sectionRows: List<RowModel>) {
             if (sectionRows.isEmpty()) return
             item(key = title) { GroupCaption(title, Modifier.padding(start = 6.dp, top = 14.dp, bottom = 6.dp)) }
@@ -75,7 +84,7 @@ internal fun MixesSheetList(groups: SheetGroups, secondPass: SecondPassDraft?, r
                     val drag = if (row.draggable && enabled) Modifier.draggableHandle(
                         onDragStarted = { moves.clear(); onDragStart() },
                         onDragStopped = { onDrop(moves.toList()); moves.clear() }) else Modifier
-                    Column(Modifier.padding(vertical = 5.dp)) {
+                    Column(Modifier.padding(vertical = 3.dp)) {
                         if (splitMode && row.canSplit) Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(row.draftEntryIds.all { it in splitIds }, { onSplitSelection(row) }, enabled = enabled)
                             Text("Select ${row.label}")
@@ -103,7 +112,36 @@ internal fun MixesSheetList(groups: SheetGroups, secondPass: SecondPassDraft?, r
                 }
             }
         }
-        section("Completed · locked", groups.completed)
+        // Finished sheets fold to one line at the bottom; tap to show them.
+        if (groups.completed.isNotEmpty()) {
+            item(key = "completed-toggle") {
+                val n = groups.completed.size
+                Surface(onClick = { showCompleted = !showCompleted }, shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).heightIn(min = 48.dp)
+                        .semantics {
+                            role = androidx.compose.ui.semantics.Role.Button
+                            stateDescription = if (showCompleted) "Expanded" else "Collapsed"
+                        }) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Lock, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("COMPLETED · LOCKED · $n sheet${if (n == 1) "" else "s"}", Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(if (showCompleted) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown, null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (showCompleted) items(groups.completed, key = { it.key }) { row ->
+                ReorderableItem(reorder, key = row.key) { dragging ->
+                    Column(Modifier.padding(vertical = 3.dp)) {
+                        MixesSheetRow(row, secondPass, revertSupported, secondPassEnabled, pdf, Modifier, onSecondPass, onRowAction, supportedRowActions, enabled, dragging)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -135,7 +173,7 @@ private fun MixesSheetRow(row: RowModel, secondPass: SecondPassDraft?, revertSup
             }
             SheetThumbnail(pdf, page, pgms.joinToString(" + "))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(pgms.joinToString(" + "), style = MaterialTheme.typography.titleSmall, color = tone)
+                Text(pgms.joinToString(" + "), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tone)
                 Text(row.label, style = MaterialTheme.typography.bodySmall)
                 if (row.locked) Text(row.tabletStatus.toString().replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = tone)
                 if (row.frzRemaining != null && row.disagreement) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -240,6 +278,7 @@ private fun SheetPreviewDialog(pdf: File, page: SheetPage, title: String, placeh
     }
 }
 
+// Rows stay tall on purpose: the sheet preview has to be big enough to read at a glance (owner).
 private val RowMinHeight = 110.dp
 private val ThumbHeight = 96.dp
 private val ThumbShape = RoundedCornerShape(6.dp)
