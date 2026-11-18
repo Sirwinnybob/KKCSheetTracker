@@ -54,7 +54,10 @@ data class NavBarCncDecoration(
     val onOpenSearch: () -> Unit,
     val onToggleRenested: () -> Unit,
     /** Red SCM / Blue SCM file switch shown left of Re-Nested; null on archived/non-CNC sheets. */
-    val cncSwitch: NavBarCncSwitch? = null
+    val cncSwitch: NavBarCncSwitch? = null,
+    /** Bad parts flagged but not yet reported; the landscape rail shows a Report button when > 0. */
+    val pendingBadPartCount: Int = 0,
+    val onReportBadParts: () -> Unit = {}
 )
 
 /**

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -714,6 +715,22 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (dec.pendingBadPartCount > 0) {
+                val bad = KKCThemeColors.statusColors.bad
+                Button(
+                    onClick = dec.onReportBadParts,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = bad, contentColor = contentColorFor(bad)),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(72.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("Report", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text("${dec.pendingBadPartCount} bad", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
             dec.cncSwitch?.let {
                 CncFileSwitchVertical(spec = it, onGlass = colors.onGlass, modifier = Modifier.fillMaxWidth())
             }

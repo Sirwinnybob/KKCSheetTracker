@@ -1296,7 +1296,8 @@ fun SheetViewerScreen(
             ?.let { it.jobFolderName == jobFolderName && it.pdfFilename == pdfFilename }
     } ?: false
     val cncDecoration = remember(displayPageNumber, visibleTotalPages, sheetStatus, effectiveVisiblePages, currentVisibleIndex,
-        otherCncTarget, mixMachine?.displayName, loadMixCatalog, currentMaterialLoadedOnMachine) {
+        otherCncTarget, mixMachine?.displayName, loadMixCatalog, currentMaterialLoadedOnMachine,
+        pendingBadPartCount, fileFingerprint, pdfFilename) {
         NavBarCncDecoration(
             currentPage = displayPageNumber,
             totalPages = visibleTotalPages,
@@ -1417,7 +1418,15 @@ fun SheetViewerScreen(
                 targetRunning = otherCncTarget?.running ?: false,
                 onSwitch = switchToOtherCnc,
                 currentLoaded = currentMaterialLoadedOnMachine
-            )
+            ),
+            // Landscape rail shows "Report N bad" above the CNC switch (portrait keeps it in the header).
+            pendingBadPartCount = pendingBadPartCount,
+            onReportBadParts = {
+                val fp = fileFingerprint
+                scope.launch(Dispatchers.IO) {
+                    progressStore.submitPendingBadParts(jobFolderName, pdfFilename, fp)
+                }
+            }
         )
     }
     // Same bug as cncDecoration above, just without the data-class wrapper: a raw lambda has
@@ -1493,7 +1502,8 @@ fun SheetViewerScreen(
                     }
             }
             val viewerActions: @Composable RowScope.() -> Unit = {
-                    if (pendingBadPartCount > 0) {
+                    // Landscape: Report sits on the rail above the CNC switch instead.
+                    if (pendingBadPartCount > 0 && !sideHeader) {
                         TextButton(
                             onClick = {
                                 val fp = fileFingerprint
@@ -1659,14 +1669,7 @@ fun SheetViewerScreen(
                 remadePartNames.takeIf { it.isNotEmpty() }?.let { "Remade parts: ${it.joinToString(", ")}" },
                 noticeText
             ).joinToString(" · ").ifBlank { null }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(SHEET_VIEWER_STATUS_ROW_HEIGHT)
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            val statusContent: @Composable RowScope.() -> Unit = {
                 if (loadMixCatalog && mixHolders.size > 1) {
                     // Folder on both machines: an explicit choice, never a merged order.
                     Text("${machineChoiceLabel(mixHolders)}:", style = MaterialTheme.typography.bodySmall)
@@ -1687,6 +1690,19 @@ fun SheetViewerScreen(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                 }
+            }
+            // Landscape: no reserved notice row above the chips (it left an empty band at the top);
+            // the notices sit after the title in the chip row instead.
+            if (!com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SHEET_VIEWER_STATUS_ROW_HEIGHT)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = statusContent
+                )
             }
             run {
                 val chips = remember(currentPageMetadata) {
@@ -1779,6 +1795,7 @@ fun SheetViewerScreen(
                                     )
                                 }
                                 SheetStatusBadge(status = sheetStatus)
+                                statusContent()
                             }
                         }
                         // Only for a material folder that's actually on the resolved CNC; both-machines waits for the operator's pick.
