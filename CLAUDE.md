@@ -79,6 +79,12 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   canvas, so the payload's `frostedContent` is not what HT draws. See HT `AGENTS.md` "KKC navbar mirror".
 - Taps come back as `extra_kkc_nav_destination` → `MainActivity.handleKkcNavIntent` → `ExternalNavRequests`
   → `ExternalNavEffect` in BOTH nav hosts, which call the same `navigateFromBar` their own navbar uses.
+  `settings` (HT's landscape bars) is never a bar destination, so it goes to `openSettings`, the same action
+  as the host's own gear / rail item (`LocalOnOpenSettings`).
+- Landscape: HT mirrors the right rail too (HT `kkcnav/KkcNavRail.kt` + `KkcRailSystemItems.kt`; its Retro and
+  LCARS themes dock to the right edge as well). HT decides landscape itself with `useLandscapeChrome`'s rule (no
+  contract field). Changes to `LandscapeNavRail` (`railGlass`, `RailIconColumn`, `RailItem`, rail sizes in
+  `LandscapeChrome.kt`), `SideHeaderClock` or `BatteryIndicator` must be mirrored there in the same session.
 - The payload's `blurDisabled`/`shadowsDisabled` are the user's low-end settings only; KKC's own bar also
   folds in the transient `webViewBlurSuppressed` (3D pane) flag, the mirror intentionally does not.
 - A return tap resets KKC's `IdleActivityTracker` (`handleKkcNavIntent`) so KKC doesn't wake up dimmed.

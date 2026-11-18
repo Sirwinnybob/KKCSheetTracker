@@ -56,6 +56,16 @@ class ExternalNavRequestsTest {
     }
 
     @Test
+    fun settingsIsAlwaysOpenedEvenThoughItIsNeverABarDestination() {
+        val target = ExternalNavRequests.parse("settings") as ExternalNavTarget.Destination
+        assertTrue(isExternalSettings(target))
+        // Not in the visible list (the gear / rail item owns it), so the destination path would drop it.
+        val visible = listOf(NavDestination.JOBS, NavDestination.HOURS, NavDestination.SUPPLY)
+        assertNull(resolveExternalDestination(target, visible))
+        assertFalse(isExternalSettings(ExternalNavTarget.Destination(NavDestination.SUPPLY)))
+    }
+
+    @Test
     fun destinationNotVisibleInCurrentWorkModeIsIgnored() {
         val visible = listOf(NavDestination.JOBS, NavDestination.HOURS, NavDestination.SUPPLY)
         assertNull(resolveExternalDestination(ExternalNavTarget.Destination(NavDestination.DASHBOARD), visible))

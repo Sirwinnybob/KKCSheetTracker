@@ -153,8 +153,16 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
 - **Rotation must not re-create bodies.** The activity handles orientation changes itself, so
   shells keep the body at the same composition position in both orientations (only the header
   moves). Don't wrap a body in `if (landscape) Row {…} else Column {…}`.
-- The rail is KKC-only: Hours Tracker mirrors the portrait bar, not the rail, so rail changes need
-  no HT change. Portrait `MorphingNavBar`/`MorphingNavIconRow` changes still do.
+- Hours Tracker mirrors the rail too (HT `kkcnav/KkcNavRail.kt` + `KkcRailSystemItems.kt`, branch
+  `feat/kkc-landscape-rail`): in landscape it draws the bare rail (clock + battery, destination slots,
+  Settings at the bottom; no decoration column) and pads its timesheet 88dp on the right. HT's own
+  Retro and LCARS themes go to the right edge too (docked Win95 taskbar; LCARS right spine). HT decides
+  landscape itself with the same `useLandscapeChrome` rule, so no contract field. Changes to
+  `LandscapeNavRail` (`railGlass`, `RailIconColumn`, `RailItem`, slot/width/margin sizes),
+  `SideHeaderClock` or `BatteryIndicator` must be copied there in the same session, like the portrait
+  `MorphingNavBar`/`MorphingNavIconRow`. Decoration-column changes need no HT change.
+  HT's bottom Settings returns `settings`; `ExternalNavRequests`/`ExternalNavEffect` must open
+  Settings for it (it is not in the visible destination list).
 
 ## Surfaces still to do (mockups exist on the canvas)
 

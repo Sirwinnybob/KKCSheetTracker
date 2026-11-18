@@ -45,6 +45,14 @@ object ExternalNavRequests {
     fun take(): ExternalNavTarget? = _pending.getAndUpdate { null }
 }
 
+/**
+ * Settings is never in the bar's destination list (portrait: top bar gear; landscape: the rail's
+ * bottom item), yet it is always reachable. Hours Tracker's landscape bars send it, so it opens
+ * Settings the same way KKC's own gear / rail item does instead of being dropped as not visible.
+ */
+internal fun isExternalSettings(target: ExternalNavTarget.Destination): Boolean =
+    target.destination == NavDestination.SETTINGS
+
 internal fun resolveExternalDestination(
     target: ExternalNavTarget.Destination,
     visible: List<NavDestination>
@@ -59,16 +67,24 @@ internal fun resolveExternalDestination(
 internal fun ExternalNavEffect(
     visibleDestinations: List<NavDestination>,
     navigate: (NavDestination) -> Unit,
-    openCalculator: () -> Unit
+    openCalculator: () -> Unit,
+    /** Same action as the host's own Settings gear / rail item (`LocalOnOpenSettings`). */
+    openSettings: () -> Unit
 ) {
     val pending by ExternalNavRequests.pending.collectAsState()
     val latestVisible by rememberUpdatedState(visibleDestinations)
     val latestNavigate by rememberUpdatedState(navigate)
     val latestOpenCalculator by rememberUpdatedState(openCalculator)
+    val latestOpenSettings by rememberUpdatedState(openSettings)
     LaunchedEffect(pending) {
         if (pending == null) return@LaunchedEffect
         when (val target = ExternalNavRequests.take()) {
             is ExternalNavTarget.Destination -> {
+                if (isExternalSettings(target)) {
+                    AppLog.d("KKC_NAV", "external_nav target=settings")
+                    latestOpenSettings()
+                    return@LaunchedEffect
+                }
                 val destination = resolveExternalDestination(target, latestVisible)
                 if (destination != null) {
                     AppLog.d("KKC_NAV", "external_nav target=${destination.route}")

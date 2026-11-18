@@ -1305,7 +1305,8 @@ private fun MultiBackStackNavigation(
         ExternalNavEffect(
             visibleDestinations = visibleDestinations,
             navigate = navigateFromBar,
-            openCalculator = { calculatorState.setOpen(true) }
+            openCalculator = { calculatorState.setOpen(true) },
+            openSettings = { coordinator.navigateTopLevel(TopLevelTab.SETTINGS) }
         )
         ResumeReplayEffect(visibleDestinations = visibleDestinations) { tab, route ->
             selectedTab = tab
@@ -4227,7 +4228,8 @@ private fun LegacySingleStackNavigation(
         ExternalNavEffect(
             visibleDestinations = visibleDestinations,
             navigate = navigateFromBar,
-            openCalculator = { calculatorState.setOpen(true) }
+            openCalculator = { calculatorState.setOpen(true) },
+            openSettings = { navController.navigate("settings") { launchSingleTop = true } }
         )
         ResumeReplayEffect(visibleDestinations = visibleDestinations) { tab, route ->
             // Same navigation the bottom bar uses; deep Jobs routes go on top of the Jobs root so

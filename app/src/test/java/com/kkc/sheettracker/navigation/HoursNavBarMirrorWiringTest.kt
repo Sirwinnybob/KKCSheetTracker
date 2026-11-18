@@ -45,7 +45,12 @@ class HoursNavBarMirrorWiringTest {
     fun bothNavHostsRouteExternalRequestsThroughTheBarNavigator() {
         assertEquals(2, Regex("ExternalNavEffect\\(").findAll(navGraph).count())
         assertEquals(2, Regex("onNavigate = navigateFromBar").findAll(navGraph).count())
-        assertEquals(2, Regex("openCalculator = \\{ calculatorState\\.setOpen\\(true\\) \\}").findAll(navGraph).count())
+        assertEquals(2, Regex("openCalculator = \\{ calculatorState\\.setOpen\\(true\\) \\},").findAll(navGraph).count())
+        // HT's landscape bars send "settings": each host opens Settings exactly like its own gear / rail item.
+        assertTrue(navGraph.contains("openSettings = { coordinator.navigateTopLevel(TopLevelTab.SETTINGS) }"))
+        assertTrue(navGraph.contains("openSettings = { navController.navigate(\"settings\") { launchSingleTop = true } }"))
+        assertTrue(navGraph.contains("LocalOnOpenSettings provides remember(coordinator) { { coordinator.navigateTopLevel(TopLevelTab.SETTINGS) } }"))
+        assertTrue(navGraph.contains("LocalOnOpenSettings provides remember(navController) { { navController.navigate(\"settings\") { launchSingleTop = true } } }"))
     }
 
     @Test
