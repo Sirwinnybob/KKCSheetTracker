@@ -73,6 +73,7 @@ import com.kkc.sheettracker.data.models.HardwoodRowProgress
 import com.kkc.sheettracker.ui.components.KKCPillOption
 import com.kkc.sheettracker.ui.components.KKCSlidingPillRow
 import com.kkc.sheettracker.ui.hardwoods.HardwoodsRowActions
+import com.kkc.sheettracker.ui.hardwoods.HardwoodsRowLayout
 import com.kkc.sheettracker.ui.hardwoods.deriveHardwoodsRowState
 import java.util.Locale
 import com.kkc.sheettracker.ui.theme.DimensionTextStyle
@@ -190,11 +191,13 @@ fun DoorAssemblyList(
     onViewInPdf: (cabinet: String) -> Unit = {},
     readyJobsBasePath: String = "",
     jobWings: CvJobWings = CvJobWings.Missing,
-    onViewWing: (CvWingGeometry) -> Unit = {}
+    onViewWing: (CvWingGeometry) -> Unit = {},
+    /** Narrow list (landscape split): each door's controls go under its text. */
+    narrow: Boolean = false
 ) {
     DoorMaterialTextureProvider(readyJobsBasePath) {
         DoorAssemblyListContent(previews, stateKey, modifier, bottomPadding, rowProgress, query,
-            onToggleDone, onToggleSkip, onViewInPdf, readyJobsBasePath, jobWings, onViewWing)
+            onToggleDone, onToggleSkip, onViewInPdf, readyJobsBasePath, jobWings, onViewWing, narrow)
     }
 }
 
@@ -212,7 +215,8 @@ private fun DoorAssemblyListContent(
     onViewInPdf: (cabinet: String) -> Unit = {},
     readyJobsBasePath: String,
     jobWings: CvJobWings,
-    onViewWing: (CvWingGeometry) -> Unit
+    onViewWing: (CvWingGeometry) -> Unit,
+    narrow: Boolean
 ) {
     var sort by rememberSaveable(stateKey) { mutableStateOf(DoorAssemblySort.CABINET) }
     var category by rememberSaveable(stateKey) { mutableStateOf(DoorAssemblyCategory.DOORS_DRAWERS) }
@@ -297,7 +301,8 @@ private fun DoorAssemblyListContent(
                         onViewInPdf = { onViewInPdf(door.cabinet) },
                         onPreview = { fullscreenDoorId = door.doorId },
                         onViewWing = wing?.let { geometry -> { onViewWing(geometry) } },
-                        wingScene = wingScene
+                        wingScene = wingScene,
+                        narrow = narrow
                     )
                 }
                 if (expanded) {
@@ -327,7 +332,8 @@ private fun DoorAssemblyHeader(
     onViewInPdf: () -> Unit,
     onPreview: () -> Unit,
     onViewWing: (() -> Unit)?,
-    wingScene: WingScenePayload?
+    wingScene: WingScenePayload?,
+    narrow: Boolean = false
 ) {
     val done = progress.doneCount.coerceIn(0, 1) > 0
     val rowState = deriveHardwoodsRowState(progress, qty = 1, isMultiCab = false, skippedCabCount = 0, totalCabs = 1)
@@ -376,24 +382,28 @@ private fun DoorAssemblyHeader(
                     .fillMaxHeight()
                     .background(Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.7f), scheme.primary.copy(alpha = 0.3f))))
             )
-            Row(
+            // The door drawing runs the row's full height (both lines when narrow), so it is as
+            // big as the row allows and the name starts to its right.
+            val thumbModifier = Modifier
+                .padding(start = KKCSpacing.l, top = KKCSpacing.inCardSpacing, bottom = KKCSpacing.inCardSpacing)
+                .width(if (narrow) DoorThumbWidthNarrow else DoorThumbWidth)
+                .fillMaxHeight()
+            wingScene?.let { scene ->
+                WingThumbnail(scene, onOpen = { onViewWing?.invoke() }, modifier = thumbModifier)
+            } ?: DoorPreviewCanvas(
+                drawing = drawing,
+                modifier = thumbModifier
+                    .clickable(role = Role.Button, onClick = onPreview)
+                    .semantics { contentDescription = "Open door thumbnail full screen" },
+                padding = 2.dp,
+                showHiddenLines = false
+            )
+            HardwoodsRowLayout(
+                narrow = narrow,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = KKCSpacing.l, vertical = KKCSpacing.inCardSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                wingScene?.let { scene ->
-                    WingThumbnail(scene, onOpen = { onViewWing?.invoke() }, modifier = Modifier.size(48.dp))
-                } ?: DoorPreviewCanvas(
-                    drawing = drawing,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable(role = Role.Button, onClick = onPreview)
-                        .semantics { contentDescription = "Open door thumbnail full screen" },
-                    padding = 2.dp,
-                    showHiddenLines = false
-                )
+                info = {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -422,6 +432,12 @@ private fun DoorAssemblyHeader(
                     )
                 }
                 if (drawing.warnings.isNotEmpty()) DoorWarningBadge(drawing.warnings.size)
+                },
+                actions = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                 onViewWing?.let { openWing ->
                     TextButton(onClick = openWing) { Text("3D") }
                 }
@@ -447,10 +463,16 @@ private fun DoorAssemblyHeader(
                         )
                     }
                 }
-            }
+                }
+                }
+            )
         }
     }
 }
+
+/** Door drawing width on a door row (one-line row / two-line narrow row); height is the row's. */
+private val DoorThumbWidth = 56.dp
+private val DoorThumbWidthNarrow = 80.dp
 
 @Composable
 private fun HeaderChip(text: String) {
@@ -463,6 +485,8 @@ private fun HeaderChip(text: String) {
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }

@@ -23,6 +23,19 @@ any "list of things with progress" screen (CNC materials, Hardwoods cut lists),
 `ProgressCard(containerColorOverride, subtitleEmphasis, progressBarHeight, showStatusEdge)`
 for open/finished card styling.
 
+Hardwoods cut list (built 2026-11-18, portrait + landscape) adds:
+- `HardwoodsTallyStepper` (ui/hardwoods/HardwoodsRowActions.kt): one 48dp − | count | +
+  control whose count cell fills as parts get cut. Use it for every tally (parts, doors,
+  rips, board stock); `HardwoodsSkipButton` for the matching outlined / filled Skip.
+- `SectionProgressHeader(inlineProgress = true)`: one-line section header, progress said once
+  (bar + "done/total"), ✓ before a finished section's title.
+- `KKCTabItem(sublabel = "4/10")`: tabs that show their own progress (give the strip
+  `height = 56.dp, pillHeight = 48.dp`).
+- Dimension text on rows: `HardwoodsRowDimensionStyle` (mono 18sp bold).
+- `HardwoodsRowLayout(narrow)`: rows in a list narrower than 720dp (the landscape split) put
+  their controls on a second line, right-aligned, so text never gets squeezed. Landscape split
+  starts at 45% list / 55% PDF (`HardwoodsLandscapeListWeight`; owner: the list at 60% was too wide).
+
 This is a **refinement**, not a new look. Keep the existing theme system
 (`KKCThemeColors`, `statusColors`, theme JSONs, frosted navbar, Haze rules in
 `CLAUDE.md`). Change layout, hierarchy and density only.

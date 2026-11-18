@@ -482,7 +482,12 @@ data class KKCTabItem(
     /** Small icon before the label, drawn in the label's current color. */
     val icon: ImageVector? = null,
     /** Spoken description for the icon; set it for icon-only items (empty [label]). */
-    val iconDescription: String? = null
+    val iconDescription: String? = null,
+    /**
+     * Small second line under the label (e.g. a list's "4/10" progress). Give the strip a taller
+     * `height`/`pillHeight` when used.
+     */
+    val sublabel: String? = null
 )
 
 /**
@@ -772,6 +777,21 @@ private fun KKCTabLabel(item: KKCTabItem, color: Color, iconSize: Dp, modifier: 
         }
         if (item.label.isEmpty()) {
             // Icon-only item: no text, so no trailing gap after the icon.
+        } else if (item.sublabel != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Just the label text; badge and bell still follow the column below.
+                KKCTabLabel(
+                    item.copy(sublabel = null, icon = null, badgeCount = 0, reserveBadge = false, showBell = false),
+                    color, iconSize, Modifier
+                )
+                Text(
+                    text = item.sublabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color.copy(alpha = color.alpha * 0.8f),
+                    maxLines = 1
+                )
+            }
         } else if (item.alwaysBold) {
             Text(
                 text = item.label,

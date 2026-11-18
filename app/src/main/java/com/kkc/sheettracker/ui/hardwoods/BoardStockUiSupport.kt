@@ -68,6 +68,14 @@ internal fun buildBoardStockSourceSections(rows: List<BoardStockRow>): List<Boar
     }
 }
 
+/** Short names for the Rip tab's source filter. */
+internal fun BoardStockSource.toRipFilterLabel(): String = when (this) {
+    BoardStockSource.FRAME -> "Face frame"
+    BoardStockSource.NAILER -> "Nailer"
+    BoardStockSource.DOOR -> "Door"
+    BoardStockSource.MANUAL -> "Stock / custom"
+}
+
 internal fun BoardStockSource.toRipListTitle(): String {
     return when (this) {
         BoardStockSource.FRAME -> "Face-Frame Rip List"

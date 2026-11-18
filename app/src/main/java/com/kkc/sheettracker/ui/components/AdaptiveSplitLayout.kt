@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
-private const val DEFAULT_FIRST_WEIGHT = 0.45f
+internal const val DEFAULT_FIRST_WEIGHT = 0.45f
 private val MIN_FIRST_SIZE = 120.dp
 private val MIN_SECOND_SIZE = 220.dp
 private val HANDLE_SIZE = 24.dp

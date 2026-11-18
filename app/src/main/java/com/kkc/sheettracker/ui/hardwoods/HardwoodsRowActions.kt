@@ -5,20 +5,26 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,13 +33,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kkc.sheettracker.ui.components.ProgressPill
 import com.kkc.sheettracker.ui.components.ProgressState
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 
@@ -55,19 +67,18 @@ internal fun HardwoodsRowActions(
     viewEnabled: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
-    val statusColors = KKCThemeColors.statusColors
     val skipped = rowState == HardwoodsRowState.SKIPPED || rowState == HardwoodsRowState.PARTIAL_SKIP
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        TallyStepButton(
-            icon = Icons.Default.Remove,
-            contentDescription = "Done -",
-            containerColor = statusColors.bad,
-            enabled = true,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onDecrement()
-            },
-            onLongClick = {
+    val complete = rowState == HardwoodsRowState.COMPLETE
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        HardwoodsTallyStepper(
+            done = done,
+            total = qty,
+            state = rowState,
+            decrementDescription = "Done -",
+            incrementDescription = "Done +",
+            onDecrement = onDecrement,
+            onIncrement = onIncrement,
+            onHoldDecrement = {
                 when (hardwoodsTallyHoldTarget(skipped, done, qty, isIncrement = false)) {
                     HardwoodsTallyHoldTarget.ZERO -> {
                         onZero()
@@ -76,25 +87,8 @@ internal fun HardwoodsRowActions(
                     HardwoodsTallyHoldTarget.COMPLETE,
                     HardwoodsTallyHoldTarget.NONE -> false
                 }
-            }
-        )
-        ProgressPill(
-            done = done,
-            total = qty,
-            state = rowState.asProgressState(),
-            skippedFillColor = statusColors.completeBorder.copy(alpha = 0.52f),
-            modifier = Modifier
-        )
-        TallyStepButton(
-            icon = Icons.Default.Add,
-            contentDescription = "Done +",
-            containerColor = statusColors.completeBorder,
-            enabled = true,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onIncrement()
             },
-            onLongClick = {
+            onHoldIncrement = {
                 when (hardwoodsTallyHoldTarget(skipped, done, qty, isIncrement = true)) {
                     HardwoodsTallyHoldTarget.COMPLETE -> {
                         onComplete()
@@ -105,63 +99,255 @@ internal fun HardwoodsRowActions(
                 }
             }
         )
-        Button(
+        FilledTonalButton(
             enabled = viewEnabled,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onJump()
             },
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-            modifier = Modifier.heightIn(min = 32.dp)
-        ) { Text("View", style = MaterialTheme.typography.labelSmall) }
-        if (skipped) {
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSkipToggle()
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = statusColors.skipBorder,
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.heightIn(min = 32.dp)
-            ) {
-                if (isMultiCab) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Skip icon", modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text(
-                        "$skippedCabCount/$totalCabs",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                } else {
-                    Text("SKIPPED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            modifier = Modifier.height(HardwoodsRowButtonHeight)
+        ) { Text("View", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
+        // A finished part can't be skipped: the slot stays (so every row's controls line up) but
+        // holds nothing.
+        if (complete && !skipped) {
+            Spacer(Modifier.width(HardwoodsSkipButtonWidth))
         } else {
-            OutlinedButton(
+            HardwoodsSkipButton(
+                skipped = skipped,
+                label = when {
+                    !skipped -> "Skip"
+                    isMultiCab -> "$skippedCabCount/$totalCabs"
+                    else -> "Skipped"
+                },
+                showSkipIcon = skipped && isMultiCab,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSkipToggle()
-                },
-                border = BorderStroke(1.dp, statusColors.skipBorder.copy(alpha = 0.85f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = statusColors.skipBorder),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.heightIn(min = 32.dp)
-            ) {
-                Text("Skip", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-            }
+                }
+            )
         }
     }
 }
 
-private fun HardwoodsRowState.asProgressState(): ProgressState = when (this) {
-    HardwoodsRowState.NOT_STARTED -> ProgressState.NOT_STARTED
-    HardwoodsRowState.IN_PROGRESS -> ProgressState.IN_PROGRESS
-    HardwoodsRowState.COMPLETE -> ProgressState.COMPLETE
-    HardwoodsRowState.SKIPPED,
-    HardwoodsRowState.PARTIAL_SKIP -> ProgressState.SKIPPED
+/**
+ * A cut-list row's two halves. Wide: one line, [info] then [actions]. Narrow (landscape split):
+ * [info] gets the full width on top and [actions] sit under it, right-aligned, so neither the
+ * size nor the name gets squeezed.
+ */
+@Composable
+internal fun HardwoodsRowLayout(
+    narrow: Boolean,
+    modifier: Modifier = Modifier,
+    info: @Composable RowScope.() -> Unit,
+    actions: @Composable () -> Unit
+) {
+    if (narrow) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                content = info
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) { actions() }
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            info()
+            actions()
+        }
+    }
+}
+
+/** Below this list width, rows put their controls under the text ([HardwoodsRowLayout]). */
+internal val HardwoodsNarrowListBelow = 720.dp
+
+internal val HardwoodsRowButtonHeight = 40.dp
+internal val HardwoodsSkipButtonWidth = 84.dp
+
+/** Outlined "Skip"; filled skip color once skipped (tap again to un-skip). */
+@Composable
+internal fun HardwoodsSkipButton(
+    skipped: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    showSkipIcon: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val statusColors = KKCThemeColors.statusColors
+    val buttonModifier = modifier
+        .width(HardwoodsSkipButtonWidth)
+        .height(HardwoodsRowButtonHeight)
+    if (skipped) {
+        Button(
+            onClick = onClick,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = statusColors.skipBorder,
+                contentColor = Color.White
+            ),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            modifier = buttonModifier
+        ) {
+            if (showSkipIcon) {
+                Icon(Icons.Default.SkipNext, contentDescription = "Skipped cabinets", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(2.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            border = BorderStroke(1.5.dp, statusColors.skipBorder.copy(alpha = 0.85f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = statusColors.skipBorder),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            modifier = buttonModifier
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * One 48dp stepper: − | done/total | +. The count cell fills (in the row's state color) as parts
+ * get cut, so the count and its progress read as one thing. Hold − to zero, hold + to finish (the
+ * hold callbacks return true when they acted, which buzzes).
+ */
+@Composable
+internal fun HardwoodsTallyStepper(
+    done: Int,
+    total: Int,
+    state: HardwoodsRowState,
+    decrementDescription: String,
+    incrementDescription: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    onHoldDecrement: () -> Boolean = { false },
+    onHoldIncrement: () -> Boolean = { false },
+    decrementEnabled: Boolean = true,
+    incrementEnabled: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val statusColors = KKCThemeColors.statusColors
+    val scheme = MaterialTheme.colorScheme
+    val complete = state == HardwoodsRowState.COMPLETE
+    val skipped = state == HardwoodsRowState.SKIPPED || state == HardwoodsRowState.PARTIAL_SKIP
+    val safeTotal = total.coerceAtLeast(0)
+    val safeDone = done.coerceIn(0, safeTotal)
+    val fraction = if (safeTotal == 0) 0f else safeDone.toFloat() / safeTotal
+    val fillColor = when {
+        complete -> statusColors.completeBorder.copy(alpha = 0.16f)
+        skipped -> statusColors.skipBorder.copy(alpha = 0.14f)
+        else -> statusColors.inProgressBorder.copy(alpha = 0.30f)
+    }
+    val countColor = when {
+        complete -> statusColors.completeBorder
+        skipped -> statusColors.skipBorder
+        else -> scheme.onSurface
+    }
+    val dividerColor = scheme.outlineVariant.copy(alpha = 0.7f)
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = scheme.surface,
+        border = BorderStroke(1.dp, scheme.outline.copy(alpha = 0.45f)),
+        modifier = modifier.height(HardwoodsStepperHeight)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepperSegment(
+                icon = Icons.Default.Remove,
+                contentDescription = decrementDescription,
+                enabled = decrementEnabled,
+                tint = if (complete) scheme.onSurfaceVariant else statusColors.bad,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onDecrement()
+                },
+                onLongClick = onHoldDecrement
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .width(HardwoodsStepperCountWidth)
+                    .fillMaxHeight()
+                    .drawBehind {
+                        // Fill drawn in the draw phase: a count change only redraws this cell.
+                        val fillWidth = if (complete) size.width else size.width * fraction
+                        if (fillWidth > 0f) drawRect(fillColor, size = Size(fillWidth, size.height))
+                        drawLine(dividerColor, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                        drawLine(dividerColor, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+                    }
+            ) {
+                Text(
+                    text = if (complete) "✓ $safeDone/$safeTotal" else "$safeDone/$safeTotal",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = countColor,
+                    maxLines = 1
+                )
+            }
+            StepperSegment(
+                icon = Icons.Default.Add,
+                contentDescription = incrementDescription,
+                enabled = incrementEnabled,
+                tint = if (complete) scheme.onSurfaceVariant else statusColors.completeBorder,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onIncrement()
+                },
+                onLongClick = onHoldIncrement
+            )
+        }
+    }
+}
+
+/** Board-stock rows still derive a [ProgressState]; the stepper speaks [HardwoodsRowState]. */
+internal fun ProgressState.toHardwoodsRowState(): HardwoodsRowState = when (this) {
+    ProgressState.COMPLETE -> HardwoodsRowState.COMPLETE
+    ProgressState.IN_PROGRESS -> HardwoodsRowState.IN_PROGRESS
+    ProgressState.SKIPPED -> HardwoodsRowState.SKIPPED
+    else -> HardwoodsRowState.NOT_STARTED
+}
+
+internal val HardwoodsStepperHeight = 48.dp
+internal val HardwoodsStepperCountWidth = 68.dp
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun StepperSegment(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Boolean
+) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(HardwoodsStepperHeight)
+            .alpha(if (enabled) 1f else 0.38f)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = {
+                    if (onLongClick()) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            )
+            .semantics { this.contentDescription = contentDescription }
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+    }
 }
 
 @Composable

@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -102,6 +103,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
+import com.kkc.sheettracker.ui.components.LocalKKCSideHeader
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -161,6 +164,10 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Dp
@@ -208,6 +215,7 @@ import com.kkc.sheettracker.data.models.CabinetSheetIndex
 import com.kkc.sheettracker.data.models.BoardStockRow
 import com.kkc.sheettracker.data.models.BoardStockSource
 import com.kkc.sheettracker.ui.components.AdaptiveSplitLayout
+import com.kkc.sheettracker.ui.components.DEFAULT_FIRST_WEIGHT
 import com.kkc.sheettracker.ui.components.LocalNavBarDecoration
 import com.kkc.sheettracker.ui.components.headerBackground
 import com.kkc.sheettracker.ui.components.KKCTopAppBar
@@ -348,6 +356,59 @@ private enum class HardwoodsJumpTarget {
 }
 
 internal fun hardwoodsListBottomScrollPadding() = 200.dp
+
+/** Part sizes on cut list rows: the mono dimension style, saw-readable. */
+internal val HardwoodsRowDimensionStyle = DimensionTextStyle.copy(
+    fontSize = 18.sp,
+    lineHeight = 22.sp,
+    fontWeight = FontWeight.Bold
+)
+
+/** Landscape split: the cut list's share of the width (the PDF gets the rest). */
+internal const val HardwoodsLandscapeListWeight = 0.45f
+
+internal data class HardwoodsTabCount(val done: Int, val total: Int)
+
+/**
+ * Parts done / to cut per cut-list type, for its document tab: every batch of that type, skipped
+ * rows and (unless shown) hidden materials left out -- the same parts the list itself counts.
+ */
+internal fun hardwoodsDocTabCounts(
+    documents: List<com.kkc.sheettracker.data.models.HardwoodDocumentIndex>,
+    rowProgress: Map<Pair<String, String>, HardwoodRowProgress>,
+    isHidden: (docType: String, material: String) -> Boolean = { _, _ -> false }
+): Map<HardwoodDocType, HardwoodsTabCount> =
+    documents.groupBy { it.docType }.mapValues { (docType, docs) ->
+        var done = 0
+        var total = 0
+        docs.forEach { doc ->
+            doc.rows.forEach { row ->
+                if (isHidden(docType.name, row.material.orEmpty())) return@forEach
+                val progress = rowProgress[docType.name to row.rowId]
+                if (progress?.skipped == true) return@forEach
+                val qty = row.qty.coerceAtLeast(0)
+                total += qty
+                done += (progress?.doneCount ?: 0).coerceIn(0, qty)
+            }
+        }
+        HardwoodsTabCount(done, total)
+    }
+
+/** "4/10", "✓ 2/2" when finished, or null when there is nothing to count. */
+internal fun hardwoodsTabCountLabel(count: HardwoodsTabCount?): String? = when {
+    count == null || count.total <= 0 -> null
+    count.done >= count.total -> "✓ ${count.done}/${count.total}"
+    else -> "${count.done}/${count.total}"
+}
+
+/** Short document tab names, so every tab fits without scrolling sideways. */
+internal fun HardwoodDocType.tabLabel(): String = when (this) {
+    HardwoodDocType.FACE_FRAME_CUT_LIST -> "Face Frame"
+    HardwoodDocType.NAILER_CUT_LIST -> "Nailer"
+    HardwoodDocType.DOOR_CUT_LIST -> "Doors"
+    HardwoodDocType.CLOSET_ROD_CUT_LIST -> "Closet Rod"
+    HardwoodDocType.DOOR_LIST -> "Door List"
+}
 
 internal fun hardwoodsLazyRowEntries(
     docTypeName: String,
@@ -1325,9 +1386,12 @@ fun HardwoodsWorkspaceScreen(
         topBar = {
             KKCTopAppBar(
                 title = {
+                    // One line: the job is what matters here; the tabs already say which list.
                     Text(
-                        "${job?.folderName ?: jobFolderName} - Hardwoods",
-                        style = MaterialTheme.typography.titleMedium
+                        job?.folderName ?: jobFolderName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -1360,9 +1424,36 @@ fun HardwoodsWorkspaceScreen(
                             }
                         }
                     }
-                    TextButton(onClick = { showReferencePane = !showReferencePane }) {
-                        Text(if (showReferencePane) "Hide PDF" else "Show PDF")
-                    }
+                    // A toggle: lit while the PDF pane is open. In the narrow landscape header
+                    // strip it is an icon button like the eye below it.
+                    if (LocalKKCSideHeader.current) {
+                        FilledTonalIconToggleButton(
+                            checked = showReferencePane,
+                            onCheckedChange = { showReferencePane = it },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                ReferenceAssemblyIcon,
+                                contentDescription = if (showReferencePane) "Hide PDF" else "Show PDF"
+                            )
+                        }
+                    } else FilterChip(
+                        selected = showReferencePane,
+                        onClick = { showReferencePane = !showReferencePane },
+                        label = { Text("PDF", fontWeight = FontWeight.Bold) },
+                        leadingIcon = {
+                            Icon(
+                                ReferenceAssemblyIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            )
+                        },
+                        modifier = Modifier
+                            .height(40.dp)
+                            .semantics {
+                                contentDescription = if (showReferencePane) "Hide PDF" else "Show PDF"
+                            }
+                    )
                     if (showReferencePane) {
                         IconButton(onClick = { continuousScrollEnabled = !continuousScrollEnabled }) {
                             Icon(
@@ -1390,9 +1481,15 @@ fun HardwoodsWorkspaceScreen(
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         val cutlistPane: @Composable (Modifier) -> Unit = { firstMod ->
+            // A narrow pane (the landscape split) puts each row's controls under its text.
+            val paneDensity = LocalDensity.current
+            var paneWidthPx by remember { mutableIntStateOf(0) }
+            val narrowList = paneWidthPx > 0 &&
+                with(paneDensity) { paneWidthPx.toDp() } < HardwoodsNarrowListBelow
             Column(
                 modifier = firstMod
                     .fillMaxSize()
+                    .onSizeChanged { paneWidthPx = it.width }
                     .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 0.dp)
             ) {
                 val primaryPill = rememberKKCPillStyle(KKCPillAccent.PRIMARY)
@@ -1412,6 +1509,30 @@ fun HardwoodsWorkspaceScreen(
                     }
 
                     val changedPill = rememberKKCPillStyle(KKCPillAccent.ATTENTION)
+                    // Each tab says how far along its list is, so the lists still to do show
+                    // without opening them.
+                    val docTabCounts = remember(availableDocuments, rowProgressMap, hiddenMaterialsDocument, showHiddenMaterials) {
+                        hardwoodsDocTabCounts(availableDocuments, rowProgressMap) { docType, material ->
+                            !showHiddenMaterials && isHiddenIn(hiddenMaterialsDocument, jobFolderName, docType, material)
+                        }
+                    }
+                    val ripTabCount = remember(boardStockRows, totalsDoneMap) {
+                        var ripDone = 0
+                        var ripTotal = 0
+                        boardStockRows.forEach { line ->
+                            val source = line.source.name
+                            val skipped = hardwoodsProgressStore.isBoardStockMaterialSkipped(jobFolderName, line.material, source) ||
+                                (totalsDoneMap[hardwoodsProgressStore.makeBoardStockRipSkipKey(line.material, line.normalizedWidth, source)] ?: 0) > 0
+                            if (!skipped) {
+                                val needed = line.neededRips.coerceAtLeast(0)
+                                ripTotal += needed
+                                ripDone += (totalsDoneMap[hardwoodsProgressStore.makeBoardStockTallyKey(line.material, line.normalizedWidth, source)] ?: 0)
+                                    .coerceIn(0, needed)
+                            }
+                        }
+                        HardwoodsTabCount(ripDone, ripTotal)
+                    }
+                    val changedPartCount = pendingChangedByDoc.values.sumOf { it.size }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1423,8 +1544,8 @@ fun HardwoodsWorkspaceScreen(
                                 availableTypes.forEachIndexed { idx, docType ->
                                     add(
                                         KKCTabItem(
-                                            label = docType.uiLabel(),
-                                            icon = docType.icon(),
+                                            label = docType.tabLabel(),
+                                            sublabel = hardwoodsTabCountLabel(docTabCounts[docType]),
                                             isSelected = selectedIndex == idx,
                                             onClick = {
                                                 selectedDocType = docType
@@ -1439,8 +1560,8 @@ fun HardwoodsWorkspaceScreen(
                                 if (hasDoorAssembly) {
                                     add(
                                         KKCTabItem(
-                                            label = "Door Assembly",
-                                            icon = SpecialtyDoorPanelsIcon,
+                                            label = "Door Assy",
+                                            sublabel = hardwoodsTabCountLabel(HardwoodsTabCount(assemblyDone, assemblyTotal)),
                                             isSelected = selectedIndex == docCount,
                                             onClick = {
                                                 showDoorAssembly = true
@@ -1453,8 +1574,8 @@ fun HardwoodsWorkspaceScreen(
                                 }
                                 add(
                                     KKCTabItem(
-                                        label = "Rip Cut List",
-                                        icon = HardwoodsRipIcon,
+                                        label = "Rip",
+                                        sublabel = hardwoodsTabCountLabel(ripTabCount),
                                         isSelected = showRipCutList && !showDoorAssembly,
                                         onClick = {
                                             showRipCutList = true
@@ -1467,7 +1588,8 @@ fun HardwoodsWorkspaceScreen(
                                 if (hasAnyPendingChanged) {
                                     add(
                                         KKCTabItem(
-                                            label = "CHANGED",
+                                            label = "Changed",
+                                            sublabel = "$changedPartCount part${if (changedPartCount == 1) "" else "s"}",
                                             isSelected = !showRipCutList && !showDoorAssembly && showChangedOnly,
                                             accent = KKCPillAccent.ATTENTION,
                                             alwaysBold = true,
@@ -1490,6 +1612,11 @@ fun HardwoodsWorkspaceScreen(
                                     )
                                 }
                             },
+                            // Two-line tabs (name + progress), tall enough for a gloved tap.
+                            height = 56.dp,
+                            pillHeight = 48.dp,
+                            // Tighter in the narrow landscape list so every tab still fits.
+                            itemPadding = if (narrowList) 7.dp else 12.dp,
                             modifier = Modifier.weight(1f)
                         )
 
@@ -1524,8 +1651,9 @@ fun HardwoodsWorkspaceScreen(
                                         .then(if (isClassicView) Modifier.background(primaryPill.fill) else Modifier)
                                         .padding(horizontal = 8.dp)
                                 ) {
+                                    // Short, so all the document tabs fit beside it.
                                     Text(
-                                        text = if (isClassicView) "Mode: Classic" else "Mode: List",
+                                        text = if (isClassicView) "Classic" else "List",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = modeContentColor
@@ -1631,22 +1759,17 @@ fun HardwoodsWorkspaceScreen(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     val categoryList = remember { listOf<BoardStockSource?>(null) + BoardStockSource.entries }
-                    val selectedSourceIndex = categoryList.indexOf(selectedRipSource).coerceAtLeast(0)
-                    val ripPill = rememberKKCPillStyle(KKCPillAccent.PRIMARY)
-                    KKCPillTrack(
-                        style = ripPill,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-                    ) {
-                        KKCSlidingTabRow(
-                            items = categoryList.map { source ->
-                                KKCTabItem(
-                                    label = source?.toRipListTitle() ?: "All",
-                                    icon = source?.icon(),
+                    // A compact filter (the same pill row as Door Cut List's "Group by"), not a
+                    // second full-width tab bar under the document tabs.
+                    Box(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 2.dp)) {
+                        KKCSlidingPillRow(
+                            options = categoryList.map { source ->
+                                KKCPillOption(
+                                    label = source?.toRipFilterLabel() ?: "All",
                                     isSelected = selectedRipSource == source,
                                     onClick = { selectedRipSource = source }
                                 )
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                            }
                         )
                     }
                 }
@@ -1676,7 +1799,8 @@ fun HardwoodsWorkspaceScreen(
                             hardwoodsProgressStore.setSkipped(
                                 jobFolderName, DOOR_ASSEMBLY_PROGRESS_DOC_TYPE, doorId, skipped
                             )
-                        }
+                        },
+                        narrow = narrowList
                     )
                 } else if (showRipCutList) {
                     val allSections = buildBoardStockSourceSections(boardStockRows)
@@ -1693,6 +1817,7 @@ fun HardwoodsWorkspaceScreen(
                         sectionTitle = if (isSawRipEntry) "Rip List" else "Board Stock",
                         onPreviewMolding = { previewMoldingItem = it },
                         handoffFor = { item -> handoffFlags.uiFor(handoffFlagRef(item)) },
+                        narrow = narrowList,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else if (selectedDoc == null) {
@@ -1774,6 +1899,7 @@ fun HardwoodsWorkspaceScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
+                    var showRemovedRows by rememberSaveable(jobFolderName) { mutableStateOf(false) }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -1871,6 +1997,7 @@ fun HardwoodsWorkspaceScreen(
                                             )
                                         }
                                     },
+                                    inlineProgress = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -1961,34 +2088,47 @@ fun HardwoodsWorkspaceScreen(
                                         onComplete = onComplete,
                                         onZero = onZero,
                                         onSkipToggle = onSkipToggle,
-                                        onJump = { startRowJump(row) }
+                                        onJump = { startRowJump(row) },
+                                        narrow = narrowList
                                     )
                                 }
                             }
                         }
                         if (completedRemovedRows.isNotEmpty()) {
                             item(key = "removed-section:${selectedDoc.docType.name}") {
-                                Column(
+                                // History only, so it folds to one line until asked for.
+                                val removedCount = completedRemovedRows.size
+                                Surface(
+                                    onClick = { showRemovedRows = !showRemovedRows },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                                        .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
+                                        .heightIn(min = 48.dp)
                                 ) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Text(
-                                        text = "REMOVED FROM CUTLIST",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 12.dp)
-                                    )
-                                    Text(
-                                        text = "Completed parts kept here for history only",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = "Removed from cut list · $removedCount completed part${if (removedCount == 1) "" else "s"} (history only)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            if (showRemovedRows) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                                            contentDescription = if (showRemovedRows) "Hide removed parts" else "Show removed parts",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
-                            items(
+                            if (showRemovedRows) items(
                                 items = completedRemovedRows,
                                 key = { entry -> "removed:${selectedDoc.docType.name}:${entry.row.rowId}" }
                             ) { entry ->
@@ -2091,6 +2231,8 @@ fun HardwoodsWorkspaceScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+                // Landscape: cut list (left) 45%, PDF 55% to start; the divider still drags.
+                initialFirstWeight = if (isLandscape) HardwoodsLandscapeListWeight else DEFAULT_FIRST_WEIGHT,
                 clipFirst = if (isLandscape) true else clipReferencePane,
                 clipSecond = if (isLandscape) clipReferencePane else true,
                 firstContent = if (isLandscape) cutlistPane else referencePane,
@@ -2217,7 +2359,9 @@ private fun HardwoodsPartRow(
     onComplete: () -> Unit,
     onZero: () -> Unit,
     onSkipToggle: () -> Unit,
-    onJump: () -> Unit
+    onJump: () -> Unit,
+    /** Narrow list (landscape split): the controls go under the text ([HardwoodsRowLayout]). */
+    narrow: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val row = rowUi.row
@@ -2255,8 +2399,8 @@ private fun HardwoodsPartRow(
     } else {
         Color.Transparent
     }
-    val baseRowColor = (if (isHighlighted) highlightColor else visuals.backgroundTint)
-        .compositeOver(kkcZebraTint(zebraIndex))
+    // Rows are separate cards now, so no zebra striping (zebraIndex kept for callers).
+    val baseRowColor = if (isHighlighted) highlightColor else visuals.backgroundTint
     val completionTint = statusColors.completeBorder.copy(alpha = 0.22f * completionFlash.value)
     val isChangedPendingRecut = revisionState?.changedPendingRecut == true && done < qty.coerceAtLeast(0)
     val changedTint = if (isChangedPendingRecut) {
@@ -2276,11 +2420,12 @@ private fun HardwoodsPartRow(
         HardwoodsRowState.IN_PROGRESS -> statusColors.inProgressBorder.copy(alpha = 0.4f)
         HardwoodsRowState.NOT_STARTED -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
     }
+    val quiet = rowState == HardwoodsRowState.COMPLETE
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 36.dp)
-            .padding(horizontal = 2.dp, vertical = 6.dp)
+            .padding(horizontal = 2.dp, vertical = 3.dp)
+            .heightIn(min = 60.dp)
             .combinedClickable(
                 onClick = {},
                 onLongClick = {
@@ -2288,9 +2433,10 @@ private fun HardwoodsPartRow(
                     onJump()
                 }
             ),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(10.dp),
         color = opaqueRowColor,
-        shadowElevation = 2.dp,
+        // Opaque fill (composited over the backdrop above), so the shadow can't bleed through.
+        shadowElevation = if (quiet) 0.dp else 1.dp,
         border = BorderStroke(1.dp, borderStrokeColor)
     ) {
         Row(
@@ -2323,25 +2469,26 @@ private fun HardwoodsPartRow(
                         }
                     }
             )
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .background(visuals.widthBandColor)
-            )
-            Row(
+            HardwoodsRowLayout(
+                narrow = narrow,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                info = {
+                // Same-width parts share a color: a short bar before the size.
+                Box(
+                    modifier = Modifier
+                        .size(width = 6.dp, height = 30.dp)
+                        .background(visuals.widthBandColor, RoundedCornerShape(3.dp))
+                )
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                val dimColor = if (quiet) muted else MaterialTheme.colorScheme.onSurface
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (revisionState != null && revisionState.latestRevision > 0) {
@@ -2353,36 +2500,42 @@ private fun HardwoodsPartRow(
                         if (isChangedPendingRecut) {
                             ChangedBadge()
                         }
+                        // The size is what gets read at the saw: biggest thing on the row.
                         Text(
                             cutlistDimensionDisplay(row),
-                            style = DimensionTextStyle
+                            style = HardwoodsRowDimensionStyle,
+                            color = dimColor,
+                            maxLines = 1
                         )
                         Text(
                             row.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontStyle = FontStyle.Italic,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (quiet) FontWeight.Medium else FontWeight.SemiBold,
+                            color = dimColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
-                        "Cab(s) ${rowUi.cabDisplayText}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Cab(s) ${rowUi.cabDisplayText}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                HardwoodsRowActions(
-                    qty = qty, done = done, rowState = rowState,
-                    isMultiCab = rowUi.isMultiCab, skippedCabCount = skippedCabCount,
-                    totalCabs = rowUi.normalizedCabs.size,
-                    onIncrement = onIncrement, onDecrement = onDecrement,
-                    onComplete = onComplete, onZero = onZero,
-                    onSkipToggle = onSkipToggle, onJump = onJump
-                )
-            }
+                },
+                actions = {
+                    HardwoodsRowActions(
+                        qty = qty, done = done, rowState = rowState,
+                        isMultiCab = rowUi.isMultiCab, skippedCabCount = skippedCabCount,
+                        totalCabs = rowUi.normalizedCabs.size,
+                        onIncrement = onIncrement, onDecrement = onDecrement,
+                        onComplete = onComplete, onZero = onZero,
+                        onSkipToggle = onSkipToggle, onJump = onJump
+                    )
+                }
+            )
         }
     }
 }
@@ -2623,11 +2776,11 @@ private fun HiddenMaterialMenuButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(40.dp)) {
             Icon(
                 Icons.Default.MoreVert,
                 contentDescription = "Hide material options",
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
         DropdownMenu(
@@ -2679,24 +2832,26 @@ private fun MaterialSkipPill(
     val colors = KKCThemeColors.statusColors
     val borderColor = colors.skipBorder
     val fillColor = if (skipped) colors.skipBorder.copy(alpha = 0.88f) else Color.Transparent
+    // Skips the whole material section; says so, so it isn't mistaken for a row's Skip.
     Surface(
         modifier = modifier
-            .height(22.dp)
+            .height(32.dp)
             .widthIn(min = 24.dp)
-            .clickable { onClick() },
-        shape = RoundedCornerShape(7.dp),
+            .clickable(role = Role.Button) { onClick() },
+        shape = RoundedCornerShape(8.dp),
         color = fillColor,
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f))
+        border = BorderStroke(1.5.dp, borderColor.copy(alpha = 0.85f))
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (skipped) "SKIPPED" else "SKIP",
-                style = MaterialTheme.typography.labelSmall,
+                text = if (skipped) "Material skipped" else "Skip material",
+                style = MaterialTheme.typography.labelMedium,
                 color = if (skipped) Color.White else borderColor,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }
@@ -2731,7 +2886,9 @@ private fun HardwoodsBoardStockList(
     sectionTitle: String = "Board Stock",
     onPreviewMolding: ((AdminBoardStockItem) -> Unit)? = null,
     selectedSource: BoardStockSource? = null,
-    handoffFor: (AdminBoardStockItem) -> HandoffItemUi? = { null }
+    handoffFor: (AdminBoardStockItem) -> HandoffItemUi? = { null },
+    /** Narrow list (landscape split): each row's controls go under its text. */
+    narrow: Boolean = false
 ) {
     val statusColors = KKCThemeColors.statusColors
     val scope = rememberCoroutineScope()
@@ -2883,6 +3040,7 @@ private fun HardwoodsBoardStockList(
                                     )
                                 }
                             },
+                            inlineProgress = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -2940,8 +3098,8 @@ private fun HardwoodsBoardStockList(
                                     else         -> ProgressState.NOT_STARTED
                                 }
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 36.dp),
-                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 60.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = hardwoodsBoardStockRowBackgroundTint(
                                         materialSkipped = materialSkipApplied,
                                         isNoneItem = isNoneItem,
@@ -2964,15 +3122,15 @@ private fun HardwoodsBoardStockList(
                                                     else statusColors.inProgress
                                                 )
                                         )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        // Items without a tally ("none needed", sheets off the saw) stay one line.
+                                        HardwoodsRowLayout(
+                                            narrow = narrow && showsTallyControls && !isNoneItem,
+                                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                            info = {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
                                                     item.name.ifBlank { "—" },
-                                                    style = DimensionTextStyle,
+                                                    style = DimensionTextStyle.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                                 )
                                                 hardwoodsBoardStockUnitLabel(item)?.let { unitLabel ->
@@ -2998,6 +3156,9 @@ private fun HardwoodsBoardStockList(
                                                     Icon(Icons.Filled.Visibility, contentDescription = "Preview ${item.name}")
                                                 }
                                             }
+                                            },
+                                            actions = {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             if (isNoneItem) {
                                                 Surface(shape = RoundedCornerShape(3.dp),
                                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)) {
@@ -3033,43 +3194,45 @@ private fun HardwoodsBoardStockList(
                                                     )
                                                     projectSheetSawCompletion(actualDone)
                                                 }
-                                                TallyStepButton(icon = Icons.Default.Remove, contentDescription = "Done -",
-                                                    containerColor = statusColors.bad, enabled = !itemSkipped && done > 0,
-                                                    onClick = {
+                                                HardwoodsTallyStepper(
+                                                    done = done,
+                                                    total = boards,
+                                                    state = rowState.toHardwoodsRowState(),
+                                                    decrementDescription = "Done -",
+                                                    incrementDescription = "Done +",
+                                                    // Same enable rules as the old round buttons.
+                                                    decrementEnabled = !itemSkipped && done > 0,
+                                                    incrementEnabled = !itemSkipped,
+                                                    onDecrement = {
                                                         if (sheetSawTally) adjustSheetSawTally(delta = -1)
                                                         else progressStore.decrementAdminBoardStockDone(jobFolderName, material, item.id, maxCount = boards)
                                                     },
-                                                    onLongClick = {
-                                                        if (sheetSawTally) setSheetSawTally(0)
-                                                        else progressStore.setAdminBoardStockDone(jobFolderName, material, item.id, doneCount = 0)
-                                                        true
-                                                    })
-                                                ProgressPill(done = done, total = boards, state = rowState,
-                                                    skippedFillColor = statusColors.completeBorder.copy(alpha = 0.52f))
-                                                TallyStepButton(icon = Icons.Default.Add, contentDescription = "Done +",
-                                                    containerColor = statusColors.completeBorder, enabled = !itemSkipped && done < Int.MAX_VALUE,
-                                                    onClick = {
+                                                    onIncrement = {
                                                         if (sheetSawTally) adjustSheetSawTally(delta = 1)
                                                         else progressStore.incrementAdminBoardStockDone(jobFolderName, material, item.id, maxCount = boards)
                                                     },
-                                                    onLongClick = {
+                                                    onHoldDecrement = {
+                                                        if (sheetSawTally) setSheetSawTally(0)
+                                                        else progressStore.setAdminBoardStockDone(jobFolderName, material, item.id, doneCount = 0)
+                                                        true
+                                                    },
+                                                    onHoldIncrement = {
                                                         if (done < boards && sheetSawTally) setSheetSawTally(boards)
                                                         else if (done < boards) progressStore.setAdminBoardStockDone(jobFolderName, material, item.id, doneCount = boards)
                                                         true
-                                                    })
-                                                if (allowsSkip && !materialSkipped) {
-                                                    if (itemSkipped) {
-                                                        Button(onClick = { progressStore.setAdminBoardStockSkipped(jobFolderName, material, item.id, false) },
-                                                            colors = ButtonDefaults.buttonColors(containerColor = statusColors.skipBorder, contentColor = Color.White),
-                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 32.dp)) {
-                                                            Text("SKIPPED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                                                        }
-                                                    } else {
-                                                        MaterialSkipPill(skipped = false, onClick = { progressStore.setAdminBoardStockSkipped(jobFolderName, material, item.id, true) })
                                                     }
+                                                )
+                                                if (allowsSkip && !materialSkipped) {
+                                                    HardwoodsSkipButton(
+                                                        skipped = itemSkipped,
+                                                        label = if (itemSkipped) "Skipped" else "Skip",
+                                                        onClick = { progressStore.setAdminBoardStockSkipped(jobFolderName, material, item.id, !itemSkipped) }
+                                                    )
                                                 }
                                             }
-                                        }
+                                            }
+                                            }
+                                        )
                                     }
                             }
                         }
@@ -3147,6 +3310,7 @@ private fun HardwoodsBoardStockList(
                                     material = materialSection.material, source = sourceSection.source.name, skipped = !materialSkipped)
                             })
                         },
+                        inlineProgress = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -3187,62 +3351,79 @@ private fun HardwoodsBoardStockList(
                                     done > 0 -> ProgressState.IN_PROGRESS
                                     else -> ProgressState.NOT_STARTED
                                 }
+                                val lineComplete = rowState == ProgressState.COMPLETE
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 36.dp),
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = hardwoodsBoardStockRowBackgroundTint(
-                                        materialSkipped = materialSkipped,
-                                        isNoneItem = false,
-                                        rowSkipped = lineSkipped,
-                                        surfaceVariant = MaterialTheme.colorScheme.surfaceVariant,
-                                        status = statusColors
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                                    tonalElevation = 0.5.dp
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 60.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (lineComplete) {
+                                        statusColors.completeBorder.copy(alpha = 0.07f)
+                                    } else {
+                                        hardwoodsBoardStockRowBackgroundTint(
+                                            materialSkipped = materialSkipped,
+                                            isNoneItem = false,
+                                            rowSkipped = lineSkipped,
+                                            surfaceVariant = MaterialTheme.colorScheme.surfaceVariant,
+                                            status = statusColors
+                                        )
+                                    },
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 ) {
-                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(widthBand))
-                                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(line.width, style = DimensionTextStyle)
-                                                    Text("Need ${line.neededRips} rips", style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurface, fontStyle = FontStyle.Italic)
-                                                }
-                                                Text("Total ${formatLinearFeet(line.totalFeet)} ft",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val lineTextColor = if (lineComplete) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                    val canDecrementRip = !lineSkipped && done > 0
+                                    val canIncrementRip = !lineSkipped && done < line.neededRips
+                                    HardwoodsRowLayout(
+                                        narrow = narrow,
+                                        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                        info = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 6.dp, height = 30.dp)
+                                                .background(widthBand, RoundedCornerShape(3.dp))
+                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(line.width, style = HardwoodsRowDimensionStyle, color = lineTextColor, maxLines = 1)
+                                                Text(
+                                                    "Need ${line.neededRips} rip${if (line.neededRips == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = lineTextColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
-                                            val canDecrementRip = !lineSkipped && done > 0
-                                            val canIncrementRip = !lineSkipped && done < line.neededRips
-                                            TallyStepButton(icon = Icons.Default.Remove, contentDescription = "Rip done -",
-                                                containerColor = statusColors.bad, enabled = true,
-                                                onClick = { progressStore.decrementBoardStockRipDone(jobFolderName = jobFolderName, material = line.material, normalizedWidth = line.normalizedWidth, source = line.source.name, maxCount = line.neededRips) },
-                                                onLongClick = { if (canDecrementRip) { progressStore.setBoardStockRipDone(jobFolderName, line.material, line.normalizedWidth, line.source.name, 0); true } else false })
-                                            ProgressPill(done = done, total = line.neededRips, state = rowState,
-                                                skippedFillColor = statusColors.completeBorder.copy(alpha = 0.52f))
-                                            TallyStepButton(icon = Icons.Default.Add, contentDescription = "Rip done +",
-                                                containerColor = statusColors.completeBorder, enabled = true,
-                                                onClick = { progressStore.incrementBoardStockRipDone(jobFolderName = jobFolderName, material = line.material, normalizedWidth = line.normalizedWidth, source = line.source.name, maxCount = line.neededRips) },
-                                                onLongClick = { if (canIncrementRip) { progressStore.setBoardStockRipDone(jobFolderName, line.material, line.normalizedWidth, line.source.name, line.neededRips); true } else false })
-                                            if (lineSkipped) {
-                                                Button(onClick = { progressStore.setBoardStockRipSkipped(jobFolderName, line.material, line.normalizedWidth, line.source.name, false) },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = statusColors.skipBorder, contentColor = Color.White),
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 32.dp)) {
-                                                    Text("SKIPPED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                                                }
-                                            } else {
-                                                OutlinedButton(onClick = { progressStore.setBoardStockRipSkipped(jobFolderName, line.material, line.normalizedWidth, line.source.name, true) },
-                                                    border = BorderStroke(1.dp, statusColors.skipBorder.copy(alpha = 0.85f)),
-                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = statusColors.skipBorder),
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 32.dp)) {
-                                                    Text("Skip", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                                                }
-                                            }
+                                            Text("Total ${formatLinearFeet(line.totalFeet)} ft",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
-                                    }
+                                        },
+                                        actions = {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        HardwoodsTallyStepper(
+                                            done = done,
+                                            total = line.neededRips,
+                                            state = rowState.toHardwoodsRowState(),
+                                            decrementDescription = "Rip done -",
+                                            incrementDescription = "Rip done +",
+                                            onDecrement = { progressStore.decrementBoardStockRipDone(jobFolderName = jobFolderName, material = line.material, normalizedWidth = line.normalizedWidth, source = line.source.name, maxCount = line.neededRips) },
+                                            onIncrement = { progressStore.incrementBoardStockRipDone(jobFolderName = jobFolderName, material = line.material, normalizedWidth = line.normalizedWidth, source = line.source.name, maxCount = line.neededRips) },
+                                            onHoldDecrement = { if (canDecrementRip) { progressStore.setBoardStockRipDone(jobFolderName, line.material, line.normalizedWidth, line.source.name, 0); true } else false },
+                                            onHoldIncrement = { if (canIncrementRip) { progressStore.setBoardStockRipDone(jobFolderName, line.material, line.normalizedWidth, line.source.name, line.neededRips); true } else false }
+                                        )
+                                        if (lineComplete && !lineSkipped) {
+                                            Spacer(Modifier.width(HardwoodsSkipButtonWidth))
+                                        } else {
+                                            HardwoodsSkipButton(
+                                                skipped = lineSkipped,
+                                                label = if (lineSkipped) "Skipped" else "Skip",
+                                                onClick = {
+                                                    progressStore.setBoardStockRipSkipped(jobFolderName, line.material, line.normalizedWidth, line.source.name, !lineSkipped)
+                                                }
+                                            )
+                                        }
+                                        }
+                                        }
+                                    )
                             }
                         }
                     }

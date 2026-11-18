@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -38,6 +40,9 @@ import com.kkc.sheettracker.ui.theme.KKCSpacing
 import com.kkc.sheettracker.ui.theme.KKCShapeTokens
 import com.kkc.sheettracker.ui.theme.KKCAlpha
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
+
+/** Bar width in a [SectionProgressHeader] with `inlineProgress`. */
+internal val InlineSectionBarWidth = 120.dp
 
 fun parseJobLabelColor(hex: String): Color = try {
     Color(android.graphics.Color.parseColor(hex))
@@ -328,7 +333,10 @@ fun SectionProgressHeader(
     // Material-use lists share the cutlist disclosure chrome without a completion target.
     showProgress: Boolean = true,
     // False drops the done/total pill: the bar + "done/total" text already say it (Specialty detail).
-    showPill: Boolean = true
+    showPill: Boolean = true,
+    // Full headers only: one line -- title, count, a short bar and "done/total" inline, no pill and
+    // no second bar row; a finished section gets a check before its title (Hardwoods cut list).
+    inlineProgress: Boolean = false
 ) {
     val colors = KKCThemeColors.statusColors
     val safeTotal = total.coerceAtLeast(0)
@@ -533,8 +541,24 @@ fun SectionProgressHeader(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = if (inlineProgress) Modifier.weight(1f) else Modifier
                         ) {
+                            if (inlineProgress && isComplete) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .background(colors.completeBorder, CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Section done",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             if (icon != null) {
                                 Icon(
                                     imageVector = icon,
@@ -548,7 +572,8 @@ fun SectionProgressHeader(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = titleColor,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (inlineProgress) Modifier.weight(1f, fill = false) else Modifier
                             )
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -567,6 +592,26 @@ fun SectionProgressHeader(
                             horizontalArrangement = Arrangement.spacedBy(KKCSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (inlineProgress && showProgress) {
+                                LinearProgressIndicator(
+                                    progress = { fraction.coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .padding(start = KKCSpacing.xs)
+                                        .width(InlineSectionBarWidth)
+                                        .height(progressBarHeight),
+                                    color = if (skipped) skippedBarColor else progressColor,
+                                    trackColor = emptyProgressSegmentColor()
+                                )
+                                Text(
+                                    text = "$safeDone/$safeTotal",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = titleColor,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 1,
+                                    modifier = Modifier.widthIn(min = 44.dp)
+                                )
+                            }
                             if (headerActions != null) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(KKCSpacing.xxs),
@@ -574,7 +619,7 @@ fun SectionProgressHeader(
                                     content = headerActions
                                 )
                             }
-                            if (showProgress && showPill) ProgressPill(
+                            if (showProgress && showPill && !inlineProgress) ProgressPill(
                                 done = safeDone,
                                 total = safeTotal,
                                 state = if (skipped) ProgressState.SKIPPED else ProgressState.from(safeDone, safeTotal),
@@ -600,7 +645,7 @@ fun SectionProgressHeader(
                             }
                         }
                     }
-                    if (showProgress) {
+                    if (showProgress && !inlineProgress) {
                         Spacer(Modifier.height(KKCSpacing.tightSpacing))
                         Row(
                             modifier = Modifier

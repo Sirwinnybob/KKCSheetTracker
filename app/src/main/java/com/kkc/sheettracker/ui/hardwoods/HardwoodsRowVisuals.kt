@@ -95,9 +95,11 @@ fun hardwoodsRowBackgroundTint(
     widthBand: Color,
     status: KKCStatusColors
 ): Color = when (state) {
-    HardwoodsRowState.COMPLETE -> Color.Transparent
+    // Finished parts stay in place but go quiet (a faint green-grey card, no shadow).
+    HardwoodsRowState.COMPLETE -> status.completeBorder.copy(alpha = 0.07f)
     HardwoodsRowState.SKIPPED,
     HardwoodsRowState.PARTIAL_SKIP -> status.skipBg.copy(alpha = 0.08f)
-    HardwoodsRowState.IN_PROGRESS -> status.inProgressBorder.copy(alpha = 0.22f)
-    HardwoodsRowState.NOT_STARTED -> widthBand.copy(alpha = 0.11f)
+    HardwoodsRowState.IN_PROGRESS -> status.inProgressBorder.copy(alpha = 0.10f)
+    // Open parts are plain cards; the width color lives in the bar before the size.
+    HardwoodsRowState.NOT_STARTED -> Color.Transparent
 }
