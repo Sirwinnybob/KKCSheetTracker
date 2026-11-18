@@ -78,7 +78,7 @@ fun AdaptiveSplitLayout(
 }
 
 @Composable
-private fun HorizontalSplitLayout(
+internal fun HorizontalSplitLayout(
     modifier: Modifier = Modifier,
     initialLeftWeight: Float = DEFAULT_FIRST_WEIGHT,
     fullscreen: SplitFullscreen = SplitFullscreen.NONE,

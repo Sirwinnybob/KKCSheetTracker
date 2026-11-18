@@ -98,7 +98,12 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   Clock ("1:35" over "PM") and battery sit at the top of the nav rail and Settings at its bottom
   (owner, every screen and mode), not in the strip. The sheet viewer moves its title ("725 - 1_4 MDF"
   + status badge) out of the strip into the free space of its chip row, between the sheet chips and
-  the 2nd/Sheet/Plans/Assembly controls. Job detail
+  the 2nd/Sheet/Plans/Assembly controls. Its body is side by side like the Hardwoods cut list:
+  parts on the left (`HorizontalSplitLayout`, 45%, draggable), sheet preview on the right; the
+  parts table goes `compact` there (no Room column, room under the name). Sheet paging (up,
+  "Sheet 1/3" opening the list, down, Parts search) is `SideStripSheetPager`, pinned to the bottom
+  of the left strip via `KKCSideHeader(bottomContent)` — not on the rail, not over the parts. This
+  split swaps panes on rotation (same trade-off as Hardwoods: zoom/scroll reset). Job detail
   (CNC, Hardwoods) puts every button in the strip — the document pills become
   `KKCPillActionColumn` (icon over a one-word label, `KKCPillAction.shortLabel`) — and moves the
   job name and summary to the top of the content instead of the strip. Specialty does the same
@@ -117,8 +122,7 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
 - **Navbar on the right: one thin rail.** `LandscapeNavRail`: full-height frosted glass, every
   destination in a fixed 62dp slot with its label, Calc before Hours, one highlight sliding in
   `graphicsLayer`. A decoration adds a second 76dp column inside the same glass, left of the icons:
-  CNC (up/down sheet arrows, "Sheet 3/12", Parts search at the top; vertical Red/Blue
-  `CncFileSwitchVertical`, then tall ReNest, Skip and Done buttons — icon over a short horizontal
+  CNC (bottom-aligned: vertical Red/Blue `CncFileSwitchVertical`, then tall ReNest, Skip and Done buttons — icon over a short horizontal
   label, Done tallest and filled — at the bottom), search (bottom-aligned: hint running down, tall field, Go, Parts, Scan), specialty
   (one square filled "+" = Add Item), pen tools (`PdfMarkupToolbar` emits a 68dp single-file column when
   `LocalInNavRail`: tools, colors greyed while erasing, finger draw, undo, ink, close). Other row

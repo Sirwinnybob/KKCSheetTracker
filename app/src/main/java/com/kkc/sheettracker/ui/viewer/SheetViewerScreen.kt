@@ -304,6 +304,8 @@ private const val STANDARD_SHEET_ASPECT_TOLERANCE = 0.05f
 /** Pause so the new image is on screen (Crossfade 150 ms) before the line items move. */
 internal const val SHEET_SPLIT_RESIZE_DELAY_MS = 180L
 internal const val SHEET_SPLIT_RESIZE_ANIMATION_MS = 280
+/** Landscape: share of the width the parts list starts with (left of the sheet preview). */
+internal const val SHEET_VIEWER_LANDSCAPE_PARTS_WEIGHT = 0.45f
 
 /**
  * Aspect ratio the sheet viewer's split should fit for an image of [width] x [height].
@@ -1604,7 +1606,11 @@ fun SheetViewerScreen(
                     navigationIcon = viewerNav,
                     actions = viewerActions,
                     containerColor = topBarColor,
-                    contentColor = topBarTextColor
+                    contentColor = topBarTextColor,
+                    // Sheet paging sits at the bottom of the strip in landscape, not on the rail.
+                    bottomContent = if (emptyMix) null else {
+                        { com.kkc.sheettracker.ui.components.SideStripSheetPager(cncDecoration) }
+                    }
                 )
             } else {
                 TopAppBar(
@@ -1887,6 +1893,7 @@ fun SheetViewerScreen(
             // Lay out at the standard sheet size from the first frame (no 45% default that then
             // animates), and keep it while paging between ordinary sheets. A genuinely different
             // image is shown first, then the line items move to its height in one quick step.
+            val landscapeViewer = com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current
             var splitAspectRatio by remember { mutableFloatStateOf(STANDARD_SHEET_ASPECT_RATIO) }
             LaunchedEffect(bitmap) {
                 val bmp = bitmap ?: return@LaunchedEffect
@@ -1897,13 +1904,7 @@ fun SheetViewerScreen(
                 }
             }
 
-            VerticalSplitLayout(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                aspectRatio = splitAspectRatio,
-                aspectRatioAnimationMillis = SHEET_SPLIT_RESIZE_ANIMATION_MS,
-                topContent = { topModifier ->
+            val sheetPane: @Composable (Modifier) -> Unit = { topModifier ->
                     val mainViewRefData = mainViewReferenceData
                     if (mainViewRefData != null) {
                         UnifiedReferenceViewer(
@@ -2005,8 +2006,8 @@ fun SheetViewerScreen(
                         }
                     }
                     }
-                },
-                bottomContent = { bottomModifier ->
+            }
+            val partsPane: @Composable (Modifier) -> Unit = { bottomModifier ->
                     if (parts.isEmpty()) {
                         Box(
                             modifier = bottomModifier.fillMaxWidth(),
@@ -2077,6 +2078,7 @@ fun SheetViewerScreen(
                     onResizeNameWeight = { delta -> nameWeight = (nameWeight + delta / 900f).coerceIn(0.20f, 0.75f) },
                     onResizeCab = { delta -> cabColDp = (cabColDp + delta / 5f).coerceIn(30f, 90f) },
                     onResizeRoom = { delta -> roomColDp = (roomColDp + delta / 5f).coerceIn(100f, 300f) },
+                    compact = landscapeViewer,
                     modifier = bottomModifier.fillMaxWidth(),
                     onPartClick = { part ->
                         val isDeselecting = selectedPartNumber == part.number
@@ -2114,8 +2116,30 @@ fun SheetViewerScreen(
                     }
                 )
                     }
-                }
-            )
+            }
+
+            // Landscape: parts on the left, sheet preview on the right (same arrangement as the
+            // Hardwoods cut list). Portrait keeps the sheet above the parts.
+            if (landscapeViewer) {
+                com.kkc.sheettracker.ui.components.HorizontalSplitLayout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    initialLeftWeight = SHEET_VIEWER_LANDSCAPE_PARTS_WEIGHT,
+                    leftContent = { m -> partsPane(m) },
+                    rightContent = { m -> sheetPane(m.fillMaxHeight()) }
+                )
+            } else {
+                VerticalSplitLayout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    aspectRatio = splitAspectRatio,
+                    aspectRatioAnimationMillis = SHEET_SPLIT_RESIZE_ANIMATION_MS,
+                    topContent = sheetPane,
+                    bottomContent = partsPane
+                )
+            }
         }
         // Part-tap jump: mirrors ReferenceModalHost's handledCabinet pattern (ReferenceModalOverlay.kt).
         // `handledMainCabinet` is seeded with the cabinet selected at composition start and only
@@ -3421,7 +3445,9 @@ private fun PartsTable(
     modifier: Modifier = Modifier,
     onPartClick: (Part) -> Unit,
     onPartLongPress: (Part) -> Unit,
-    onToggleBadPart: (Part) -> Unit
+    onToggleBadPart: (Part) -> Unit,
+    /** Narrow pane (landscape, left of the sheet): no Room column, the room runs under the name. */
+    compact: Boolean = false
 ) {
     val actionColWidth = 40.dp
     var initialLoadComplete by remember(parts) { mutableStateOf(false) }
@@ -3497,13 +3523,13 @@ private fun PartsTable(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            val columns = listOf(
+            val columns = listOfNotNull(
                 Triple(SortColumn.NUMBER, "#", onResizeNumber),
                 Triple(SortColumn.WIDTH, "Width", onResizeWidth),
                 Triple(SortColumn.LENGTH, "Length", onResizeLength),
                 Triple(SortColumn.NAME, "Name", onResizeNameWeight),
                 Triple(SortColumn.CAB, "Cab", onResizeCab),
-                Triple(SortColumn.ROOM, "Room", onResizeRoom)
+                if (compact) null else Triple(SortColumn.ROOM, "Room", onResizeRoom)
             )
             fun arrow(col: SortColumn) = if (sortColumn != col) "" else when (sortDirection) {
                 SortDirection.ASC -> " ▲"
@@ -3644,12 +3670,29 @@ private fun PartsTable(
                         Spacer(Modifier.width(16.dp))
                         Text("${part.length}", Modifier.width(lengthColDp.dp), style = DimensionTextStyle)
                         Spacer(Modifier.width(16.dp))
-                        Text(part.name, Modifier.weight(nameWeight), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (compact) {
+                            Column(Modifier.weight(nameWeight)) {
+                                Text(part.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (part.room.isNotBlank()) {
+                                    Text(
+                                        part.room,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(part.name, Modifier.weight(nameWeight), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Spacer(Modifier.width(16.dp))
                         Text("${part.cabNumber}", Modifier.width(cabColDp.dp), fontSize = 13.sp)
                         Spacer(Modifier.width(16.dp))
-                        Text(part.room, Modifier.width(roomColDp.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.width(16.dp))
+                        if (!compact) {
+                            Text(part.room, Modifier.width(roomColDp.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(16.dp))
+                        }
 
                         IconButton(
                             onClick = { onToggleBadPart(part) },

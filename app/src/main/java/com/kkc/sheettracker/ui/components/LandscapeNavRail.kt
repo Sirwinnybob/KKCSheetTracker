@@ -702,65 +702,14 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
     val isSkipped = dec.sheetStatus == SheetStatus.SKIPPED
     val isComplete = dec.sheetStatus == SheetStatus.COMPLETE || dec.sheetStatus == SheetStatus.HAS_BAD_PARTS
     val doneIdleFill = if (colors.bold) colors.onGlass else MaterialTheme.colorScheme.primary
-    val tonal = IconButtonDefaults.filledTonalIconButtonColors()
 
+    // Sheet paging + part search live at the bottom of the left strip (SideStripSheetPager),
+    // owner's call; the rail keeps only the sheet's actions, bottom-aligned.
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            FilledTonalIconButton(
-                onClick = dec.onPrevPage,
-                enabled = dec.currentPage > 1,
-                colors = tonal,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous sheet", modifier = Modifier.size(30.dp))
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = dec.onOpenToc),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text("Sheet", style = MaterialTheme.typography.labelSmall, color = colors.hint)
-                Text(
-                    "${dec.currentPage}/${dec.totalPages}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                    maxLines = 1
-                )
-            }
-            FilledTonalIconButton(
-                onClick = dec.onNextPage,
-                enabled = dec.currentPage < dec.totalPages,
-                colors = tonal,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next sheet", modifier = Modifier.size(30.dp))
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, colors.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = dec.onOpenSearch),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Default.Search, contentDescription = null, tint = colors.text, modifier = Modifier.size(20.dp))
-                Text("Parts", style = MaterialTheme.typography.labelSmall, color = colors.text)
-            }
-        }
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -814,6 +763,59 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                 fontWeight = FontWeight.ExtraBold
             )
         }
+    }
+}
+
+/**
+ * Landscape sheet viewer: sheet paging at the bottom of the left header strip (owner's call):
+ * up arrow, "Sheet 3/12" (opens the sheet list), down arrow, then part search.
+ * Fixed layout; prev/next grey out at the ends.
+ */
+@Composable
+fun SideStripSheetPager(dec: NavBarCncDecoration, modifier: Modifier = Modifier) {
+    val tonal = IconButtonDefaults.filledTonalIconButtonColors()
+    val content = androidx.compose.material3.LocalContentColor.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FilledTonalIconButton(
+            onClick = dec.onPrevPage,
+            enabled = dec.currentPage > 1,
+            colors = tonal,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous sheet", modifier = Modifier.size(30.dp))
+        }
+        Column(
+            modifier = Modifier
+                .width(SideStripItemWidth)
+                .height(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = dec.onOpenToc),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Sheet", style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.75f))
+            Text(
+                "${dec.currentPage}/${dec.totalPages}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = content,
+                maxLines = 1
+            )
+        }
+        FilledTonalIconButton(
+            onClick = dec.onNextPage,
+            enabled = dec.currentPage < dec.totalPages,
+            colors = tonal,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next sheet", modifier = Modifier.size(30.dp))
+        }
+        KKCStripButton(label = "Parts", icon = Icons.Default.Search, onClick = dec.onOpenSearch,
+            border = BorderStroke(1.dp, content.copy(alpha = 0.35f)))
     }
 }
 

@@ -106,7 +106,9 @@ fun KKCSideHeader(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     containerColor: Color? = null,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    /** Pinned to the bottom of the strip, below the scrolling title/actions (e.g. sheet paging). */
+    bottomContent: (@Composable () -> Unit)? = null
 ) {
     // Same shared-transition layers as the top bar, so route changes keep the column pinned.
     val backgroundShared = kkcTopBarShared("kkc-side-header-background", zIndex = 0f, crossfade = false)
@@ -150,6 +152,10 @@ fun KKCSideHeader(
                         },
                         actions = { with(StripRowScope) { actions() } }
                     )
+                }
+                if (bottomContent != null) {
+                    Spacer(Modifier.height(8.dp))
+                    bottomContent()
                 }
             }
         }
