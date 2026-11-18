@@ -36,16 +36,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -80,7 +76,6 @@ import coil.ImageLoader
 import coil.compose.rememberAsyncImagePainter
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
-import com.kkc.sheettracker.ui.components.icons.NavSettingsSelected
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import java.io.File
 import java.text.SimpleDateFormat
@@ -111,11 +106,8 @@ fun KKCSideHeader(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     containerColor: Color? = null,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    showSystemItems: Boolean = true
+    contentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
-    val onOpenSettings = LocalOnOpenSettings.current
-    val hasPendingUpdates = LocalHasPendingUpdates.current
     // Same shared-transition layers as the top bar, so route changes keep the column pinned.
     val backgroundShared = kkcTopBarShared("kkc-side-header-background", zIndex = 0f, crossfade = false)
     val contentShared = kkcTopBarShared("kkc-side-header-content", zIndex = 1f, crossfade = true)
@@ -140,27 +132,7 @@ fun KKCSideHeader(
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // System items lead the strip (owner's order: settings, clock, battery).
-                if (showSystemItems) {
-                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).kkcTopBarItem("settings")) {
-                        if (hasPendingUpdates) {
-                            BadgedBox(badge = { Badge {} }) {
-                                Icon(NavSettingsSelected, contentDescription = "Settings")
-                            }
-                        } else {
-                            Icon(NavSettingsSelected, contentDescription = "Settings")
-                        }
-                    }
-                    SideHeaderClock(color = contentColor)
-                    BatteryIndicator(
-                        modifier = Modifier.padding(top = 4.dp).kkcTopBarItem("battery"),
-                        contentColor = contentColor
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        color = contentColor.copy(alpha = 0.15f)
-                    )
-                }
+                // Clock, battery and settings live on the nav rail in landscape (LandscapeNavRail).
                 navigationIcon()
                 // Title + actions share the middle. Anything wider than the strip (a text title, a
                 // "Manage code" button, a chip row) is turned 90 degrees and runs down the strip.
@@ -300,9 +272,9 @@ fun KKCHeaderTextButton(text: String, onClick: () -> Unit, shortText: String = t
     }
 }
 
-/** Compact clock in the strip: "1:35" over "PM". Ticks every 30 s. */
+/** Compact clock for the landscape rail: "1:35" over "PM". Ticks every 30 s. */
 @Composable
-private fun SideHeaderClock(color: Color) {
+internal fun SideHeaderClock(color: Color) {
     val timeFmt = remember { SimpleDateFormat("h:mm", Locale.getDefault()) }
     val amPmFmt = remember { SimpleDateFormat("a", Locale.getDefault()) }
     var now by remember { mutableStateOf(Date()) }

@@ -1599,8 +1599,8 @@ fun SheetViewerScreen(
             if (sideHeader) {
                 com.kkc.sheettracker.ui.components.KKCSideHeader(
                     modifier = headerModifier,
-                    // Same title row; the strip turns it 90 degrees to run down the edge.
-                    title = viewerTitleContent,
+                    // Title lives in the body's chip row in landscape (free space above the sheet).
+                    title = {},
                     navigationIcon = viewerNav,
                     actions = viewerActions,
                     containerColor = topBarColor,
@@ -1697,10 +1697,13 @@ fun SheetViewerScreen(
                         val leftChips = remember(chips, sheetSizeLabel) {
                             chips + listOfNotNull(sheetSizeLabel)
                         }
+                        // Landscape: the strip carries no title, so the job/material title and
+                        // status sit here in the free space between the chips and the view switch.
+                        val titleInRow = com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current
                         if (leftChips.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .then(if (titleInRow) Modifier.weight(1f, fill = false) else Modifier.weight(1f))
                                     .scrollShadowBleed()
                                     .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = ScrollShadowBleed),
@@ -1745,8 +1748,32 @@ fun SheetViewerScreen(
                                     }
                                 }
                             }
-                        } else {
+                        } else if (!titleInRow) {
                             Spacer(Modifier.weight(1f))
+                        }
+                        if (titleInRow) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Text(
+                                    viewerTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                viewerMixChip?.let {
+                                    com.kkc.sheettracker.ui.components.StatusChip(
+                                        text = it,
+                                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                                SheetStatusBadge(status = sheetStatus)
+                            }
                         }
                         // Only for a material folder that's actually on the resolved CNC; both-machines waits for the operator's pick.
                         val secondPassMachine = mixMachine?.takeIf {
