@@ -103,9 +103,9 @@ in `AppNavigation`. Files: `ui/components/LandscapeChrome.kt` (policy, sizes, lo
   abbreviated labels — `KKCStripButton` (Clock in states, `LegacyClockInButton`),
   `KKCHeaderTextButton` (Archive), a `KKCPillActionColumn` tile ("Code"). Only titles and status
   chips run turned. The strip scrolls when its buttons are taller than the screen.
-- **Assembly split viewer** puts the panes side by side in landscape (~440dp each), so each pane's
-  source tabs (Plans, Assembly, Cover, Pulls, 3D, Checklist) are icon-only 48dp tabs there (name kept
-  as the description); portrait keeps the labels. `SideStripStack`
+- **Assembly split viewer** puts the panes side by side in landscape (~440dp each). Each pane's
+  source tabs keep their labels and scroll sideways; the owner prefers a clipped "3D" with scrolling
+  over icon-only tabs. `SideStripStack`
   measures each title/action once and turns anything wider than the strip and wider than tall 90
   degrees (text titles, "Manage code", chip rows); an already-vertical panel never turns. Header items adapt via `LocalKKCSideHeader`: `ModeSwitcherRow` becomes
   a 60dp vertical switcher (icon over short label, sliding highlight), branding is a small logo with

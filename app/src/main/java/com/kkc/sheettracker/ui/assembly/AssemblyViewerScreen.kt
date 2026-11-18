@@ -1488,16 +1488,10 @@ private fun RowScope.PaneSourceControlsInline(
     onOpenIn3DApp: (() -> Unit)? = null
 ) {
     val pillStyle = rememberKKCPillStyle()
-    // Landscape puts the panes side by side (~440dp each): icons only, so every source, the page
-    // count and fullscreen fit without the tabs scrolling. The name stays as the description.
-    val iconsOnly = com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current
     val items = buildList {
         fun source(label: String, target: PaneSource, icon: ImageVector) = add(
             KKCTabItem(
-                label = if (iconsOnly) "" else label,
-                iconDescription = if (iconsOnly) label else null,
-                // 48dp touch target per icon tab; six of them plus page count fit a landscape pane.
-                width = if (iconsOnly) 48.dp else null,
+                label = label,
                 icon = icon,
                 isSelected = selectedSource == target,
                 onClick = { onSelectSource(target) }
