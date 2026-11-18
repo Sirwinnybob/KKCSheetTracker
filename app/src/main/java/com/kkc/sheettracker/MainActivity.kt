@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val EXTRA_VIEW_ONLY_MODE = "extra_view_only_mode"
         const val SYNCTHING_PROMPT_INTERVAL_MS = 12 * 60 * 60 * 1000L
+        const val SYNCTHING_VISIBLE_LAUNCH_QUIET_MS = 60_000L
         // Shared with UpdateManager: a failed auto install is retried no faster than this.
         const val UPDATE_RESCAN_INTERVAL_MS = com.kkc.sheettracker.update.UPDATE_RESCAN_INTERVAL_MS
         const val AUTO_INSTALL_TICK_MS = 5_000L
@@ -337,7 +338,13 @@ class MainActivity : ComponentActivity() {
                     stopAction = syncthingTarget.stopAction
                 )
             ),
-            preferencesStore = DataStoreSyncthingPreferencesStore.create(applicationContext)
+            preferencesStore = DataStoreSyncthingPreferencesStore.create(applicationContext),
+            // Opening the Syncthing app takes over the screen for a few seconds, so the automatic
+            // fallback waits until nobody has touched the tablet for a minute.
+            visibleLaunchAllowed = {
+                ::idleActivityTracker.isInitialized &&
+                    idleActivityTracker.msSinceInteraction() >= SYNCTHING_VISIBLE_LAUNCH_QUIET_MS
+            }
         )
         syncthingSupervisor.startMonitoring()
 

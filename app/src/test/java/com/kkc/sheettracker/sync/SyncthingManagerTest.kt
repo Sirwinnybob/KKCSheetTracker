@@ -77,6 +77,49 @@ class SyncthingManagerTest {
     }
 
     @Test
+    fun `launchApp kills background process then launches configured package`() {
+        val launcher = RecordingAppLauncher(launchResult = true)
+        val config = SyncthingRuntimeConfig(
+            intents = SyncthingIntentConfig(packageName = "com.github.catfriend1.syncthingfork")
+        )
+        val manager = SyncthingManager(
+            context = null,
+            config = config,
+            commandSender = NoOpCommandSender(),
+            appLauncher = launcher
+        )
+
+        assertTrue(manager.launchApp())
+        manager.returnToForeground()
+
+        assertEquals(listOf("kill:com.github.catfriend1.syncthingfork", "launch:com.github.catfriend1.syncthingfork", "self"), launcher.calls)
+    }
+
+    @Test
+    fun `launchApp reports failure when launcher cannot start package`() {
+        val launcher = RecordingAppLauncher(launchResult = false)
+        val manager = SyncthingManager(
+            context = null,
+            config = SyncthingRuntimeConfig(),
+            commandSender = NoOpCommandSender(),
+            appLauncher = launcher
+        )
+
+        assertFalse(manager.launchApp())
+    }
+
+    @Test
+    fun `launchApp is false without a context`() {
+        val manager = SyncthingManager(
+            context = null,
+            config = SyncthingRuntimeConfig(),
+            commandSender = NoOpCommandSender()
+        )
+
+        assertFalse(manager.launchApp())
+    }
+
+    @Test
     fun `isServiceRunning sends api key header when provided`() = runBlocking {
         val connection = FakeHttpURLConnection(URL("http://127.0.0.1"), HttpURLConnection.HTTP_OK)
         val manager = SyncthingManager(
@@ -164,6 +207,23 @@ class SyncthingManagerTest {
 
 private class NoOpCommandSender : SyncthingCommandSender {
     override fun sendCommand(action: String, config: SyncthingIntentConfig) = Unit
+}
+
+private class RecordingAppLauncher(private val launchResult: Boolean) : SyncthingAppLauncher {
+    val calls = mutableListOf<String>()
+
+    override fun killBackgroundProcesses(packageName: String) {
+        calls += "kill:$packageName"
+    }
+
+    override fun launch(packageName: String): Boolean {
+        calls += "launch:$packageName"
+        return launchResult
+    }
+
+    override fun bringSelfToFront() {
+        calls += "self"
+    }
 }
 
 private class RecordingCommandSender : SyncthingCommandSender {

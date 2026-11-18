@@ -45,6 +45,98 @@ class SyncthingSupervisorTest {
         supervisor.close()
     }
 
+    private fun visibleLaunchSupervisor(
+        controller: FakeSyncController,
+        gate: () -> Boolean = { true },
+        cooldownMs: Long = 60_000L
+    ) = SyncthingSupervisor(
+        context = null,
+        runtimeConfig = SyncthingRuntimeConfig(
+            watchdog = SyncthingWatchdogConfig(
+                intervalMs = 40L,
+                autoStartOnFailure = true,
+                restartVerificationDelayMs = 10L,
+                failureConfirmationWindowMs = 10L,
+                visibleLaunchCooldownMs = cooldownMs,
+                visibleLaunchTimeoutMs = 100L,
+                visibleLaunchPollIntervalMs = 10L
+            )
+        ),
+        preferencesStore = FakeSyncthingPreferencesStore("api-key"),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        visibleLaunchAllowed = gate,
+        managerFactory = { controller }
+    )
+
+    @Test
+    fun `watchdog opens syncthing app and returns when broadcast fails in foreground`() = runBlocking {
+        val controller = FakeSyncController(running = false, comesUpOnLaunch = true)
+        val supervisor = visibleLaunchSupervisor(controller)
+        supervisor.setAppForeground(true)
+
+        supervisor.startMonitoring()
+        waitUntil(2_000L) { supervisor.status.value.status == SyncthingServiceStatus.RUNNING }
+
+        assertEquals(1, controller.launchCalls)
+        assertEquals(1, controller.returnCalls)
+        supervisor.close()
+    }
+
+    @Test
+    fun `watchdog does not open syncthing app while in background`() = runBlocking {
+        val controller = FakeSyncController(running = false, comesUpOnLaunch = true)
+        val supervisor = visibleLaunchSupervisor(controller)
+
+        supervisor.startMonitoring()
+        waitUntil(2_000L) { controller.startCalls > 0 }
+        delay(200L)
+
+        assertEquals(0, controller.launchCalls)
+        supervisor.close()
+    }
+
+    @Test
+    fun `watchdog does not open syncthing app while gate says user is active`() = runBlocking {
+        val controller = FakeSyncController(running = false, comesUpOnLaunch = true)
+        val supervisor = visibleLaunchSupervisor(controller, gate = { false })
+        supervisor.setAppForeground(true)
+
+        supervisor.startMonitoring()
+        waitUntil(2_000L) { controller.startCalls > 0 }
+        delay(200L)
+
+        assertEquals(0, controller.launchCalls)
+        supervisor.close()
+    }
+
+    @Test
+    fun `visible launch respects cooldown when syncthing stays down`() = runBlocking {
+        val controller = FakeSyncController(running = false)
+        val supervisor = visibleLaunchSupervisor(controller)
+        supervisor.setAppForeground(true)
+
+        supervisor.startMonitoring()
+        waitUntil(2_000L) { controller.startCalls >= 3 }
+
+        assertEquals(1, controller.launchCalls)
+        supervisor.close()
+    }
+
+    @Test
+    fun `start now opens syncthing app even when background gate would block`() = runBlocking {
+        val controller = FakeSyncController(running = false, comesUpOnLaunch = true)
+        val supervisor = visibleLaunchSupervisor(controller, gate = { false }, cooldownMs = 60_000L)
+        supervisor.saveApiKey("api-key")
+        supervisor.startMonitoring()
+        waitUntil(2_000L) { supervisor.apiKey.value == "api-key" }
+
+        supervisor.startNow()
+        waitUntil(2_000L) { controller.launchCalls > 0 && supervisor.status.value.status == SyncthingServiceStatus.RUNNING }
+
+        assertTrue(controller.returnCalls >= 1)
+        supervisor.close()
+    }
+
     @Test
     fun `watchdog performs repeated checks based on interval`() = runBlocking {
         val store = FakeSyncthingPreferencesStore("api-key")
@@ -473,20 +565,33 @@ private class FakeSyncthingPreferencesStore(
 private class FakeSyncController(
     private val running: Boolean,
     private val pauseResults: ArrayDeque<Boolean> = ArrayDeque(),
-    private val resumeResults: ArrayDeque<Boolean> = ArrayDeque()
+    private val resumeResults: ArrayDeque<Boolean> = ArrayDeque(),
+    /** When true, the service only answers after [launchApp] has been called. */
+    private val comesUpOnLaunch: Boolean = false
 ) : SyncController {
-    var checkCalls: Int = 0
-    var startCalls: Int = 0
-    var pauseCalls: Int = 0
-    var resumeCalls: Int = 0
+    @Volatile var checkCalls: Int = 0
+    @Volatile var startCalls: Int = 0
+    @Volatile var pauseCalls: Int = 0
+    @Volatile var resumeCalls: Int = 0
+    @Volatile var launchCalls: Int = 0
+    @Volatile var returnCalls: Int = 0
 
     override suspend fun isServiceRunning(): Boolean {
         checkCalls++
-        return running
+        return running || (comesUpOnLaunch && launchCalls > 0)
     }
 
     override fun startService() {
         startCalls++
+    }
+
+    override fun launchApp(): Boolean {
+        launchCalls++
+        return true
+    }
+
+    override fun returnToForeground() {
+        returnCalls++
     }
 
     override fun stopService() = Unit
