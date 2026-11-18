@@ -171,10 +171,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -2513,7 +2509,9 @@ private fun HardwoodsPartRow(
                             color = dimColor,
                             maxLines = 1
                         )
-                        if (!narrow) Text(
+                        // Size and name share the first line at every width (the name ellipsizes in a
+                        // narrow list); the cabinets sit under them in smaller text (owner).
+                        Text(
                             row.description,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (quiet) FontWeight.Medium else FontWeight.SemiBold,
@@ -2523,15 +2521,8 @@ private fun HardwoodsPartRow(
                         )
                     }
                     Text(
-                        text = if (narrow && row.description.isNotBlank()) {
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = dimColor, fontWeight = FontWeight.SemiBold)) { append(row.description) }
-                                append(" · Cab(s) ${rowUi.cabDisplayText}")
-                            }
-                        } else {
-                            AnnotatedString("Cab(s) ${rowUi.cabDisplayText}")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Cab(s) ${rowUi.cabDisplayText}",
+                        style = MaterialTheme.typography.labelMedium,
                         color = muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

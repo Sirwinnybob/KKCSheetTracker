@@ -33,8 +33,8 @@ Hardwoods cut list (built 2026-11-18, portrait + landscape) adds:
   `height = 56.dp, pillHeight = 48.dp`).
 - Dimension text on rows: `HardwoodsRowDimensionStyle` (mono 18sp bold).
 - Control sizes: `HardwoodsControlsCompact` (40dp stepper, 36dp View/Skip) on part, rip and
-  board-stock rows so controls sit inline with the size and name (owner, 2026-11-18); a narrow
-  list (< 720dp) moves the part name under the size. Door Assembly keeps `HardwoodsControlsFull`
+  board-stock rows so controls sit inline with the size and name (owner, 2026-11-18). Line 1 is
+  always size + name (name ellipsizes when narrow); line 2 is the cabinets in smaller text. Door Assembly keeps `HardwoodsControlsFull`
   and `HardwoodsRowLayout(narrow)` (controls on a second line when narrow). Landscape split
   starts at 45% list / 55% PDF (`HardwoodsLandscapeListWeight`; owner: the list at 60% was too wide).
 
