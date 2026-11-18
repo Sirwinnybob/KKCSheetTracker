@@ -86,7 +86,16 @@ class JobPacketActionsTest {
             assertTrue("$screen must keep its reference actions on the left", source.contains("actions = referenceActions"))
             assertTrue("$screen must place packet actions on the right", source.contains("trailingActions = jobPacketActions"))
             assertTrue("$screen top row must wrap", Regex("trailingActions = jobPacketActions,\\s*fillWidth = true,\\s*wrap = true").containsMatchIn(source))
-            assertEquals("$screen must add packet actions only once", 1, Regex("trailingActions = jobPacketActions").findAll(source).count())
+            assertEquals(
+                "$screen must add packet actions to the portrait row only once",
+                1,
+                Regex("KKCPillActionRow\\(\\s*actions = referenceActions,\\s*trailingActions = jobPacketActions").findAll(source).count()
+            )
+            assertEquals(
+                "$screen landscape strip column must carry the same packet actions once",
+                1,
+                Regex("KKCPillActionColumn\\(actions = referenceActions, trailingActions = jobPacketActions\\)").findAll(source).count()
+            )
             assertTrue("$screen must not duplicate packet actions on the left", !source.contains("addAll(jobPacketActions)"))
         }
         val assembly = screenSources.getValue("Assembly")
