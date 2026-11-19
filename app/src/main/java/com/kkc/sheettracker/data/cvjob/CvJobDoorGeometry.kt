@@ -31,7 +31,12 @@ data class DoorFrame(
     val tenon: Double?,
     val material: String,
     /** Length CV adds to each stile's cut length (`EDY`); null in files that do not publish it. */
-    val stileLengthAllowance: Double? = null
+    val stileLengthAllowance: Double? = null,
+    /**
+     * Published `joint` = `miter`: every member runs the full door edge and the corners meet on the
+     * diagonal. False (stiles run through, rails sit between them) when absent, as in older files.
+     */
+    val mitered: Boolean = false
 )
 
 data class DoorRect(val x: Double, val y: Double, val width: Double, val height: Double)
@@ -262,7 +267,8 @@ private fun parseFrame(frame: JsonObject): DoorFrame? {
         bottomRail = frame.inches("bottomRail") ?: return null,
         tenon = frame.inches("tenon"),
         material = frame.text("material").orEmpty(),
-        stileLengthAllowance = frame.inches("stileLengthAllowance")
+        stileLengthAllowance = frame.inches("stileLengthAllowance"),
+        mitered = frame.text("joint") == "miter"
     )
 }
 

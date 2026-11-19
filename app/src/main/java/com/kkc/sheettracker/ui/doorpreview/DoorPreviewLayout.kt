@@ -1,6 +1,7 @@
 package com.kkc.sheettracker.ui.doorpreview
 
 import com.kkc.sheettracker.data.cvjob.DoorConstruction
+import com.kkc.sheettracker.data.cvjob.DoorFrame
 import com.kkc.sheettracker.data.cvjob.DoorGeometry
 import com.kkc.sheettracker.data.cvjob.DoorHingeSide
 import com.kkc.sheettracker.data.cvjob.DoorPoint
@@ -94,11 +95,15 @@ fun buildDoorDrawing(door: DoorGeometry): DoorDrawing {
                 notes += FRAME_MISSING_NOTE
             } else {
                 val railLength = w - frame.leftStile - frame.rightStile
-                // Stiles run the full height; rails sit between them.
-                members += DoorShape.Rect(DoorRect(0.0, 0.0, frame.leftStile, h), DoorShapeRole.STILE)
-                members += DoorShape.Rect(DoorRect(w - frame.rightStile, 0.0, frame.rightStile, h), DoorShapeRole.STILE)
-                members += DoorShape.Rect(DoorRect(frame.leftStile, h - frame.topRail, railLength, frame.topRail), DoorShapeRole.RAIL)
-                members += DoorShape.Rect(DoorRect(frame.leftStile, 0.0, railLength, frame.bottomRail), DoorShapeRole.RAIL)
+                if (frame.mitered) {
+                    members += miteredMembers(w, h, frame)
+                } else {
+                    // Stiles run the full height; rails sit between them.
+                    members += DoorShape.Rect(DoorRect(0.0, 0.0, frame.leftStile, h), DoorShapeRole.STILE)
+                    members += DoorShape.Rect(DoorRect(w - frame.rightStile, 0.0, frame.rightStile, h), DoorShapeRole.STILE)
+                    members += DoorShape.Rect(DoorRect(frame.leftStile, h - frame.topRail, railLength, frame.topRail), DoorShapeRole.RAIL)
+                    members += DoorShape.Rect(DoorRect(frame.leftStile, 0.0, railLength, frame.bottomRail), DoorShapeRole.RAIL)
+                }
 
                 val panel = door.panel
                 val opening = panel?.opening ?: DoorRect(
@@ -119,7 +124,7 @@ fun buildDoorDrawing(door: DoorGeometry): DoorDrawing {
                     }
                 }
 
-                val tenon = frame.tenon ?: 0.0
+                val tenon = if (frame.mitered) 0.0 else frame.tenon ?: 0.0
                 if (tenon > 0.0) {
                     for ((railY, railHeight) in listOf(h - frame.topRail to frame.topRail, 0.0 to frame.bottomRail)) {
                         hidden += DoorShape.Rect(DoorRect(frame.leftStile - tenon, railY, tenon, railHeight), DoorShapeRole.TENON)
@@ -148,6 +153,26 @@ fun buildDoorDrawing(door: DoorGeometry): DoorDrawing {
         warnings = door.checks,
         panelGrainVertical = !door.horizontalGrain,
         showFaceGrain = door.showFaceGrain
+    )
+}
+
+/**
+ * A mitered frame (job 698 Skinny Shaker): each member runs the full door edge and meets its
+ * neighbours on the line from the outer corner to the inner corner. Stiles first (left, right),
+ * then rails (top, bottom). Each rail lists its long edge as corners 3 -> 2, the direction the
+ * canvas runs a polygon rail's grain.
+ */
+private fun miteredMembers(w: Double, h: Double, frame: DoorFrame): List<DoorShape.Poly> {
+    val l = frame.leftStile
+    val r = w - frame.rightStile
+    val b = frame.bottomRail
+    val t = h - frame.topRail
+    fun p(x: Double, y: Double) = DoorPoint(x, y)
+    return listOf(
+        DoorShape.Poly(listOf(p(0.0, 0.0), p(l, b), p(l, t), p(0.0, h)), DoorShapeRole.STILE),
+        DoorShape.Poly(listOf(p(w, h), p(r, t), p(r, b), p(w, 0.0)), DoorShapeRole.STILE),
+        DoorShape.Poly(listOf(p(l, t), p(r, t), p(w, h), p(0.0, h)), DoorShapeRole.RAIL),
+        DoorShape.Poly(listOf(p(0.0, 0.0), p(w, 0.0), p(r, b), p(l, b)), DoorShapeRole.RAIL)
     )
 }
 

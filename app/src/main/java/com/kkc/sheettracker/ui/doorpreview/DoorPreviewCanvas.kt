@@ -264,7 +264,7 @@ internal fun doorDetailLines(preview: DoorPreviewData, drawing: DoorDrawing): Li
         add("Size ${f(g.width)} × ${f(g.height)}" + (g.thickness?.let { " × ${f(it)}" } ?: ""))
         g.frame?.let { frame ->
             add("Stiles ${f(frame.leftStile)} / ${f(frame.rightStile)}, rails ${f(frame.topRail)} top / ${f(frame.bottomRail)} bottom")
-            frame.tenon?.let { add("Tenons ${f(it)}") }
+            if (frame.mitered) add("Mitered corners") else frame.tenon?.let { add("Tenons ${f(it)}") }
             if (frame.material.isNotBlank()) add("Frame: ${frame.material}")
         }
         g.layout?.let { layout ->

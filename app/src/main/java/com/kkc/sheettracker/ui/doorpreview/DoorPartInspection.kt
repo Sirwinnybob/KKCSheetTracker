@@ -25,7 +25,9 @@ internal data class DoorPartRegion(
     val verticalLength: Boolean? = null,
     val tenon: Double = 0.0,
     /** Corners of a piece that is not a rectangle (an angled door); [rect] is then its bounding box. */
-    val polygon: List<DoorPoint>? = null
+    val polygon: List<DoorPoint>? = null,
+    /** A member of a mitered frame: [polygon] is its face and [rect] its long-point finished size. */
+    val mitered: Boolean = false
 )
 
 private const val SIZE_TOLERANCE = 0.001
@@ -44,7 +46,7 @@ internal fun doorPartSizeLines(region: DoorPartRegion): List<String> {
         else "Cut size unavailable"
     )
     // An angled piece has no single final width x length or visible opening to quote.
-    if (region.polygon != null) return lines
+    if (region.polygon != null && !region.mitered) return lines
     val vertical = region.verticalLength
     val rect = region.rect
     if (vertical != null) {
@@ -54,6 +56,7 @@ internal fun doorPartSizeLines(region: DoorPartRegion): List<String> {
             finalWidth <= cutWidth + SIZE_TOLERANCE && finalLength <= cutLength + SIZE_TOLERANCE
         ) {
             lines += "Final size ${formatDoorInches(finalWidth)} × ${formatDoorInches(finalLength)} in"
+            if (region.mitered) lines += "Mitered at both ends (long point)"
             if (region.tenon > 0.0) lines += "Tenons ${formatDoorInches(region.tenon)} at each end"
         }
     } else if (part.role == "panel") {
@@ -87,7 +90,19 @@ internal fun buildDoorPartRegions(door: DoorPreviewData, drawing: DoorDrawing): 
     fun region(role: String, rect: DoorRect, verticalLength: Boolean? = null, tenon: Double = 0.0): DoorPartRegion? =
         door.parts.singleOrNull { it.role == role }?.let { DoorPartRegion(it, rect, verticalLength, tenon) }
 
-    return when (geometry.construction) {
+    // Mitered frame members are drawn as polygons, stiles first (left, right), then rails (top, bottom).
+    val miteredMembers = if (geometry.construction == DoorConstruction.FIVE_PIECE && geometry.frame?.mitered == true) {
+        val polys = drawing.shapes.filterIsInstance<DoorShape.Poly>()
+            .filter { it.role == DoorShapeRole.STILE || it.role == DoorShapeRole.RAIL }
+        polys.zip(listOf("leftStile", "rightStile", "topRail", "bottomRail")).mapNotNull { (shape, role) ->
+            door.parts.singleOrNull { it.role == role }?.let {
+                DoorPartRegion(it, boundsOf(shape.points), verticalLength = shape.role == DoorShapeRole.STILE,
+                    polygon = shape.points, mitered = true)
+            }
+        }
+    } else emptyList()
+
+    return miteredMembers + when (geometry.construction) {
         DoorConstruction.FIVE_PIECE -> drawing.shapes.filterIsInstance<DoorShape.Rect>().mapNotNull { shape ->
             when (shape.role) {
                 DoorShapeRole.STILE ->
