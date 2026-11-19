@@ -12,7 +12,10 @@ import com.google.gson.JsonArray
 import com.kkc.sheettracker.data.mixfiles.MixFilesJson.revision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -20,8 +23,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 class MixFilesClient(
     private val machine: CncMachine,
@@ -77,16 +82,26 @@ class MixFilesClient(
     override suspend fun features(): Set<String> = serviceStatus()?.features.orEmpty()
 
     /** `/status`, or null when unreachable or unreadable. Identity fields are absent on old services. */
-    suspend fun serviceStatus(): MixServiceStatus? = withContext(Dispatchers.IO) {
+    suspend fun serviceStatus(): MixServiceStatus? = suspendCancellableCoroutine { continuation ->
         val request = Request.Builder().url(root().addPathSegment("status").build()).get().build()
-        try {
-            http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null
-                else response.body?.string()?.let(::parseMixServiceStatus)
+        val call = http.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resume(null)
             }
-        } catch (_: IOException) {
-            null
-        }
+
+            override fun onResponse(call: Call, response: Response) {
+                val status = try {
+                    response.use {
+                        if (it.isSuccessful) it.body?.string()?.let(::parseMixServiceStatus) else null
+                    }
+                } catch (_: IOException) {
+                    null
+                }
+                continuation.resume(status)
+            }
+        })
     }
 
     /** Capability is checked before POST: old services must never be probed with a mutation. */

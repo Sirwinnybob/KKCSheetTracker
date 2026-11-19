@@ -699,7 +699,7 @@ private fun RailSearchColumn(dec: NavBarSearchDecoration, hazeState: HazeState?)
 @Composable
 private fun RailCncColumn(dec: NavBarCncDecoration) {
     val colors = railGlassColors()
-    val isRenested = dec.sheetStatus == SheetStatus.RE_NESTED
+    val isRenested = dec.isRenested
     val isSkipped = dec.sheetStatus == SheetStatus.SKIPPED
     val isComplete = dec.sheetStatus == SheetStatus.COMPLETE || dec.sheetStatus == SheetStatus.HAS_BAD_PARTS
     val doneIdleFill = if (colors.bold) colors.onGlass else MaterialTheme.colorScheme.primary
@@ -719,6 +719,7 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                 val bad = KKCThemeColors.statusColors.bad
                 Button(
                     onClick = dec.onReportBadParts,
+                    enabled = !isRenested,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = bad, contentColor = contentColorFor(bad)),
                     contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
@@ -732,7 +733,12 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                 }
             }
             dec.cncSwitch?.let {
-                CncFileSwitchVertical(spec = it, onGlass = colors.onGlass, modifier = Modifier.fillMaxWidth())
+                CncFileSwitchVertical(
+                    spec = it,
+                    onGlass = colors.onGlass,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isRenested
+                )
             }
             RailTallButton(
                 label = "ReNest",
@@ -750,12 +756,13 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                 label = if (isSkipped) "Unskip" else "Skip",
                 icon = { Icon(ViewerSkipIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 onClick = dec.onToggleSkip,
+                enabled = !isRenested,
                 height = 76.dp,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isSkipped) KKCThemeColors.statusColors.skipBg else Color.Transparent,
                     contentColor = if (isSkipped) Color.White else colors.text
                 ),
-                border = BorderStroke(1.5.dp, if (isSkipped) Color.Transparent else KKCThemeColors.statusColors.skipBorder)
+                border = if (isSkipped || isRenested) null else BorderStroke(1.5.dp, KKCThemeColors.statusColors.skipBorder)
             )
             // The one primary action on the sheet: tallest, filled, bold.
             RailTallButton(
@@ -768,6 +775,7 @@ private fun RailCncColumn(dec: NavBarCncDecoration) {
                     )
                 },
                 onClick = dec.onToggleComplete,
+                enabled = !isRenested,
                 height = 120.dp,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isComplete) KKCThemeColors.statusColors.complete else doneIdleFill,
@@ -832,6 +840,7 @@ fun SideStripSheetPager(dec: NavBarCncDecoration, modifier: Modifier = Modifier)
             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next sheet", modifier = Modifier.size(30.dp))
         }
         KKCStripButton(label = "Parts", icon = Icons.Default.Search, onClick = dec.onOpenSearch,
+            enabled = !dec.isRenested,
             border = BorderStroke(1.dp, content.copy(alpha = 0.35f)))
     }
 }

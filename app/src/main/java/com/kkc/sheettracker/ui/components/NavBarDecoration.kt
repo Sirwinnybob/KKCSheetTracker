@@ -58,7 +58,9 @@ data class NavBarCncDecoration(
     /** Bad parts flagged but not yet reported; the landscape rail shows a Report button when > 0. */
     val pendingBadPartCount: Int = 0,
     val onReportBadParts: () -> Unit = {}
-)
+) {
+    val isRenested: Boolean get() = sheetStatus == SheetStatus.RE_NESTED
+}
 
 /**
  * Two-machine file switch in the viewer's action bar. Always drawn in [machineNames] order; the

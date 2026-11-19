@@ -740,6 +740,7 @@ private fun MorphingNavBar(
                                         }
                                     }
                                     "cnc" -> lastCnc?.let { dec ->
+                                        val isRenested = dec.isRenested
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -789,6 +790,7 @@ private fun MorphingNavBar(
                                                 }
                                                 IconButton(
                                                     onClick  = dec.onOpenSearch,
+                                                    enabled  = !isRenested,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Icon(
@@ -800,7 +802,6 @@ private fun MorphingNavBar(
                                             }
 
                                             // ── Right: action buttons ───────────────────────
-                                            val isRenested = dec.sheetStatus == SheetStatus.RE_NESTED
                                             val isSkipped  = dec.sheetStatus == SheetStatus.SKIPPED
                                             val isComplete = dec.sheetStatus == SheetStatus.COMPLETE ||
                                                              dec.sheetStatus == SheetStatus.HAS_BAD_PARTS
@@ -817,7 +818,9 @@ private fun MorphingNavBar(
                                             ) {
                                                 // Red / Blue CNC file switch: stays composed here across machine
                                                 // jumps, so a switch only slides its highlight.
-                                                dec.cncSwitch?.let { CncFileSwitch(spec = it, onGlass = actionOnGlass) }
+                                                dec.cncSwitch?.let {
+                                                    CncFileSwitch(spec = it, onGlass = actionOnGlass, enabled = !isRenested)
+                                                }
                                                 // Secondary actions: outlined until active, same height as Done.
                                                 Button(
                                                     onClick = dec.onToggleRenested,
@@ -849,13 +852,14 @@ private fun MorphingNavBar(
                                                 }
                                                 Button(
                                                     onClick = dec.onToggleSkip,
+                                                    enabled = !isRenested,
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (isSkipped) KKCThemeColors.statusColors.skipBg
                                                                          else Color.Transparent,
                                                         contentColor   = if (isSkipped) Color.White
                                                                          else outlinedContent
                                                     ),
-                                                    border = if (isSkipped) null
+                                                    border = if (isSkipped || isRenested) null
                                                              else androidx.compose.foundation.BorderStroke(1.5.dp, KKCThemeColors.statusColors.skipBorder),
                                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                                     shape = MaterialTheme.shapes.extraLarge,
@@ -875,6 +879,7 @@ private fun MorphingNavBar(
                                                 // The one primary action on the sheet: biggest, filled, bold.
                                                 Button(
                                                     onClick = dec.onToggleComplete,
+                                                    enabled = !isRenested,
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (isComplete) KKCThemeColors.statusColors.complete
                                                                          else doneIdleFill,

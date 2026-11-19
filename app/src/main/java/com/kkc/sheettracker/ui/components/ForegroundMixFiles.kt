@@ -21,11 +21,10 @@ internal fun rememberForegroundMixFiles(job: String, stores: Map<String, MixFile
         owner.lifecycle.addObserver(observer); sync()
         onDispose { owner.lifecycle.removeObserver(observer); leases.forEach { it.close() } }
     }
-    val states = remember(job, stores) { mutableStateMapOf<String, CatalogState>() }
-    stores.forEach { (name, store) -> key(job, name) {
-        LaunchedEffect(store, states) { store.state.collect { states[name] = it } }
-    } }
-    return states
+    // Read the shared snapshot on first composition so reopening a job can show cached locations immediately.
+    return stores.mapValues { (name, store) ->
+        key(job, name, store) { store.state.collectAsState().value }
+    }
 }
 
 internal fun CatalogState?.mixCatalogSnapshot(): MixFilesCatalog? = when (this) {

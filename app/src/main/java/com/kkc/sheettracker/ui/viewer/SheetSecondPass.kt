@@ -23,7 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,11 +43,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kkc.sheettracker.KKCApplication
 import com.kkc.sheettracker.data.cnc.CncMachine
 import com.kkc.sheettracker.data.cnc.MachineAccess
+import com.kkc.sheettracker.data.cnc.MixServiceStatus
 import com.kkc.sheettracker.data.cnc.machineAccess
 import com.kkc.sheettracker.data.mixfiles.MixFilesClient
 import com.kkc.sheettracker.data.mixfiles.SecondPassDrafts
@@ -67,6 +67,7 @@ import com.kkc.sheettracker.data.mixfiles.secondPassRequestIds
 import com.kkc.sheettracker.data.mixservice.MixServiceClient
 import com.kkc.sheettracker.data.mixservice.PgmEditHistoryView
 import com.kkc.sheettracker.data.mixservice.validPgmHash
+import com.kkc.sheettracker.ui.components.rememberMixServiceStatus
 import com.kkc.sheettracker.ui.mixes.tabletDeviceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -156,9 +157,8 @@ internal fun sheetSecondPassPlan(history: PgmEditHistoryView, sheetPgms: List<St
     return planSecondPass(SecondPassDrafts.setAll(draft, pgms, SecondPassField.SECOND, on))
 }
 
-private suspend fun loadSheetSecondPass(machine: CncMachine, service: MixServiceClient, client: MixFilesClient,
+private suspend fun loadSheetSecondPass(machine: CncMachine, service: MixServiceClient, status: MixServiceStatus?,
     job: String, material: String): SheetSecondPassSnapshot? = try {
-    val status = client.serviceStatus()
     val inventory = service.listPgms(job, material).map { it.name }.takeIf { it.isNotEmpty() }
     SheetSecondPassSnapshot(machineAccess(machine, status), "pgm-edits-revert" in status?.features.orEmpty(),
         inventory, service.listPgmEdits(job, material))
@@ -179,6 +179,7 @@ internal fun SheetSecondPassButton(
     catalogLive: Boolean,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KKCApplication
@@ -196,28 +197,36 @@ internal fun SheetSecondPassButton(
     var applying by remember(machine.id, jobFolderName, materialName) { mutableStateOf(false) }
     var refresh by remember(machine.id, jobFolderName, materialName) { mutableIntStateOf(0) }
     var confirmTurnOn by remember(machine.id, jobFolderName, materialName) { mutableStateOf<Boolean?>(null) }
+    val serviceStatus = rememberMixServiceStatus(machine, client, refresh)
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refresh++ }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
     // Per material, not per page: swiping sheets re-reads nothing. A finished operation (pending -> false) re-reads.
-    LaunchedEffect(machine.id, jobFolderName, materialName, refresh, pending) {
-        if (applying) return@LaunchedEffect
-        loading = true
-        snapshot = loadSheetSecondPass(machine, service, client, jobFolderName, materialName) ?: snapshot
-        loading = false
+    LaunchedEffect(lifecycle, machine.id, jobFolderName, materialName, refresh, pending, catalogLive, serviceStatus) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (applying) return@repeatOnLifecycle
+            if (!catalogLive || (serviceStatus == null && !machine.identityOptional)) {
+                loading = false
+                return@repeatOnLifecycle
+            }
+            loading = true
+            try {
+                snapshot = loadSheetSecondPass(machine, service, serviceStatus, jobFolderName, materialName)
+            } finally {
+                loading = false
+            }
+        }
     }
 
     val otherBlock = when {
         pending -> "A CNC change for this material is still being confirmed. Try again when it finishes."
         moving -> "This material is being moved between machines."
         !catalogLive -> "Can't reach ${machine.displayName}. Try again in a moment."
+        loading -> "Checking ${machine.displayName}…"
         else -> null
     }
-    val ui = sheetSecondPassUi(sheetPgms, snapshot, machine.displayName, loading, applying, locked, readOnly,
+    val access = machineAccess(machine, serviceStatus)
+    val visibleSnapshot = if (access.secondPass) snapshot else snapshot?.copy(access = access)
+    val ui = sheetSecondPassUi(sheetPgms, visibleSnapshot, machine.displayName, loading, applying, locked, readOnly,
         otherBlock, machine.forcesPUnloadRemoval)
 
     suspend fun apply(on: Boolean): String {
@@ -251,7 +260,7 @@ internal fun SheetSecondPassButton(
         }
     }
 
-    SheetSecondPassPill(ui, modifier) {
+    SheetSecondPassPill(ui, modifier, enabled = enabled) {
         when {
             ui.display == SheetSecondPassDisplay.LOADING || ui.display == SheetSecondPassDisplay.APPLYING -> Unit
             !ui.canToggle -> ui.blockedReason?.let(onMessage)
@@ -259,7 +268,10 @@ internal fun SheetSecondPassButton(
         }
     }
 
-    confirmTurnOn?.let { on ->
+    LaunchedEffect(enabled) {
+        if (!enabled) confirmTurnOn = null
+    }
+    confirmTurnOn?.takeIf { enabled }?.let { on ->
         val names = ui.pgms.joinToString { it.removeSuffix(".pgm").removeSuffix(".PGM") }
         AlertDialog(
             onDismissRequest = { confirmTurnOn = null },
@@ -293,9 +305,15 @@ internal fun SheetSecondPassButton(
 
 /** Two segments like the sheet name/size indicator: a "2nd Pass" label and a colored status. */
 @Composable
-internal fun SheetSecondPassPill(ui: SheetSecondPassUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun SheetSecondPassPill(
+    ui: SheetSecondPassUi,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val scheme = MaterialTheme.colorScheme
-    val (fill, ink) = when (ui.display) {
+    val disabledInk = scheme.onSurface.copy(alpha = 0.38f)
+    val (fill, ink) = if (!enabled) scheme.surfaceVariant to disabledInk else when (ui.display) {
         SheetSecondPassDisplay.ON, SheetSecondPassDisplay.SUPER -> scheme.primary to scheme.onPrimary
         SheetSecondPassDisplay.PARTIAL -> scheme.primaryContainer to scheme.onPrimaryContainer
         SheetSecondPassDisplay.OFF -> scheme.surfaceVariant to scheme.onSurfaceVariant
@@ -309,6 +327,7 @@ internal fun SheetSecondPassPill(ui: SheetSecondPassUi, modifier: Modifier = Mod
     }
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(9.dp),
         color = scheme.surface,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.6f)),
@@ -321,9 +340,12 @@ internal fun SheetSecondPassPill(ui: SheetSecondPassUi, modifier: Modifier = Mod
         Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxHeight().background(scheme.secondaryContainer).padding(horizontal = 12.dp)
+                modifier = Modifier.fillMaxHeight()
+                    .background(if (enabled) scheme.secondaryContainer else scheme.surface)
+                    .padding(horizontal = 12.dp)
             ) {
-                Text("2nd", style = MaterialTheme.typography.labelMedium, color = scheme.onSecondaryContainer, maxLines = 1)
+                Text("2nd", style = MaterialTheme.typography.labelMedium,
+                    color = if (enabled) scheme.onSecondaryContainer else disabledInk, maxLines = 1)
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(scheme.onSecondaryContainer.copy(alpha = 0.24f)))
             Row(

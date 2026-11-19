@@ -446,6 +446,7 @@ fun SheetViewerScreen(
         formatSheetDimensions(currentPageMetadata?.sheetDimensions)
     }
     var sheetStatus by remember { mutableStateOf(SheetStatus.NOT_STARTED) }
+    val isRenested = sheetStatus == SheetStatus.RE_NESTED
     var badParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var draftBadParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selectedPartNumber by remember { mutableStateOf<Int?>(null) }
@@ -572,7 +573,7 @@ fun SheetViewerScreen(
     // (Plans & Elev./Assembly via UnifiedReferenceViewer) doesn't render any markup overlay, so
     // leaving this true while mainViewRef.snapshot.mode != null would float the markup toolbar
     // uselessly over a reference doc and silently carry "draw mode" back into a later Sheet session.
-    val penMarkupOverlayActive = markupEnabled && mainViewRef.snapshot.mode == null
+    val penMarkupOverlayActive = !isRenested && markupEnabled && mainViewRef.snapshot.mode == null
     val hasMarkupHistory = remember(localMarkupStrokes.size, localMarkupDeletedIds.size) {
         localMarkupStrokes.any { it.id !in localMarkupDeletedIds }
     }
@@ -1124,9 +1125,10 @@ fun SheetViewerScreen(
 
         val appSnapshot = sheetSnapshotForPage(currentPage)
         val legacyStatus = progressStore.getSheetStatus(jobFolderName, pdfFilename, currentPage, fileFingerprint)
-        // RE_NESTED is always a local tablet write — AppState snapshots can lag a derivation
-        // cycle and return a stale SKIPPED status. Always trust the ProgressStore for RE_NESTED.
-        val resolvedStatus = if (useAppStateStatus && legacyStatus != SheetStatus.RE_NESTED) {
+        // AppState can lag a progress update in either direction when toggling Re-Nested.
+        val resolvedStatus = if (useAppStateStatus &&
+            legacyStatus != SheetStatus.RE_NESTED && appSnapshot?.status != SheetStatus.RE_NESTED
+        ) {
             appSnapshot?.status ?: legacyStatus
         } else {
             legacyStatus
@@ -1144,6 +1146,16 @@ fun SheetViewerScreen(
         draftBadParts = progressStore.getDraftBadParts(jobFolderName, pdfFilename, currentPage, fileFingerprint)
     }
 
+    LaunchedEffect(isRenested) {
+        if (isRenested) {
+            markupEnabled = false
+            showViewerMenu = false
+            showCncSearch = false
+            showReferenceDocDialog = false
+            mainViewRef.setMode(null)
+        }
+    }
+
     val materialName = remember(pdfFilename) {
         pdfFilename.removeSuffix(".pdf").let { name ->
             val dashIdx = name.indexOf(" - ")
@@ -1159,7 +1171,7 @@ fun SheetViewerScreen(
         SheetStatus.COMPLETE -> KKCThemeColors.statusColors.complete
         SheetStatus.SKIPPED -> KKCThemeColors.statusColors.skip
         SheetStatus.HAS_BAD_PARTS -> KKCThemeColors.statusColors.bad
-        SheetStatus.RE_NESTED -> KKCThemeColors.statusColors.complete.copy(alpha = 0.35f)
+        SheetStatus.RE_NESTED -> MaterialTheme.colorScheme.surfaceVariant
         else -> MaterialTheme.colorScheme.surface
     }
     val topBarTextColor = when (sheetStatus) {
@@ -1505,6 +1517,7 @@ fun SheetViewerScreen(
                     // Landscape: Report sits on the rail above the CNC switch instead.
                     if (pendingBadPartCount > 0 && !sideHeader) {
                         TextButton(
+                            enabled = !isRenested,
                             onClick = {
                                 val fp = fileFingerprint
                                 scope.launch(Dispatchers.IO) {
@@ -1531,23 +1544,27 @@ fun SheetViewerScreen(
                                 clockInState = clockInState,
                                 isClockedInHere = isClockedInHere,
                                 onClockInClick = { onClockIn(clockInJob.jobNumber, clockInJob.jobName) },
-                                headerVisible = showUi
+                                headerVisible = showUi,
+                                enabled = !isRenested
                             )
                         } else {
                             com.kkc.sheettracker.ui.components.LegacyClockInButton(
                                 isClockedInHere = isClockedInHere,
+                                enabled = !isRenested,
                                 onClick = { onClockIn(clockInJob.jobNumber, clockInJob.jobName) }
                             )
                         }
                     }
                     if (mainViewRef.snapshot.mode == null) {
                         IconButton(
+                            enabled = !isRenested,
                             onClick = { markupEnabled = !markupEnabled }
                         ) {
                             Icon(
                                 MarkupPenIcon,
                                 contentDescription = if (markupEnabled) "Disable pen mode" else "Enable pen mode",
-                                tint = if (markupEnabled) MaterialTheme.colorScheme.primary else topBarTextColor
+                                tint = if (markupEnabled && !isRenested) MaterialTheme.colorScheme.primary
+                                       else androidx.compose.material3.LocalContentColor.current
                             )
                         }
                     }
@@ -1559,14 +1576,15 @@ fun SheetViewerScreen(
                                     label = "Manage code",
                                     onClick = { currentMaterial?.let { onOpenMixes(it.materialName, mixMachine?.id) } },
                                     icon = ActionMixesIcon,
-                                    shortLabel = "Code"
+                                    shortLabel = "Code",
+                                    enabled = !isRenested
                                 )
                             )
                         )
                     } else {
                         Button(
                             onClick = { currentMaterial?.let { onOpenMixes(it.materialName, mixMachine?.id) } },
-                            enabled = currentMaterial != null
+                            enabled = currentMaterial != null && !isRenested
                         ) {
                             Icon(ActionMixesIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1574,11 +1592,11 @@ fun SheetViewerScreen(
                         }
                     }
                     Box {
-                        IconButton(onClick = { showViewerMenu = true }) {
+                        IconButton(onClick = { showViewerMenu = true }, enabled = !isRenested) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Viewer actions")
                         }
                         DropdownMenu(
-                            expanded = showViewerMenu,
+                            expanded = showViewerMenu && !isRenested,
                             onDismissRequest = { showViewerMenu = false }
                         ) {
                             DropdownMenuItem(
@@ -1675,8 +1693,12 @@ fun SheetViewerScreen(
                     Text("${machineChoiceLabel(mixHolders)}:", style = MaterialTheme.typography.bodySmall)
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                         mixHolders.forEach { holder ->
-                            FilterChip(selected = mixMachine?.id == holder.id, onClick = { chosenMixMachineId = holder.id },
-                                label = { Text(holder.displayName) })
+                            FilterChip(
+                                selected = mixMachine?.id == holder.id,
+                                enabled = !isRenested,
+                                onClick = { chosenMixMachineId = holder.id },
+                                label = { Text(holder.displayName) }
+                            )
                         }
                     }
                 }
@@ -1813,6 +1835,7 @@ fun SheetViewerScreen(
                                 locked = isLockedStatus(sheetStatus),
                                 readOnly = pdfMarkupReadOnly,
                                 catalogLive = mixState is CatalogState.Live,
+                                enabled = !isRenested,
                                 onMessage = { message ->
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
@@ -1824,21 +1847,22 @@ fun SheetViewerScreen(
                         val viewModeOptions = listOf(
                             KKCPillOption(
                                 label = "Sheet",
-                                isSelected = mainViewRef.snapshot.mode == null,
+                                isSelected = !isRenested && mainViewRef.snapshot.mode == null,
+                                enabled = !isRenested,
                                 onClick = { mainViewRef.setMode(null) },
                                 icon = ViewerSheetNestedIcon
                             ),
                             KKCPillOption(
                                 label = "Plans & Elev.",
                                 isSelected = mainViewRef.snapshot.mode == ReferenceDocType.PLANS_ELEVATIONS,
-                                enabled = hasPlansReference,
+                                enabled = !isRenested && hasPlansReference,
                                 onClick = { mainViewRef.setMode(ReferenceDocType.PLANS_ELEVATIONS) },
                                 icon = ReferencePlansIcon
                             ),
                             KKCPillOption(
                                 label = "Assembly",
                                 isSelected = mainViewRef.snapshot.mode == ReferenceDocType.ASSEMBLY,
-                                enabled = hasAssemblyReference,
+                                enabled = !isRenested && hasAssemblyReference,
                                 onClick = { mainViewRef.setMode(ReferenceDocType.ASSEMBLY) },
                                 icon = ReferenceAssemblyIcon
                             )
@@ -1848,6 +1872,7 @@ fun SheetViewerScreen(
                             KKCPillToggleButton(
                                 label = "Popup",
                                 selected = referenceModal.snapshot.isOpen,
+                                enabled = !isRenested,
                                 onClick = { referenceModal.toggleOpen(hasPlansReference, hasAssemblyReference, defaultModalDoc) },
                                 icon = ViewerPopupIcon
                             )
@@ -1922,7 +1947,7 @@ fun SheetViewerScreen(
             }
 
             val sheetPane: @Composable (Modifier) -> Unit = { topModifier ->
-                    val mainViewRefData = mainViewReferenceData
+                    val mainViewRefData = mainViewReferenceData.takeUnless { isRenested }
                     if (mainViewRefData != null) {
                         UnifiedReferenceViewer(
                             modifier = topModifier.fillMaxWidth(),
@@ -1956,7 +1981,7 @@ fun SheetViewerScreen(
                                     bitmap = activeBitmap,
                                     invertSheetBitmap = invertSheetBitmap,
                                     resetZoomTrigger = resetZoomTrigger,
-                                    inputEnabled = markupEnabled,
+                                    inputEnabled = penMarkupOverlayActive,
                                     modifier = topModifier
                                         .fillMaxWidth()
                                         .padding(4.dp),
@@ -1990,6 +2015,7 @@ fun SheetViewerScreen(
                                         .fillMaxWidth()
                                         .padding(4.dp),
                                     onTapPart = { partNumber ->
+                                        if (isRenested) return@DiagramView
                                         val isDeselecting = selectedPartNumber == partNumber
                                         selectedPartNumber = if (isDeselecting) null else partNumber
                                         selectedCabinetNumber = if (isDeselecting) {
@@ -2005,6 +2031,7 @@ fun SheetViewerScreen(
                                         )
                                     },
                                     onLongPressPart = { partNumber ->
+                                        if (isRenested) return@DiagramView
                                         val cabNumber = parts.firstOrNull { it.number == partNumber }?.cabNumber
                                         selectedPartNumber = partNumber
                                         selectedCabinetNumber = cabNumber?.takeIf { it > 0 }
@@ -2096,6 +2123,7 @@ fun SheetViewerScreen(
                     onResizeCab = { delta -> cabColDp = (cabColDp + delta / 5f).coerceIn(30f, 90f) },
                     onResizeRoom = { delta -> roomColDp = (roomColDp + delta / 5f).coerceIn(100f, 300f) },
                     compact = landscapeViewer,
+                    actionsEnabled = !isRenested,
                     modifier = bottomModifier.fillMaxWidth(),
                     onPartClick = { part ->
                         val isDeselecting = selectedPartNumber == part.number
@@ -2185,7 +2213,7 @@ fun SheetViewerScreen(
                 }
             }
         }
-        com.kkc.sheettracker.ui.components.ReferenceModalHost(
+        if (!isRenested) com.kkc.sheettracker.ui.components.ReferenceModalHost(
             state = referenceModal,
             jobRepository = jobRepository,
             jobFolderName = jobFolderName,
@@ -2205,7 +2233,7 @@ fun SheetViewerScreen(
         }
     }
 
-    if (showReferenceDocDialog) {
+    if (showReferenceDocDialog && !isRenested) {
         val selectedPart = selectedPartNumber?.let { selected ->
             parts.firstOrNull { it.number == selected }
         }
@@ -2365,7 +2393,7 @@ fun SheetViewerScreen(
         )
     }
 
-    if (showCncSearch) {
+    if (showCncSearch && !isRenested) {
         CncSearchModal(
             metadataPages = tocMetadataPages,
             visiblePages = effectiveVisiblePages,
@@ -3464,7 +3492,8 @@ private fun PartsTable(
     onPartLongPress: (Part) -> Unit,
     onToggleBadPart: (Part) -> Unit,
     /** Narrow pane (landscape, left of the sheet): no Room column, the room runs under the name. */
-    compact: Boolean = false
+    compact: Boolean = false,
+    actionsEnabled: Boolean = true
 ) {
     val actionColWidth = 40.dp
     var initialLoadComplete by remember(parts) { mutableStateOf(false) }
@@ -3488,7 +3517,8 @@ private fun PartsTable(
                         items = summary.map { (name, count) ->
                             KKCTabItem(
                                 label = "$name ($count)",
-                                isSelected = selectedPartType == name,
+                                isSelected = actionsEnabled && selectedPartType == name,
+                                enabled = actionsEnabled,
                                 onClick = { onSelectPartType(name) }
                             )
                         }
@@ -3566,7 +3596,8 @@ private fun PartsTable(
                 items = columns.map { (col, title, _) ->
                     KKCTabItem(
                         label = title + arrow(col),
-                        isSelected = sortColumn == col,
+                        isSelected = actionsEnabled && sortColumn == col,
+                        enabled = actionsEnabled,
                         onClick = { onSortChange(col) },
                         // "#" also spans the marker column, so its "*" header is under the pill too.
                         prefix = if (col == SortColumn.NUMBER) { color ->
@@ -3607,13 +3638,17 @@ private fun PartsTable(
                             .width(actionColWidth)
                             .height(32.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (badOnly) badColor else Color.Transparent)
-                            .clickable { badOnly = !badOnly }
+                            .background(if (actionsEnabled && badOnly) badColor else Color.Transparent)
+                            .clickable(enabled = actionsEnabled) { badOnly = !badOnly }
                     ) {
                         Icon(
                             Icons.Default.Warning,
                             contentDescription = if (badOnly) "Show all parts" else "Show only bad parts",
-                            tint = if (badOnly) contrastOn(badColor) else headerPill.unselectedText.copy(alpha = 0.6f),
+                            tint = when {
+                                !actionsEnabled -> headerPill.unselectedText.copy(alpha = 0.38f)
+                                badOnly -> contrastOn(badColor)
+                                else -> headerPill.unselectedText.copy(alpha = 0.6f)
+                            },
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -3676,6 +3711,7 @@ private fun PartsTable(
                     Row(
                         modifier = Modifier
                             .combinedClickable(
+                                enabled = actionsEnabled,
                                 onClick = { onPartClick(part) },
                                 onLongClick = { onPartLongPress(part) }
                             )
@@ -3722,6 +3758,7 @@ private fun PartsTable(
 
                         IconButton(
                             onClick = { onToggleBadPart(part) },
+                            enabled = actionsEnabled,
                             modifier = Modifier
                                 .width(actionColWidth)
                                 .height(32.dp)
@@ -3730,6 +3767,7 @@ private fun PartsTable(
                                 Icons.Default.Warning,
                                 contentDescription = if (isBad) "Unflag part" else "Flag bad part",
                                 tint = when {
+                                    !actionsEnabled -> androidx.compose.material3.LocalContentColor.current
                                     isBad -> KKCThemeColors.statusColors.bad
                                     isDraft -> KKCThemeColors.statusColors.skip
                                     else -> MaterialTheme.colorScheme.outlineVariant

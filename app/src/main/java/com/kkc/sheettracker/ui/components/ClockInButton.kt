@@ -41,7 +41,8 @@ fun ClockInButton(
     isClockedInHere: Boolean,
     onClockInClick: () -> Unit,
     modifier: Modifier = Modifier,
-    headerVisible: Boolean = true
+    headerVisible: Boolean = true,
+    enabled: Boolean = true
 ) {
     val snapshot = clockInState.snapshot
     val status = KKCThemeColors.statusColors
@@ -53,14 +54,16 @@ fun ClockInButton(
             KKCStripButton(
                 label = "Clock in",
                 onClick = onClockInClick,
+                enabled = enabled,
                 modifier = modifier,
-                containerColor = status.complete,
-                contentColor = Color.White
+                containerColor = if (enabled) status.complete else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurface
             )
             return
         }
         Button(
             onClick = onClockInClick,
+            enabled = enabled,
             colors = ButtonDefaults.buttonColors(
                 containerColor = status.complete,
                 contentColor = Color.White
@@ -84,7 +87,7 @@ fun ClockInButton(
     }
 
     val elapsedMs = rememberClockElapsedMs(clockInState)
-    val statusColor = clockStatusColor(snapshot.isPaused)
+    val statusColor = if (enabled) clockStatusColor(snapshot.isPaused) else MaterialTheme.colorScheme.outline
     val openDetails = { ClockChipCoordinator.detailsOpen = !ClockChipCoordinator.detailsOpen }
     val padding = PaddingValues(start = 14.dp, end = 16.dp)
     // Bounds feed the overlay's pill flight; alpha lets the docking pill crossfade into this chip.
@@ -102,6 +105,7 @@ fun ClockInButton(
             KKCStripButton(
                 label = elapsed,
                 onClick = openDetails,
+                enabled = enabled,
                 modifier = chipModifier,
                 containerColor = statusColor,
                 contentColor = Color.White,
@@ -113,6 +117,7 @@ fun ClockInButton(
             KKCStripButton(
                 label = snapshot.jobNumber,
                 onClick = openDetails,
+                enabled = enabled,
                 modifier = chipModifier,
                 secondLine = elapsed,
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -129,6 +134,7 @@ fun ClockInButton(
         // distinct when the header itself is tinted green (sheet viewer on a completed sheet).
         Button(
             onClick = openDetails,
+            enabled = enabled,
             colors = ButtonDefaults.buttonColors(
                 containerColor = statusColor,
                 contentColor = Color.White
@@ -149,6 +155,7 @@ fun ClockInButton(
         // transparent) so it stays legible on status-tinted headers like the sheet viewer's.
         OutlinedButton(
             onClick = openDetails,
+            enabled = enabled,
             border = BorderStroke(1.5.dp, statusColor),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -172,19 +179,21 @@ fun ClockInButton(
  * bar, a horizontal strip button in the landscape header.
  */
 @Composable
-fun LegacyClockInButton(isClockedInHere: Boolean, onClick: () -> Unit) {
-    val green = Color(0xFF38A169)
+fun LegacyClockInButton(isClockedInHere: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    val green = if (enabled) Color(0xFF38A169) else MaterialTheme.colorScheme.outline
     if (LocalKKCSideHeader.current) {
         KKCStripButton(
             label = if (isClockedInHere) "Clocked" else "Clock in",
             secondLine = if (isClockedInHere) "in" else null,
             onClick = onClick,
+            enabled = enabled,
             containerColor = green,
             contentColor = Color.White
         )
     } else {
         Button(
             onClick = onClick,
+            enabled = enabled,
             colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = Color.White)
         ) {
             Text(

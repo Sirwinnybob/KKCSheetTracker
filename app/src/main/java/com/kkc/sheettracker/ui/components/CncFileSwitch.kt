@@ -80,7 +80,7 @@ internal fun cncSwitchShortName(machineName: String): String =
  * loaded is greyed out and not tappable; the switch never hides or re-lays out.
  */
 @Composable
-internal fun CncFileSwitch(spec: NavBarCncSwitch, onGlass: Color, modifier: Modifier = Modifier) {
+internal fun CncFileSwitch(spec: NavBarCncSwitch, onGlass: Color, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val currentIndex = spec.machineNames.indexOf(spec.currentMachineName)
     val lowEnd = LocalLowEndMode.current
     val highlight = remember {
@@ -106,7 +106,7 @@ internal fun CncFileSwitch(spec: NavBarCncSwitch, onGlass: Color, modifier: Modi
         if (currentIndex >= 0) {
             val segmentPx = with(LocalDensity.current) { SEGMENT_WIDTH.toPx() }
             // Viewing a material that isn't the one loaded on this CNC: same highlight, greyed.
-            val highlightAlpha = if (spec.currentLoaded) 1f else 0.45f
+            val highlightAlpha = if (enabled && spec.currentLoaded) 1f else 0.45f
             Box(
                 Modifier
                     .graphicsLayer {
@@ -132,7 +132,7 @@ internal fun CncFileSwitch(spec: NavBarCncSwitch, onGlass: Color, modifier: Modi
                         .fillMaxHeight()
                         .clip(segmentShape)
                         .then(
-                            if (isTarget) Modifier.clickable(role = Role.Button) {
+                            if (isTarget) Modifier.clickable(enabled = enabled, role = Role.Button) {
                                 CncFileSwitchMemory.remember(currentIndex)
                                 spec.onSwitch?.invoke()
                             } else Modifier
@@ -146,11 +146,11 @@ internal fun CncFileSwitch(spec: NavBarCncSwitch, onGlass: Color, modifier: Modi
                                 else -> name
                             }
                         }
-                        .alpha(if (idle) 0.4f else 1f),
+                        .alpha(if (idle || !enabled) 0.4f else 1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
-                    val dot = if (idle) onGlass.copy(alpha = 0.6f)
+                    val dot = if (idle || !enabled) onGlass.copy(alpha = 0.6f)
                               else cncPillMachineFor(name)?.let(::cncMachineAccent) ?: Color.Transparent
                     Box(Modifier.size(10.dp).background(dot, CircleShape))
                     Text(
@@ -175,7 +175,7 @@ private val VERTICAL_SEGMENT_HEIGHT = 46.dp
  * nothing hides or re-lays out; a CNC with nothing loaded is greyed and not tappable.
  */
 @Composable
-internal fun CncFileSwitchVertical(spec: NavBarCncSwitch, onGlass: Color, modifier: Modifier = Modifier) {
+internal fun CncFileSwitchVertical(spec: NavBarCncSwitch, onGlass: Color, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val currentIndex = spec.machineNames.indexOf(spec.currentMachineName)
     val lowEnd = LocalLowEndMode.current
     val highlight = remember {
@@ -198,7 +198,7 @@ internal fun CncFileSwitchVertical(spec: NavBarCncSwitch, onGlass: Color, modifi
     ) {
         if (currentIndex >= 0) {
             val segmentPx = with(LocalDensity.current) { VERTICAL_SEGMENT_HEIGHT.toPx() }
-            val highlightAlpha = if (spec.currentLoaded) 1f else 0.45f
+            val highlightAlpha = if (enabled && spec.currentLoaded) 1f else 0.45f
             Box(
                 Modifier
                     .graphicsLayer {
@@ -222,7 +222,7 @@ internal fun CncFileSwitchVertical(spec: NavBarCncSwitch, onGlass: Color, modifi
                         .height(VERTICAL_SEGMENT_HEIGHT)
                         .clip(segmentShape)
                         .then(
-                            if (isTarget) Modifier.clickable(role = Role.Button) {
+                            if (isTarget) Modifier.clickable(enabled = enabled, role = Role.Button) {
                                 CncFileSwitchMemory.remember(currentIndex)
                                 spec.onSwitch?.invoke()
                             } else Modifier
@@ -236,11 +236,11 @@ internal fun CncFileSwitchVertical(spec: NavBarCncSwitch, onGlass: Color, modifi
                                 else -> name
                             }
                         }
-                        .alpha(if (idle) 0.4f else 1f),
+                        .alpha(if (idle || !enabled) 0.4f else 1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                 ) {
-                    val dot = if (idle) onGlass.copy(alpha = 0.6f)
+                    val dot = if (idle || !enabled) onGlass.copy(alpha = 0.6f)
                               else cncPillMachineFor(name)?.let(::cncMachineAccent) ?: Color.Transparent
                     Box(Modifier.size(9.dp).background(dot, CircleShape))
                     Text(

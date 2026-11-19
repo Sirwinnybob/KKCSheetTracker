@@ -319,18 +319,24 @@ fun KKCPillToggleButton(
     modifier: Modifier = Modifier,
     trailingIcon: (@Composable (Color) -> Unit)? = null,
     /** Leading icon, sized like the header pill rows so the toggle matches them. */
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    enabled: Boolean = true
 ) {
     val style = rememberKKCPillStyle()
-    val textColor = if (selected) style.selectedText else style.unselectedText
+    val textColor = when {
+        !enabled -> style.unselectedText.copy(alpha = 0.38f)
+        selected -> style.selectedText
+        else -> style.unselectedText
+    }
     KKCPillContainer(style = style, modifier = modifier.height(HeaderPillHeight + 4.dp)) {
         Box(modifier = Modifier.padding(2.dp)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .height(HeaderPillHeight)
-                    .then(if (selected) Modifier.kkcPillIndicator(style) else Modifier)
+                    .then(if (selected && enabled) Modifier.kkcPillIndicator(style) else Modifier)
                     .clickable(
+                        enabled = enabled,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onClick
@@ -847,7 +853,8 @@ data class KKCPillAction(
     val onClick: () -> Unit,
     val icon: ImageVector? = null,
     /** One-word label for narrow places (landscape header strip); null = first word of [label]. */
-    val shortLabel: String? = null
+    val shortLabel: String? = null,
+    val enabled: Boolean = true
 )
 
 /**
@@ -877,21 +884,22 @@ fun KKCPillActionColumn(
 
 @Composable
 private fun KKCPillActionTile(action: KKCPillAction, style: KKCPillStyle) {
+    val textColor = if (action.enabled) style.selectedText else style.unselectedText.copy(alpha = 0.38f)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .kkcPillIndicator(style)
+            .then(if (action.enabled) Modifier.kkcPillIndicator(style) else Modifier)
             .clip(RoundedCornerShape(6.dp))
-            .clickable(onClickLabel = action.label, onClick = action.onClick)
+            .clickable(enabled = action.enabled, onClickLabel = action.label, onClick = action.onClick)
     ) {
         if (action.icon != null) {
             Icon(
                 imageVector = action.icon,
                 contentDescription = null,
-                tint = style.selectedText,
+                tint = textColor,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -899,7 +907,7 @@ private fun KKCPillActionTile(action: KKCPillAction, style: KKCPillStyle) {
             text = action.shortLabel ?: action.label.substringBefore(' '),
             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
             fontWeight = FontWeight.SemiBold,
-            color = style.selectedText,
+            color = textColor,
             maxLines = 1,
             softWrap = false
         )
@@ -1100,14 +1108,15 @@ private fun KKCPillActionButton(
     style: KKCPillStyle,
     preserveNaturalWidth: Boolean = false
 ) {
+    val textColor = if (action.enabled) style.selectedText else style.unselectedText.copy(alpha = 0.38f)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .then(if (preserveNaturalWidth) Modifier.width(IntrinsicSize.Max) else Modifier)
             .height(HeaderPillHeight)
-            .kkcPillIndicator(style)
+            .then(if (action.enabled) Modifier.kkcPillIndicator(style) else Modifier)
             .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = action.onClick)
+            .clickable(enabled = action.enabled, onClick = action.onClick)
             .padding(
                 horizontal = if (action.icon != null) iconItemPadding(10.dp, HeaderPillIconSize) else 10.dp
             )
@@ -1120,7 +1129,7 @@ private fun KKCPillActionButton(
                 Icon(
                     imageVector = action.icon,
                     contentDescription = null,
-                    tint = style.selectedText,
+                    tint = textColor,
                     modifier = Modifier.size(HeaderPillIconSize)
                 )
             }
@@ -1128,7 +1137,7 @@ private fun KKCPillActionButton(
                 text = action.label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = style.selectedText,
+                color = textColor,
                 maxLines = 1
             )
         }

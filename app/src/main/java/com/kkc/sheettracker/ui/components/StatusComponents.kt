@@ -134,7 +134,7 @@ fun SheetStatusBadge(status: SheetStatus, modifier: Modifier = Modifier) {
         SheetStatus.SKIPPED -> "Skipped" to colors.skip
         SheetStatus.IN_PROGRESS -> "In Progress" to colors.inProgress
         SheetStatus.NOT_STARTED -> "Not Started" to colors.notStarted
-        SheetStatus.RE_NESTED -> "Re-Nested" to colors.complete.copy(alpha = 0.5f)
+        SheetStatus.RE_NESTED -> "Re-Nested" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
         color = color.copy(alpha = KKCAlpha.statusBadgeBg),
@@ -926,6 +926,8 @@ fun PageStatusBar(
 ) {
     val colors = KKCThemeColors.statusColors
     val emptyColor = emptyProgressSegmentColor()
+    val scheme = MaterialTheme.colorScheme
+    val renestedColor = scheme.onSurface.copy(alpha = 0.55f).compositeOver(scheme.surface)
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(KKCSpacing.textLineGap),
@@ -942,7 +944,7 @@ fun PageStatusBar(
                     SheetStatus.SKIPPED -> colors.skipBg
                     SheetStatus.IN_PROGRESS -> colors.inProgress
                     SheetStatus.NOT_STARTED -> emptyColor
-                    SheetStatus.RE_NESTED -> colors.completeBg.copy(alpha = 0.35f)
+                    SheetStatus.RE_NESTED -> renestedColor
                 },
                 shape = KKCShapeTokens.pill
             ) {}

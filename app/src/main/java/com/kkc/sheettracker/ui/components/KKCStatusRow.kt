@@ -43,6 +43,7 @@ fun KKCStatusRow(
     done: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitleMaxLines: Int = 1,
     bad: Int = 0,
     skipped: Int = 0,
     tintColor: Color? = null,
@@ -107,7 +108,7 @@ fun KKCStatusRow(
                             subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = subtitleMaxLines,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

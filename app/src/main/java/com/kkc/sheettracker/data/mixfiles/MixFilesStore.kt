@@ -28,7 +28,8 @@ data class MaterialKey(val machineId: String, val job: String, val material: Str
 sealed interface CatalogState {
     data object Loading : CatalogState
     data class Live(val catalog: MixFilesCatalog) : CatalogState
-    data class Offline(val cached: MixFilesCatalog?) : CatalogState
+    /** No live catalog. [connectionFailed] distinguishes an offline response from a pending check or rejection. */
+    data class Offline(val cached: MixFilesCatalog?, val connectionFailed: Boolean = true) : CatalogState
     data class Outdated(val cached: MixFilesCatalog?) : CatalogState
     data object NoFolder : CatalogState
 }
@@ -59,7 +60,7 @@ class MixFilesStore(
         synchronized(lock) {
             if (observers++ == 0) {
                 val expected = ++generation
-                mutableState.value = CatalogState.Offline(catalog)
+                mutableState.value = CatalogState.Offline(catalog, connectionFailed = false)
                 pollJob = scope.launch { poll(expected) }
             }
         }
@@ -93,7 +94,7 @@ class MixFilesStore(
             if (generation != expected) return
             if (catalog == null && version == 0L) {
                 catalog = cached
-                mutableState.value = CatalogState.Offline(cached)
+                mutableState.value = CatalogState.Offline(cached, connectionFailed = false)
             }
         }
         fetch(expected, full = true)
@@ -169,7 +170,7 @@ class MixFilesStore(
         }
         mutableState.value = when (result) {
             is MixFilesResult.ServiceOutdated -> CatalogState.Outdated(catalog)
-            else -> CatalogState.Offline(catalog)
+            else -> CatalogState.Offline(catalog, connectionFailed = result is MixFilesResult.Offline)
         }
     }
 

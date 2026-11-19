@@ -99,11 +99,50 @@ class MixFilesStoreTest {
         val api = FakeApi(second).apply { catalogAction = { response.await() } }
         val store = store(api)
         val lease = store.acquire(); runCurrent()
-        assertEquals(CatalogState.Offline(first), store.state.value)
+        assertEquals(CatalogState.Offline(first, connectionFailed = false), store.state.value)
         response.complete(MixFilesResult.Ok(second)); runCurrent()
         assertEquals(CatalogState.Live(second), store.state.value)
         assertEquals(second, cache().read(key))
         lease.close()
+    }
+
+    @Test fun checkingACachedCatalogIsDistinctFromAnOfflineResponse() = runTest(StandardTestDispatcher()) {
+        cache().write(key, first)
+        val response = CompletableDeferred<MixFilesResult<MixFilesCatalog>>()
+        val api = FakeApi(first).apply { catalogAction = { response.await() } }
+        val store = store(api)
+        store.acquire().use {
+            runCurrent()
+            val checking = store.state.value
+            response.complete(MixFilesResult.Offline)
+            runCurrent()
+            assertEquals(CatalogState.Offline(first), store.state.value)
+            assertNotEquals(store.state.value, checking)
+        }
+    }
+
+    @Test fun reopeningAJobKeepsItsLastCatalogDuringRefresh() = runTest(StandardTestDispatcher()) {
+        val blue = CncMachines.scmNew
+        val api = FakeApi(first)
+        val registry = MixFilesStoreRegistry({ api }, cache(), backgroundScope)
+        registry.store(blue, key.job, key.material).acquire().use { runCurrent() }
+
+        val otherJob = "Other job"
+        val otherCatalog = first.copy(job = otherJob, folderRevision = "other-folder")
+        api.catalogResult = MixFilesResult.Ok(otherCatalog)
+        registry.store(blue, otherJob, key.material).acquire().use { runCurrent() }
+
+        val response = CompletableDeferred<MixFilesResult<MixFilesCatalog>>()
+        api.catalogAction = { response.await() }
+        val reopened = registry.store(blue, key.job, key.material)
+        assertEquals(CatalogState.Live(first), reopened.state.value)
+        reopened.acquire().use {
+            runCurrent()
+            assertEquals(CatalogState.Offline(first, connectionFailed = false), reopened.state.value)
+            response.complete(rejected("not_found"))
+            runCurrent()
+            assertEquals(CatalogState.NoFolder, reopened.state.value)
+        }
     }
 
     @Test fun successfulPollResetsOfflineGrace() = runTest(StandardTestDispatcher()) {
@@ -233,7 +272,7 @@ class MixFilesStoreTest {
         store.refreshNow()
         api.catalogResult = rejected("other")
         store.refreshNow()
-        assertEquals(CatalogState.Offline(first), store.state.value)
+        assertEquals(CatalogState.Offline(first, connectionFailed = false), store.state.value)
         lease.close()
     }
 

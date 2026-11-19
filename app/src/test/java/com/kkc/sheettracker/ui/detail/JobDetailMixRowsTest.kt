@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.detail
 
+import com.kkc.sheettracker.data.cnc.CncMachines
 import com.kkc.sheettracker.data.mixfiles.*
 import com.kkc.sheettracker.data.mixservice.ViewerMixSelection
 import com.kkc.sheettracker.data.models.*
@@ -79,17 +80,60 @@ class JobDetailMixRowsTest {
     }
 
     @Test fun eachMaterialShowsItsOwningMachineAndNeverMergesBoth() {
-        val red = com.kkc.sheettracker.data.cnc.CncMachines.scm
-        val blue = com.kkc.sheettracker.data.cnc.CncMachines.scmNew
+        val red = CncMachines.scm
+        val blue = CncMachines.scmNew
         val live = CatalogState.Live(catalog(row()))
-        assertEquals(listOf(blue), jobDetailMaterialMachines(true, mapOf("scm" to CatalogState.NoFolder, "scm-new" to live)))
-        assertEquals(listOf(red), jobDetailMaterialMachines(true, mapOf("scm" to live, "scm-new" to CatalogState.NoFolder)))
-        assertEquals(listOf(red), jobDetailMaterialMachines(true, mapOf("scm" to CatalogState.Loading, "scm-new" to CatalogState.Loading)))
-        assertEquals(listOf(red, blue), jobDetailMaterialMachines(true, mapOf("scm" to live, "scm-new" to live)))
-        assertEquals(listOf(null), jobDetailMaterialMachines(false, mapOf("scm-new" to live))) // Archived snapshots.
-        assertEquals("Blue SCM · Offline · showing saved mix order.", jobDetailMachineNotice(blue, "Offline · showing saved mix order."))
+        assertEquals(listOf(JobDetailMaterialLocation("Blue SCM", blue)), locations(CatalogState.NoFolder, live))
+        assertEquals(listOf(JobDetailMaterialLocation("Red SCM", red)), locations(live, CatalogState.NoFolder))
+        assertEquals(listOf(JobDetailMaterialLocation("Red SCM", red), JobDetailMaterialLocation("Blue SCM", blue)),
+            locations(live, live))
+        assertEquals(listOf(JobDetailMaterialLocation(null)),
+            jobDetailMaterialLocations(false, mapOf("scm-new" to live), warningsReady = true))
+        assertEquals("Blue SCM · Showing saved mix order.", jobDetailMachineNotice(blue, "Showing saved mix order."))
         assertEquals("Mix order unavailable", jobDetailMachineNotice(null, "Mix order unavailable"))
     }
+
+    @Test fun unverifiedMaterialsHaveNoMachine() {
+        val verifying = listOf(JobDetailMaterialLocation("Verifying"))
+        assertEquals(verifying, locations(null, null))
+        assertEquals(verifying, locations(CatalogState.Loading, CatalogState.Loading))
+        assertEquals(verifying, locations(CatalogState.NoFolder, CatalogState.Offline(null, connectionFailed = false)))
+        assertEquals(verifying, locations(CatalogState.Outdated(null), CatalogState.Loading))
+        assertEquals(listOf(JobDetailMaterialLocation("Location unverified")),
+            locations(CatalogState.Outdated(null), CatalogState.Offline(null), warningsReady = true))
+        assertEquals(listOf(JobDetailMaterialLocation("No CNC folder", folderMissing = true)),
+            locations(CatalogState.NoFolder, CatalogState.NoFolder))
+    }
+
+    @Test fun aCachedLocationIsShownWhileRecheckingTheMachines() {
+        assertEquals(listOf(JobDetailMaterialLocation("Blue SCM · Unverified", CncMachines.scmNew)),
+            locations(CatalogState.Loading, CatalogState.Offline(catalog(), connectionFailed = false)))
+    }
+
+    @Test fun aMissingFolderOnTheOnlineCncSuggestsTheOfflineCnc() {
+        assertEquals(listOf(JobDetailMaterialLocation("Blue SCM offline · Unverified")),
+            locations(CatalogState.NoFolder, CatalogState.Offline(null)))
+        assertEquals(listOf(JobDetailMaterialLocation("Red SCM offline · Unverified")),
+            locations(CatalogState.Offline(null), CatalogState.NoFolder))
+        assertEquals(listOf(JobDetailMaterialLocation("Blue SCM offline · Last known", CncMachines.scmNew)),
+            locations(CatalogState.NoFolder, CatalogState.Offline(catalog())))
+        assertEquals(listOf(JobDetailMaterialLocation("Red SCM", CncMachines.scm)),
+            locations(CatalogState.Live(catalog()), CatalogState.Offline(null)))
+    }
+
+    @Test fun simultaneousOutageIsShownWithOrWithoutSavedLocations() {
+        assertEquals(listOf(JobDetailMaterialLocation("Both CNCs offline")),
+            locations(CatalogState.Offline(null), CatalogState.Offline(null)))
+        assertEquals(listOf(JobDetailMaterialLocation("Both CNCs offline · Last known: Blue SCM", CncMachines.scmNew)),
+            locations(CatalogState.Offline(null), CatalogState.Offline(catalog())))
+        assertEquals(listOf(
+            JobDetailMaterialLocation("Both CNCs offline · Last known: Red SCM", CncMachines.scm),
+            JobDetailMaterialLocation("Both CNCs offline · Last known: Blue SCM", CncMachines.scmNew),
+        ), locations(CatalogState.Offline(catalog()), CatalogState.Offline(catalog())))
+    }
+
+    private fun locations(red: CatalogState?, blue: CatalogState?, warningsReady: Boolean = false) =
+        jobDetailMaterialLocations(true, mapOf("scm" to red, "scm-new" to blue), warningsReady)
 
     @Test fun viewerMixNoticeNamesTheMachine() {
         val blue = com.kkc.sheettracker.data.cnc.CncMachines.scmNew

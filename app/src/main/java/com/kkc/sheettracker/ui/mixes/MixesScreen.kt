@@ -55,6 +55,7 @@ import com.kkc.sheettracker.ui.components.KKCSlidingPillRow
 import com.kkc.sheettracker.ui.components.KKCTopAppBar
 import com.kkc.sheettracker.ui.components.PageStatusBar
 import com.kkc.sheettracker.ui.components.StatusBorderedCard
+import com.kkc.sheettracker.ui.components.rememberMixServiceStatus
 import com.kkc.sheettracker.ui.settings.GroupCard
 import com.kkc.sheettracker.ui.theme.LocalKKCStatusColors
 import kotlinx.coroutines.CancellationException
@@ -141,12 +142,13 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
         onDispose { lease?.close() }
     }
     var inventory by remember(machine.id, selectedMaterial) { mutableStateOf<List<String>>(emptyList()) }
-    var revertSupported by remember(machine) { mutableStateOf(false) }
-    var editorFeatures by remember(machine) { mutableStateOf<Set<String>?>(null) }
-    var serviceStatus by remember(machine) { mutableStateOf<MixServiceStatus?>(null) }
     var statusRefresh by remember(machine) { mutableIntStateOf(0) }
+    val serviceStatus = rememberMixServiceStatus(machine, client, statusRefresh)
+    val editorFeatures = serviceStatus?.features ?: if (machine.identityOptional) emptySet() else null
+    val revertSupported = "pgm-edits-revert" in editorFeatures.orEmpty()
+    val secondPassAvailable = machineAccess(machine, serviceStatus).secondPass
     val revisionSupported = editorFeatures?.contains("pgm-edit-revisions") == true
-    val previewSupported = revisionSupported && editorFeatures?.contains("pgm-edit-preview") == true
+    val previewSupported = revisionSupported && "pgm-edit-preview" in editorFeatures
     val revisionState = remember(session) { PgmRevisionState() }
     val pgmPreview = remember(session) { PgmPreviewState() }
     var showPgmPreview by remember(session) { mutableStateOf(false) }
@@ -207,20 +209,15 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
     BackHandler { leaveScreen() }
     val latest = catalogStates[selectedMaterial].catalogSnapshot()
     LaunchedEffect(session, latest) { latest?.let(session::onCatalog) }
-    LaunchedEffect(machine, statusRefresh, revisionResume) {
-        val status = client.serviceStatus()
-        serviceStatus = status
-        val features = status?.features.orEmpty()
-        revertSupported = "pgm-edits-revert" in features
-        editorFeatures = features
-    }
     fun historyPgms() = canonicalPgms(inventory + material?.let { sheetPages(it.metadata?.pages.orEmpty()).flatMap { page -> page.pgmFiles } }.orEmpty())
     suspend fun retryHistory(name: String) { session.reloadHistory(historyPgms()) { service.listPgmEdits(jobFolderName, name) } }
     // A change submitted earlier (possibly from a closed screen) that the app watcher is still confirming.
     val pendingOperation = mixOperations.firstOrNull { !it.terminal && it.machineId == machine.id && it.job == jobFolderName && it.material == selectedMaterial }
-    LaunchedEffect(session, material?.materialName, editorFeatures, revisionResume, manualRevisionRefresh, session.secondApplying, pendingOperation == null) {
+    val materialCatalogLive = catalogStates[selectedMaterial] is CatalogState.Live
+    LaunchedEffect(session, material?.materialName, editorFeatures, secondPassAvailable, materialCatalogLive,
+        revisionResume, manualRevisionRefresh, session.secondApplying, pendingOperation == null) {
         val name = material?.materialName ?: return@LaunchedEffect
-        if (editorFeatures == null || session.secondApplying) return@LaunchedEffect
+        if (editorFeatures == null || !materialCatalogLive || session.secondApplying) return@LaunchedEffect
         try {
             val rows = service.listPgms(jobFolderName, name, withSha256 = revisionSupported)
             if (rows.isNotEmpty() || inventory.isEmpty()) inventory = rows.map { it.name }
@@ -258,7 +255,7 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
     val ui = presentation.copy(secondPassApplyEnabled = presentation.secondPassApplyEnabled && session.secondHistoryConfirmed && !session.historyLoading &&
         (!revisionSupported || revisionState.canApply(session.secondPass)))
     val group = session.catalog?.let(::groupMixFiles)?.firstOrNull { it.key == ui.selectedTab }
-    val catalogLive = catalogStates[selectedMaterial] is CatalogState.Live && session.applyResult !is MixFilesResult.ServiceOutdated
+    val catalogLive = materialCatalogLive && session.applyResult !is MixFilesResult.ServiceOutdated
     val access = ui.access
     // FRZ groups stay view-only on machines without FRZ support; the guarded api refuses them as well.
     // While this material is being moved, both copies stay read-only on the tablet; the services also reserve it.

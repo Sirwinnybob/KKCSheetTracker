@@ -7,9 +7,18 @@ import com.kkc.sheettracker.data.mixservice.ViewerMixSelection
 import com.kkc.sheettracker.data.models.Material
 import com.kkc.sheettracker.data.models.SheetStatus
 
-/** [machine] owns this row's mix context; null for archived snapshots that never query a CNC. */
-internal data class JobDetailMaterialEntry(val material: Material, val title: String, val mixSelection: ViewerMixSelection?,
-    val machine: CncMachine? = null)
+internal data class JobDetailMaterialEntry(
+    val material: Material,
+    val mixSelection: ViewerMixSelection?,
+    val location: JobDetailMaterialLocation,
+)
+
+/** [machine] supplies a mix context only when supported by a live or cached catalog. */
+internal data class JobDetailMaterialLocation(
+    val label: String?,
+    val machine: CncMachine? = null,
+    val folderMissing: Boolean = false,
+)
 
 data class JobDetailMixRow(val title: String, val selection: ViewerMixSelection?, val interrupted: Boolean,
     val unmatched: Int, val error: Boolean, val needsRefresh: Boolean)
@@ -34,14 +43,47 @@ internal fun jobDetailMixRows(material: Material, catalog: MixFilesCatalog?, frz
 }
 
 /**
- * Machines whose catalog Job Detail shows for one material: the single owner, or each holder separately when
- * the folder is on both machines (never merged). Archived snapshots ([enabled] false) have no machine.
+ * Show live and saved locations separately. If the reachable CNC reports the folder missing,
+ * name the offline CNC as an unverified location and keep the natural sheet order.
  */
-internal fun jobDetailMaterialMachines(enabled: Boolean, statesByMachine: Map<String, CatalogState?>,
-    machines: List<CncMachine> = CncMachines.mixMachines): List<CncMachine?> {
-    if (!enabled) return listOf(null)
-    return when (val owner = resolveMaterialOwnership(statesByMachine, machines = machines)) {
-        is MaterialOwnership.Single -> listOf(owner.machine)
-        is MaterialOwnership.Ambiguous -> owner.machines
+internal fun jobDetailMaterialLocations(
+    enabled: Boolean,
+    statesByMachine: Map<String, CatalogState?>,
+    warningsReady: Boolean,
+    machines: List<CncMachine> = CncMachines.mixMachines,
+): List<JobDetailMaterialLocation> {
+    if (!enabled) return listOf(JobDetailMaterialLocation(label = null))
+    val offline = machines.filter { (statesByMachine[it.id] as? CatalogState.Offline)?.connectionFailed == true }
+    val bothOffline = offline.size == machines.size && offline.size > 1
+    val holders = machines.filter { machine ->
+        when (val state = statesByMachine[machine.id]) {
+            is CatalogState.Outdated -> state.cached != null // An unsupported endpoint alone gives no location.
+            else -> catalogHoldsMaterial(state)
+        }
     }
+    if (holders.isNotEmpty()) {
+        return holders.map { machine ->
+            val name = machine.displayName
+            val label = when {
+                bothOffline -> "Both CNCs offline · Last known: $name"
+                statesByMachine[machine.id] is CatalogState.Live -> name
+                machine in offline -> "$name offline · Last known"
+                else -> "$name · Unverified"
+            }
+            JobDetailMaterialLocation(label, machine)
+        }
+    }
+
+    val unavailable = offline.singleOrNull()
+    val folderMissing = machines.isNotEmpty() && machines.all { statesByMachine[it.id] == CatalogState.NoFolder }
+    val label = when {
+        bothOffline -> "Both CNCs offline"
+        unavailable != null && machines.size > 1 && machines.all {
+            it == unavailable || statesByMachine[it.id] == CatalogState.NoFolder
+        } -> "${unavailable.displayName} offline · Unverified"
+        folderMissing -> "No CNC folder"
+        warningsReady -> "Location unverified"
+        else -> "Verifying"
+    }
+    return listOf(JobDetailMaterialLocation(label, folderMissing = folderMissing))
 }

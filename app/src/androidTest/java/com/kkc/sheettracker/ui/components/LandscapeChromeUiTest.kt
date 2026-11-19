@@ -3,17 +3,24 @@ package com.kkc.sheettracker.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -24,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.kkc.sheettracker.data.models.SheetStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -227,6 +235,93 @@ class LandscapeChromeUiTest {
         compose.runOnIdle { assertEquals(1, clearTaps) }
     }
 
+    @Test
+    fun renestedSheetKeepsUndoAvailableInPortrait() {
+        verifyRenestedSheetControls(landscape = false)
+    }
+
+    @Test
+    fun renestedSheetKeepsUndoAvailableInLandscape() {
+        verifyRenestedSheetControls(landscape = true)
+    }
+
+    private fun verifyRenestedSheetControls(landscape: Boolean) {
+        val status = mutableStateOf(SheetStatus.RE_NESTED)
+        var undoTaps = 0
+        compose.setContent {
+            RailFixture(
+                landscape = landscape,
+                cncDecoration = NavBarCncDecoration(
+                    currentPage = 2,
+                    totalPages = 3,
+                    sheetStatus = status.value,
+                    onPrevPage = {},
+                    onNextPage = {},
+                    onOpenToc = {},
+                    onToggleSkip = {},
+                    onToggleComplete = {},
+                    onOpenSearch = {},
+                    onToggleRenested = {
+                        undoTaps++
+                        status.value = SheetStatus.COMPLETE
+                    },
+                    cncSwitch = NavBarCncSwitch(
+                        machineNames = listOf("Red SCM", "Blue SCM"),
+                        currentMachineName = "Red SCM",
+                        targetMachineName = "Blue SCM",
+                        targetRunning = false,
+                        onSwitch = {}
+                    ),
+                    pendingBadPartCount = 1
+                )
+            )
+        }
+
+        val skip = compose.onNodeWithText("Skip")
+        val done = compose.onNodeWithText("Done")
+        val undo = compose.onNodeWithText(if (landscape) "ReNest" else "Re-Nested")
+        val search = if (landscape) compose.onNodeWithText("Parts")
+            else compose.onNodeWithContentDescription("Search parts")
+        val switch = compose.onNodeWithContentDescription("Go to Blue SCM's loaded sheet")
+        val previous = compose.onNodeWithContentDescription("Previous sheet")
+
+        skip.assertIsNotEnabled()
+        done.assertIsNotEnabled()
+        search.assertIsNotEnabled()
+        switch.assertIsNotEnabled()
+        if (landscape) compose.onNodeWithText("Report").assertIsNotEnabled()
+        previous.assertIsEnabled()
+        undo.assertIsEnabled().performClick()
+
+        skip.assertIsEnabled()
+        done.assertIsEnabled()
+        search.assertIsEnabled()
+        switch.assertIsEnabled()
+        compose.runOnIdle { assertEquals(1, undoTaps) }
+    }
+
+    @Test
+    fun jobDetailProgressDrawsRenestedSheetInGrayDistinctFromUnstarted() {
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(onSurface = Color.Black, surface = Color.White)) {
+                val statuses = listOf(SheetStatus.RE_NESTED, SheetStatus.NOT_STARTED)
+                PageStatusBar(
+                    pageCount = statuses.size,
+                    getStatus = { statuses[it - 1] },
+                    modifier = Modifier.size(width = 120.dp, height = 8.dp).testTag("material-status")
+                )
+            }
+        }
+
+        val image = compose.onNodeWithTag("material-status").captureToImage()
+        val pixels = image.toPixelMap()
+        val renested = pixels[image.width / 4, image.height / 2]
+        val unstarted = pixels[3 * image.width / 4, image.height / 2]
+        assertEquals(renested.red, renested.green, 0.01f)
+        assertEquals(renested.red, renested.blue, 0.01f)
+        assertTrue(renested.red < unstarted.red)
+    }
+
     private val railDestinations = listOf(
         NavDestination.DASHBOARD, NavDestination.JOBS, NavDestination.HOURS,
         NavDestination.TIMECARD, NavDestination.SUPPLY, NavDestination.STANDARDS
@@ -239,6 +334,7 @@ class LandscapeChromeUiTest {
         onCalculator: () -> Unit = {},
         minimized: Boolean = false,
         searchDecoration: NavBarSearchDecoration? = null,
+        cncDecoration: NavBarCncDecoration? = null,
         penDecoration: NavBarPenDecoration? = null,
         extendedControls: (@Composable RowScope.() -> Unit)? = null
     ) {
@@ -258,9 +354,13 @@ class LandscapeChromeUiTest {
                         supplyNotificationCount = 7,
                         safetyNotificationCount = 3,
                         searchDecoration = searchDecoration,
+                        cncDecoration = cncDecoration,
                         penDecoration = penDecoration,
                         extendedControls = extendedControls
                     )
+                    if (landscape && cncDecoration != null) {
+                        SideStripSheetPager(cncDecoration, Modifier.align(Alignment.CenterStart))
+                    }
                 }
             }
         }

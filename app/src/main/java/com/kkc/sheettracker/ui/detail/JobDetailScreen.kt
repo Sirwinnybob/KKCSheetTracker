@@ -202,7 +202,7 @@ fun JobDetailScreen(
     specialtyStateStore: SpecialtyStateStore,
     appStateFlags: AppStateFeatureFlags,
     jobFolderName: String,
-    /** Passes the machine that owns the clicked row's mix context (null for archived snapshots). */
+    /** Passes the row's confirmed machine when available. */
     onMaterialClick: (Material, Int, ViewerMixSelection?, String?) -> Unit,
     onOpenReferenceDocument: (ReferenceDocType, Int) -> Unit,
     onOpenJobPacketDocument: (JobPdfRef) -> Unit,
@@ -276,9 +276,10 @@ fun JobDetailScreen(
     }
     val materialEntries = job?.materials.orEmpty().flatMap { material ->
         val states = statesFor(material.materialName)
-        jobDetailMaterialMachines(loadMixCatalog, states).flatMap { machine ->
+        jobDetailMaterialLocations(loadMixCatalog, states, mixWarningsReady, cncMachines).flatMap { location ->
+            val machine = location.machine
             jobDetailMixRows(material, machine?.let { states[it.id] }.mixCatalogSnapshot(), machine?.showsFrz ?: false) { SheetStatus.NOT_STARTED }
-                .map { JobDetailMaterialEntry(material, it.title, it.selection, machine) }
+                .map { JobDetailMaterialEntry(material, it.selection, location) }
         }
     }.sortedBy { entry ->
         when {
@@ -428,9 +429,9 @@ fun JobDetailScreen(
     val materialRows = materialEntries.map { entry ->
         val material = entry.material
         val mixSelection = entry.mixSelection
-        val entryMachine = entry.machine
+        val entryMachine = entry.location.machine
         val liveState = entryMachine?.let { catalogStatesByMachine[it.id]?.get(material.materialName) }
-        val catalogStatus = jobDetailCatalogStatus(loadMixCatalog, liveState)
+        val catalogStatus = jobDetailCatalogStatus(loadMixCatalog && !entry.location.folderMissing, liveState)
         val catalog = liveState.mixCatalogSnapshot()
         val appMaterialModel: MaterialUiModel? = appMaterialsByKey[com.kkc.sheettracker.data.models.JobMaterialKey(jobFolderName, material.pdfFilename)]
         val baseCounts = baseCountsFor(material)
@@ -460,11 +461,12 @@ fun JobDetailScreen(
         val notice = when (if (mixWarningsReady) catalogStatus else JobDetailCatalogStatus.FRESH) {
             JobDetailCatalogStatus.STALE -> jobDetailMachineNotice(
                 entryMachine,
-                if (catalog != null) "Offline · showing saved mix order." else "Mix order unavailable; showing natural sheet order."
+                if (catalog != null) "Showing saved mix order." else "Mix order unavailable; showing natural sheet order."
             )
             JobDetailCatalogStatus.UNAVAILABLE -> jobDetailMachineNotice(
                 entryMachine,
-                if (liveState is CatalogState.Outdated) "The CNC mix service needs updating; showing natural sheet order."
+                if (entryMachine == null) "Couldn't verify CNC location. Showing natural sheet order."
+                else if (liveState is CatalogState.Outdated) "The CNC mix service needs updating; showing natural sheet order."
                 else "Mix order unavailable; showing natural sheet order."
             )
             JobDetailCatalogStatus.FRESH -> null
@@ -475,6 +477,7 @@ fun JobDetailScreen(
                 materialName = material.materialName,
                 mixChip = mixSelection?.let { jobDetailMixChipLabel(it.name, material.materialName) },
                 machine = entryMachine,
+                locationLabel = entry.location.label,
                 flags = buildList {
                     if (mixRow?.interrupted == true) add("Interrupted")
                     if (mixRow?.error == true) add("Mix file error")
@@ -504,7 +507,10 @@ fun JobDetailScreen(
             },
             onReportBadParts = onSubmitPendingBadParts?.let { submit -> { submit(material) } },
             onRetryCatalog = {
-                catalogScope.launch { entryMachine?.let { storesByMachine[it.id]?.get(material.materialName)?.refreshNow() } }
+                val machines = entryMachine?.let { listOf(it) } ?: cncMachines
+                machines.mapNotNull { storesByMachine[it.id]?.get(material.materialName) }.forEach { store ->
+                    catalogScope.launch { store.refreshNow() }
+                }
             }
         )
     }

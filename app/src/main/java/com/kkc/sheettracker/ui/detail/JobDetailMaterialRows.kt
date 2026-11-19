@@ -64,6 +64,7 @@ internal data class JobDetailRowModel(
     val materialName: String,
     val mixChip: String?,
     val machine: CncMachine?,
+    val locationLabel: String?,
     val flags: List<String>,
     val counts: StatusCounts,
     val pageCount: Int,
@@ -124,7 +125,8 @@ internal fun JobDetailMaterialRow(
     val done = model.group == JobDetailGroup.DONE
     KKCStatusRow(
         title = model.materialName,
-        subtitle = listOfNotNull(model.machine?.displayName).plus(model.flags).joinToString(" · "),
+        subtitle = listOfNotNull(model.locationLabel).plus(model.flags).joinToString(" · "),
+        subtitleMaxLines = 2,
         countText = "${model.counts.complete}/${model.counts.total}",
         done = done,
         onClick = onClick,
