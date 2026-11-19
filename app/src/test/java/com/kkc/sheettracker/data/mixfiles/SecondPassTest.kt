@@ -121,11 +121,11 @@ class SecondPassTest {
         assertFalse(supportsPunloadRestore(CncMachines.scm, setOf("pgm-edit-revisions")))
         assertFalse(supportsPunloadRestore(CncMachines.scm, null))
         assertTrue(supportsPunloadRestore(CncMachines.scm, setOf(PUNLOAD_RESTORE_FEATURE)))
-        // Other rows in the same plan are unchanged.
-        val mixed = SecondPassDraft(linkedMapOf("a.pgm" to standard, "b.pgm" to superState),
-            linkedMapOf("a.pgm" to standard.copy(removePUnload = true), "b.pgm" to standard))
-        assertEquals(listOf(SecondPassStep.Edit(listOf(PgmEditRow("a.pgm", "none", false, restorePUnload = true),
-            PgmEditRow("b.pgm", "super", false)))), planSecondPass(mixed, punloadRestore = true))
+        // Other rows in the same plan are unchanged. (Names avoid "...A.pgm", which tablets never edit.)
+        val mixed = SecondPassDraft(linkedMapOf("p1.pgm" to standard, "p2.pgm" to superState),
+            linkedMapOf("p1.pgm" to standard.copy(removePUnload = true), "p2.pgm" to standard))
+        assertEquals(listOf(SecondPassStep.Edit(listOf(PgmEditRow("p1.pgm", "none", false, restorePUnload = true),
+            PgmEditRow("p2.pgm", "super", false)))), planSecondPass(mixed, punloadRestore = true))
     }
 
     private fun restoreOutcome(finalMode: String, punloadRemoved: Boolean, requested: Map<String, Any> =
