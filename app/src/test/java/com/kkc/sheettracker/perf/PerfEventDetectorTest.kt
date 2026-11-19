@@ -48,6 +48,30 @@ class PerfEventDetectorTest {
     }
 
     @Test
+    fun cpuEpisodeCountsSamplesWhereTheUserWasTouching() {
+        // Field 2026-11-16: four 1-min episodes at 40-57 fps with no way to tell scrolling from
+        // background work. The counts say how much of the episode had recent touch input.
+        val d = PerfEventDetector()
+        val events = run(d, 12 + 3) { t ->
+            val i = t / tick
+            sample(t, cpu = if (i < 12) 150.0 else 1.0, sinceInputMs = if (i < 9) 1_000L else 60_000L)
+        }
+        assertEquals(listOf("sustained_start", "episode_end"), events.map { it.entryType })
+        assertEquals(12, events[0].samples)
+        assertEquals(9, events[0].userInputSamples)
+        assertEquals(15, events[1].samples)
+        assertEquals(9, events[1].userInputSamples)
+    }
+
+    @Test
+    fun idleRedrawEventsCarryNoInputCounts() {
+        val d = PerfEventDetector()
+        val events = run(d, 12) { t -> sample(t, fps = 60.0, sinceInputMs = 60_000L) }
+        assertEquals(listOf("idle_redraw_start"), events.map { it.entryType })
+        assertNull(events[0].userInputSamples)
+    }
+
+    @Test
     fun oneCalmSampleInsideALongSpikeDoesNotSplitTheEpisode() {
         val d = PerfEventDetector()
         val events = run(d, 30) { t -> sample(t, cpu = if (t == 15 * tick) 1.0 else 150.0) }

@@ -24,7 +24,11 @@ data class PerfEvent(
     val avgValue: Double? = null,
     val durationMs: Long? = null,
     val endReason: String? = null,
-    val memoryGrowthBytes: Long? = null
+    val memoryGrowthBytes: Long? = null,
+    /** cpu only: samples in the episode so far, including the opening streak. */
+    val samples: Int? = null,
+    /** cpu only: how many of [samples] had touch/key input within `idleAfterInputMs`. */
+    val userInputSamples: Int? = null
 )
 
 /**
@@ -33,7 +37,14 @@ data class PerfEvent(
  * splits it into two episodes.
  */
 class SustainedDetector(private val startSamples: Int, private val endSamples: Int) {
-    class Transition(val started: Boolean, val peak: Double, val avg: Double, val durationMs: Long)
+    class Transition(
+        val started: Boolean,
+        val peak: Double,
+        val avg: Double,
+        val durationMs: Long,
+        val samples: Int,
+        val flaggedSamples: Int
+    )
 
     private var activeStreak = 0
     private var calmStreak = 0
@@ -43,10 +54,12 @@ class SustainedDetector(private val startSamples: Int, private val endSamples: I
     private var peak = 0.0
     private var sum = 0.0
     private var count = 0
+    private var flagged = 0
 
     val isActive: Boolean get() = inEpisode
 
-    fun update(nowMs: Long, active: Boolean, value: Double): Transition? {
+    /** [flag] marks a sample to count in [Transition.flaggedSamples] (e.g. the user was touching). */
+    fun update(nowMs: Long, active: Boolean, value: Double, flag: Boolean = false): Transition? {
         if (!inEpisode) {
             if (!active) {
                 clear()
@@ -54,14 +67,14 @@ class SustainedDetector(private val startSamples: Int, private val endSamples: I
             }
             if (activeStreak == 0) streakStartMs = nowMs
             activeStreak++
-            accumulate(value)
+            accumulate(value, flag)
             lastActiveMs = nowMs
             if (activeStreak < startSamples) return null
             inEpisode = true
             calmStreak = 0
-            return Transition(started = true, peak = peak, avg = avg(), durationMs = 0)
+            return Transition(started = true, peak = peak, avg = avg(), durationMs = 0, samples = count, flaggedSamples = flagged)
         }
-        accumulate(value)
+        accumulate(value, flag)
         if (active) {
             calmStreak = 0
             lastActiveMs = nowMs
@@ -76,13 +89,17 @@ class SustainedDetector(private val startSamples: Int, private val endSamples: I
     fun abort(): Transition? = if (inEpisode) finish() else null.also { clear() }
 
     private fun finish(): Transition {
-        val t = Transition(started = false, peak = peak, avg = avg(), durationMs = lastActiveMs - streakStartMs)
+        val t = Transition(
+            started = false, peak = peak, avg = avg(), durationMs = lastActiveMs - streakStartMs,
+            samples = count, flaggedSamples = flagged
+        )
         clear()
         return t
     }
 
-    private fun accumulate(value: Double) {
+    private fun accumulate(value: Double, flag: Boolean) {
         if (value > peak) peak = value
+        if (flag) flagged++
         sum += value
         count++
     }
@@ -91,7 +108,7 @@ class SustainedDetector(private val startSamples: Int, private val endSamples: I
 
     private fun clear() {
         activeStreak = 0; calmStreak = 0; inEpisode = false
-        peak = 0.0; sum = 0.0; count = 0
+        peak = 0.0; sum = 0.0; count = 0; flagged = 0
     }
 }
 
@@ -144,8 +161,13 @@ class PerfEventDetector(private val config: Config = Config()) {
         }
 
         if (s.nowMs - interactionEndedAt >= config.interactionGraceMs) {
-            cpu.update(s.nowMs, s.cpuPercent >= config.cpuThresholdPercent, s.cpuPercent)?.let {
-                events += if (it.started) started("cpu", "sustained_start", s) else ended("cpu", it, s, "calm")
+            val userInput = s.msSinceUserInput < config.idleAfterInputMs
+            cpu.update(s.nowMs, s.cpuPercent >= config.cpuThresholdPercent, s.cpuPercent, flag = userInput)?.let {
+                events += if (it.started) {
+                    started("cpu", "sustained_start", s).copy(samples = it.samples, userInputSamples = it.flaggedSamples)
+                } else {
+                    ended("cpu", it, s, "calm")
+                }
             }
         }
 
@@ -194,7 +216,9 @@ class PerfEventDetector(private val config: Config = Config()) {
             peakValue = t.peak,
             avgValue = t.avg,
             durationMs = t.durationMs,
-            endReason = reason
+            endReason = reason,
+            samples = t.samples.takeIf { detector == "cpu" },
+            userInputSamples = t.flaggedSamples.takeIf { detector == "cpu" }
         )
     }
 }

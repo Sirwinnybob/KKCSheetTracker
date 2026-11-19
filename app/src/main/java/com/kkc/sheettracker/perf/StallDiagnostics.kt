@@ -55,6 +55,39 @@ internal fun classifyStallWait(stack: List<String>, threadState: String): String
     }
 }
 
+/** How long after the first frame a stall still counts as part of the cold start. */
+internal const val COLD_START_GRACE_MS = 10_000L
+
+/** Stack frames that mean the main thread is doing file, database or network I/O. */
+private val MAIN_THREAD_IO_MARKERS = listOf(
+    "java.io.FileInputStream", "java.io.FileOutputStream", "java.io.RandomAccessFile",
+    "java.io.UnixFileSystem", "libcore.io.", "android.database.sqlite.",
+    "android.app.SharedPreferencesImpl", "java.net.", "android.graphics.BitmapFactory"
+)
+
+/**
+ * True for a cold-start stall the app cannot fix, which is not worth a log file: the process's
+ * first Activity startup (or the first [COLD_START_GRACE_MS] after its first frame) blocked on
+ * Android's accessibility service, an accessibility service crawling the first Compose tree, or
+ * first composition on a slow tablet. Field logs showed these on most morning boots, all platform
+ * side. A stall whose stacks show main-thread I/O is still reported: that has been an app bug
+ * (TrackerChangeMonitor.start file walk, theme file read in onCreate). Activity recreation
+ * (rotation, theme change; [StartupSnapshot.launchIndex] > 1) is still reported. The first
+ * launch counts even when a receiver or service started the process earlier: the accessibility
+ * connection and first composition still happen at that first Activity.
+ */
+internal fun isIgnorableColdStartStall(samples: List<MainThreadStallSample>): Boolean {
+    val first = samples.firstOrNull() ?: return false
+    val startup = first.startup ?: return false
+    if (startup.launchIndex != 1) return false
+    if (startup.completed) {
+        val stallStartedAt = first.uptimeMs - first.blockedMs
+        val firstFrameAt = startup.startedAtUptimeMs + startup.elapsedMs
+        if (stallStartedAt > firstFrameAt + COLD_START_GRACE_MS) return false
+    }
+    return samples.none { sample -> sample.stack.any { frame -> MAIN_THREAD_IO_MARKERS.any(frame::contains) } }
+}
+
 internal fun parseStallSystemPressure(
     loadAvgText: String?, memInfoText: String?, statusText: String?,
     processCpuTicks: Long?, mainThreadCpuTicks: Long?, clockTicksPerSecond: Long

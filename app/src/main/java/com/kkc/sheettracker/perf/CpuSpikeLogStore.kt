@@ -61,7 +61,15 @@ data class CpuSpikeEntry(
     /** Shared by the opening, bounded detail reports, and closing report for one UI stall. */
     val stallId: String? = null,
     val stallSamples: List<MainThreadStallSample>? = null,
-    val longestWatchdogTickGapMs: Long? = null
+    val longestWatchdogTickGapMs: Long? = null,
+    /** Sustained CPU: 5 s samples in the episode so far, and how many had touch/key input in the
+     * previous 10 s. Mostly-input episodes are the user scrolling/zooming, not background work. */
+    val episodeSamples: Int? = null,
+    val userInputSamples: Int? = null,
+    /** Time since the last touch/key event when this entry was written. */
+    val msSinceUserInput: Long? = null,
+    /** How long the process has been running; a young process is still doing launch work. */
+    val processUptimeMs: Long? = null
 )
 
 class CpuSpikeLogStore(

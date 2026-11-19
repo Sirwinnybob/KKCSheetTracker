@@ -77,6 +77,9 @@ object CpuSpikeMonitor {
     private val limiter = RateLimiter(MAX_STARTS_PER_HOUR)
     private val startupTrace = StartupTrace()
     private var recordedStallId: String? = null
+    private var suppressedColdStartStallId: String? = null
+    private val processStartUptimeMs: Long? =
+        runCatching { android.os.Process.getStartUptimeMillis() }.getOrNull()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun install(context: Context) {
@@ -282,19 +285,36 @@ object CpuSpikeMonitor {
                 thermalStatus = thermalStatus(),
                 mainThreadStack = stack,
                 hotThreadStacks = hotStacks,
-                hotAppFrames = hotAppFrames
+                hotAppFrames = hotAppFrames,
+                episodeSamples = event.samples,
+                userInputSamples = event.userInputSamples,
+                msSinceUserInput = s.msSinceUserInput.takeIf { isCpu || isIdle },
+                processUptimeMs = processUptimeMs()
             )
         )
     }
 
+    private fun processUptimeMs(): Long? =
+        processStartUptimeMs?.let { (SystemClock.uptimeMillis() - it).coerceAtLeast(0) }
+
     private fun recordStall(stall: MainThreadStall) {
+        // Cold-start platform stalls are not logged. Each event re-checks every sample so far:
+        // a stall that later shows main-thread I/O is logged from that event on, as a new stall.
+        if (isIgnorableColdStartStall(stall.samples)) {
+            suppressedColdStartStallId = stall.stallId.takeUnless { stall.ended }
+            if (stall.ended) Log.i(TAG, "Cold-start stall not logged: ${stall.blockedMs} ms")
+            return
+        }
+        val promoted = stall.stallId != null && stall.stallId == suppressedColdStartStallId
+        if (promoted) suppressedColdStartStallId = null
+        val opening = promoted || (!stall.ended && !stall.followUp)
         val type = when {
             stall.ended -> "main_thread_stall_end"
-            stall.followUp -> "main_thread_stall_detail"
-            else -> "main_thread_stall"
+            opening -> "main_thread_stall"
+            else -> "main_thread_stall_detail"
         }
-        if (!stall.ended && !stall.followUp) {
-            if (!limiter.tryAcquire(type, System.currentTimeMillis())) {
+        if (opening) {
+            if (!limiter.tryAcquire("main_thread_stall", System.currentTimeMillis())) {
                 recordedStallId = null
                 return
             }
@@ -317,7 +337,8 @@ object CpuSpikeMonitor {
                 mainThreadStack = stall.stack.takeIf { it.isNotEmpty() },
                 stallId = stall.stallId,
                 stallSamples = stall.samples.takeIf { it.isNotEmpty() },
-                longestWatchdogTickGapMs = stall.longestWatchdogTickGapMs
+                longestWatchdogTickGapMs = stall.longestWatchdogTickGapMs,
+                processUptimeMs = processUptimeMs()
             )
         )
     }
