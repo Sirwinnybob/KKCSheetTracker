@@ -375,6 +375,8 @@ fun SheetViewerScreen(
     overridePdfMarkupStore: PdfMarkupStore? = null,
     pdfMarkupReadOnly: Boolean = false,
     preferStartPage: Boolean = false,
+    /** The page on screen, each time it changes (the post-update resume reopens it). */
+    onCurrentPageChanged: (Int) -> Unit = {},
 ) {
     val idlePhase by LocalIdlePhase.current.collectAsState()
     val invertSheetBitmap = shouldInvertCncSheetBitmap(
@@ -425,6 +427,8 @@ fun SheetViewerScreen(
 
     val initialPrefs = remember { loadTablePrefs() }
     var currentPage by remember { mutableIntStateOf(startPage) }
+    val latestOnCurrentPageChanged by rememberUpdatedState(onCurrentPageChanged)
+    LaunchedEffect(currentPage) { latestOnCurrentPageChanged(currentPage) }
     var lastPersistedViewPage by remember(jobFolderName, pdfFilename) { mutableIntStateOf(-1) }
     var lastPersistedViewAtMs by remember(jobFolderName, pdfFilename) { mutableStateOf(0L) }
     var totalPages by remember { mutableIntStateOf(0) }

@@ -872,7 +872,8 @@ private fun MultiBackStackNavigation(
         val concreteRoute = if (selectedTab == TopLevelTab.JOBS && route.isNotBlank() && jobsEntry != null) {
             fillRoute(route) { name -> jobsEntry.arguments?.routeArgumentAsString(name) } ?: selectedTab.route
         } else selectedTab.route
-        ResumeContext.update(selectedTab.route, concreteRoute)
+        val resumePattern = route.takeIf { selectedTab == TopLevelTab.JOBS && it.isNotBlank() && jobsEntry != null }
+        ResumeContext.update(selectedTab.route, concreteRoute, resumePattern, resumePattern?.let { p -> routePlaceholderNames(p).associateWith { jobsEntry?.arguments?.routeArgumentAsString(it) } }.orEmpty())
     }
 
     val coordinator = remember(
@@ -2011,6 +2012,7 @@ private fun JobsTabHost(
                 pdfFilename = pdfFilename,
                 startPage = startPage,
                 preferStartPage = backStack.arguments?.getBoolean("preferStartPage") ?: false,
+                onCurrentPageChanged = { page -> reportSheetViewerResumePage(folderName, pdfFilename, page) },
                 selectedMixName = mixSelection?.name,
                 selectedMixFile = mixSelection?.mixFile,
                 cncMachineId = backStack.arguments?.getString("machine"),
@@ -2995,7 +2997,8 @@ private fun LegacySingleStackNavigation(
         val resumeRoute = if (currentNavDest == NavDestination.JOBS && currentRoute != null && resumeEntry != null) {
             fillRoute(currentRoute) { name -> resumeEntry.arguments?.routeArgumentAsString(name) } ?: currentNavDest.route
         } else currentNavDest.route
-        ResumeContext.update(currentNavDest.route, resumeRoute)
+        val resumePattern = currentRoute.takeIf { currentNavDest == NavDestination.JOBS && it != null && resumeEntry != null }
+        ResumeContext.update(currentNavDest.route, resumeRoute, resumePattern, resumePattern?.let { p -> routePlaceholderNames(p).associateWith { resumeEntry?.arguments?.routeArgumentAsString(it) } }.orEmpty())
     }
 
     val isInViewer = currentRoute?.startsWith("viewer/") == true ||
@@ -3605,6 +3608,7 @@ private fun LegacySingleStackNavigation(
                         pdfFilename = pdfFilename,
                         startPage = startPage,
                         preferStartPage = backStack.arguments?.getBoolean("preferStartPage") ?: false,
+                        onCurrentPageChanged = { page -> reportSheetViewerResumePage(folderName, pdfFilename, page) },
                         selectedMixName = mixSelection?.name,
                         selectedMixFile = mixSelection?.mixFile,
                         cncMachineId = backStack.arguments?.getString("machine"),

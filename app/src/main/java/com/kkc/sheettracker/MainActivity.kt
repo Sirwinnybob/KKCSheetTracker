@@ -403,6 +403,14 @@ class MainActivity : ComponentActivity() {
         val clockInForFlush = clockInState
         PreInstallFlush.register("clock-in") { clockInForFlush.flushToDisk() }
         PreInstallFlush.register("pdf-markup") { awaitPendingMarkupSaves() }
+        // PDF viewers save their page with apply() (reference, assembly, hardwoods in kkc_ui_prefs; the
+        // main-view reference pane in kkc_tracker). commit() writes any queued page before the install.
+        val appForFlush = applicationContext
+        PreInstallFlush.register("viewer-pages") {
+            for (name in listOf("kkc_ui_prefs", "kkc_tracker")) {
+                appForFlush.getSharedPreferences(name, MODE_PRIVATE).edit().commit()
+            }
+        }
         if (clockInState.snapshot.isActive) {
             ClockInNotificationContract.startOrUpdateService(this)
         } else {

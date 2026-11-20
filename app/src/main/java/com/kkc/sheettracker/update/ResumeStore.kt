@@ -103,17 +103,43 @@ object SelfInstallInFlight {
     }
 }
 
-/** Live "where am I" updated by the nav host; read by the pre-install step to build the snapshot. */
+/**
+ * Live "where am I" updated by the nav host; read by the pre-install step to build the snapshot.
+ * A screen can also report arguments that changed while it was open (the sheet viewer's current page),
+ * so the snapshot reopens it where the user is rather than where it was opened.
+ */
 object ResumeContext {
-    @Volatile private var tab: String = "dashboard"
-    @Volatile private var route: String = "dashboard"
+    private class Location(val tab: String, val route: String, val pattern: String?, val args: Map<String, String?>)
 
-    fun update(tab: String, route: String) {
-        this.tab = tab
-        this.route = route
+    /** Arguments a screen reports for [pattern]; they apply only while every [identity] value matches. */
+    private class LiveArgs(val pattern: String, val identity: Map<String, String>, val overrides: Map<String, String>)
+
+    @Volatile private var location = Location("dashboard", "dashboard", null, emptyMap())
+    @Volatile private var live: LiveArgs? = null
+
+    /** [pattern] and [args] (the entry's route arguments) let the snapshot rebuild the route with live values. */
+    fun update(tab: String, route: String, pattern: String? = null, args: Map<String, String?> = emptyMap()) {
+        location = Location(tab, route, pattern, args)
     }
 
-    fun snapshot(fromVersionCode: Long): ResumeSnapshot = ResumeSnapshot(fromVersionCode, tab, route)
+    /**
+     * Reported by the open screen whenever [overrides] change. Kept across [update] so a report made
+     * before the host records the entry is not lost; [identity] stops it applying to another document.
+     */
+    fun reportLiveArgs(pattern: String, identity: Map<String, String>, overrides: Map<String, String>) {
+        live = LiveArgs(pattern, identity, overrides)
+    }
+
+    fun snapshot(fromVersionCode: Long): ResumeSnapshot {
+        val at = location
+        val reported = live
+        val route = if (at.pattern != null && reported != null && reported.pattern == at.pattern &&
+            reported.identity.all { (name, value) -> at.args[name] == value }
+        ) {
+            fillRoute(at.pattern) { name -> reported.overrides[name] ?: at.args[name] } ?: at.route
+        } else at.route
+        return ResumeSnapshot(fromVersionCode, at.tab, route)
+    }
 }
 
 private val PLACEHOLDER = Regex("\\{([^}]+)\\}")
