@@ -133,7 +133,7 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   were already open; it closes when `emergencyInstalling` turns false.
 - `PreInstallFlush` (registry of synchronous save hooks) runs before the batch and again right before the Sheet
   Tracker step; a failed hook postpones General (logged as `result:"postponed"`), Emergency installs anyway.
-  Registered: `clock-in`, `pdf-markup` (`MainActivity`), `hardwoods-progress` (`NavGraph`, removed on dispose via
+  Registered: `clock-in`, `pdf-markup`, `viewer-pages` (`MainActivity`), `hardwoods-progress` (`NavGraph`, removed on dispose via
   `PreInstallFlush.unregister(name, hook)`, which only removes that same hook). New unsaved-state stores must
   register a quick hook here.
 - Resume: `ResumeStore` writes `filesDir/resume.json` (`fromVersionCode`, `tab`, `route`) right before any Sheet
@@ -145,7 +145,7 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   asked by `OverlayPermissionPrompt`). The prompt waits until the root Compose dialogs (Syncthing key, view-only,
   sync failure, emergency overlay) are reported closed, re-checks when they close, and spends its daily slot
   (`overlay_prompt_last_asked`) only when the user answers or cancels it. `MainActivity` posts the snapshot to
-  `ResumeRequests`; `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids only; no zoom, scroll or drafts.
+  `ResumeRequests`; `navigation/ResumeReplay.kt` replays it. Same tab/screen/ids plus the sheet viewer's current page (`reportSheetViewerResumePage` -> `ResumeContext.reportLiveArgs`, rewrites `startPage` + `preferStartPage=true`; other PDF viewers keep their own saved page, committed by the `viewer-pages` flush); no zoom, scroll or drafts.
   `consume` runs before the migration-screen early return. A Jobs route whose job folder is gone under `basePath`
   (`shouldReplayJobsRoute`) lands on the tab root; the Legacy host waits for its NavHost graph first.
 - Install log: `Y:\Ready Jobs\.appupdates\<tabletId>\install-log.ndjson` (`timestamp`, `packageName`, `result`
