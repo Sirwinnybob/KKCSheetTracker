@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,12 +56,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import android.util.LruCache
+import java.io.File
 
 // ---------------------------------------------------------------------------
 // Board card state cache
 // ---------------------------------------------------------------------------
 
-private val cardStateCache = LruCache<String, CardState>(120)
+// Sized by bitmap bytes, not entry count. Survives the grid leaving composition so returning to
+// the list is instant; entries are revalidated against the PDF signature when scanGeneration moves
+// on, and a miss falls back to the disk cache before re-rendering the PDF.
+private val cardStateCache = object : LruCache<String, CardState>(boardCardCacheBytes()) {
+    override fun sizeOf(key: String, value: CardState): Int =
+        ((value.thumbnail?.byteCount ?: 0) / 1024).coerceAtLeast(1)
+}
+
+private const val BOARD_THUMBNAIL_WIDTH = 600
+
+// LruCache units are KiB (see sizeOf): one eighth of the heap, between 32 and 96 MB.
+private fun boardCardCacheBytes(): Int =
+    (Runtime.getRuntime().maxMemory() / 8 / 1024).coerceIn(32L * 1024, 96L * 1024).toInt()
 
 private fun boardCardCacheKey(folderName: String, preferDarkMode: Boolean): String =
     "$folderName|dark=$preferDarkMode"
@@ -106,8 +120,12 @@ fun JobBoardGrid(
     scanGeneration: Long = 0L,
     header: (LazyGridScope.() -> Unit)? = null
 ) {
-    LaunchedEffect(scanGeneration) {
-        clearBoardCardCache()
+    val appContext = LocalContext.current.applicationContext
+    val diskCache = remember(appContext) {
+        BoardThumbnailDiskCache(File(appContext.cacheDir, "board_thumbnails"))
+    }
+    LaunchedEffect(diskCache) {
+        withContext(Dispatchers.IO) { diskCache.prune() }
     }
 
     var expandedItem by remember { mutableStateOf<JobBoardItem?>(null) }
@@ -135,6 +153,8 @@ fun JobBoardGrid(
                     JobBoardCard(
                         item = item,
                         jobRepository = jobRepository,
+                        diskCache = diskCache,
+                        scanGeneration = scanGeneration,
                         onClick = { onItemClick(item) },
                         onLongClick = { expandedItem = item },
                         sharedTransitionScope = this@SharedTransitionLayout,
@@ -151,6 +171,8 @@ fun JobBoardGrid(
                         JobBoardCard(
                             item = item,
                             jobRepository = jobRepository,
+                            diskCache = diskCache,
+                            scanGeneration = scanGeneration,
                             onClick = { onItemClick(item) },
                             onLongClick = { expandedItem = item },
                             sharedTransitionScope = this@SharedTransitionLayout,
@@ -194,7 +216,11 @@ private enum class ConstructionType { FACE_FRAME, FRAMELESS, BOTH, UNKNOWN }
 
 private data class CardState(
     val thumbnail: Bitmap?,
-    val constructionType: ConstructionType
+    val constructionType: ConstructionType,
+    /** [BoardThumbnailDiskCache.signature] of the PDF [thumbnail] came from; null when none. */
+    val signature: String? = null,
+    /** scanGeneration this state was last verified against. */
+    val generation: Long = 0L
 )
 
 // Web-app-matching banner colours
@@ -223,6 +249,8 @@ internal val boardPlaceholderColors = listOf(
 private fun JobBoardCard(
     item: JobBoardItem,
     jobRepository: JobRepository,
+    diskCache: BoardThumbnailDiskCache,
+    scanGeneration: Long,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     sharedTransitionScope: SharedTransitionScope,
@@ -234,35 +262,36 @@ private fun JobBoardCard(
     val cachedState = remember(item.folderName, preferDarkMode) { cardStateCache.get(cacheKey) }
     var isLoading by remember(item.folderName, preferDarkMode) { mutableStateOf(cachedState == null) }
 
-    // Load thumbnail + construction type together in one background pass
-    val cardState by produceState<CardState?>(initialValue = cachedState, key1 = item.folderName, key2 = preferDarkMode) {
-        if (cachedState != null) {
+    // Load thumbnail + construction type together in one background pass. A cached state is shown
+    // immediately; when scanGeneration moved on it is revalidated in the background and only
+    // re-rendered if the delivery-sheet PDF actually changed.
+    val cardState by produceState<CardState?>(
+        initialValue = cachedState,
+        key1 = item.folderName,
+        key2 = preferDarkMode,
+        key3 = scanGeneration
+    ) {
+        val cached = cardStateCache.get(cacheKey)
+        if (cached != null && cached.generation == scanGeneration) {
+            value = cached
             isLoading = false
             return@produceState
         }
         value = withContext(Dispatchers.IO) {
-            // --- thumbnail ---
+            val type = resolveConstructionType(jobRepository, item.folderName)
             val filename = jobRepository.getJobPdfCatalog(item.folderName)
                 .deliverySheet?.pdfFilename
-            val thumbnail: Bitmap? = if (filename.isNullOrBlank()) null else {
-                val file = jobRepository.getJobRootPdfFile(
-                    item.folderName, filename, preferDarkMode = preferDarkMode
-                ) ?: return@withContext CardState(null, resolveConstructionType(jobRepository, item.folderName))
-                val engine = PdfRenderEngine(file)
-                try {
-                    engine.renderThumbnail(
-                        pageIndex = 0,
-                        maxWidth = 600,
-                        matteColorArgb = referencePdfThumbnailMatteColorArgb(preferDarkMode)
-                    )
-                }
-                finally { engine.close() }
+            val file = if (filename.isNullOrBlank()) null else jobRepository.getJobRootPdfFile(
+                item.folderName, filename, preferDarkMode = preferDarkMode
+            )
+            val state = if (file == null) {
+                CardState(null, type, generation = scanGeneration)
+            } else {
+                val signature = BoardThumbnailDiskCache.signature(file)
+                val thumbnail = cached?.takeIf { it.signature == signature }?.thumbnail
+                    ?: loadOrRenderThumbnail(file, signature, preferDarkMode, diskCache)
+                CardState(thumbnail, type, signature, scanGeneration)
             }
-
-            // --- construction type ---
-            val type = resolveConstructionType(jobRepository, item.folderName)
-
-            val state = CardState(thumbnail, type)
             cardStateCache.put(cacheKey, state)
             state
         }
@@ -433,6 +462,29 @@ private fun JobBoardCard(
 // ---------------------------------------------------------------------------
 // Construction type resolution
 // ---------------------------------------------------------------------------
+
+/** Disk cache first; otherwise renders page 1 and stores it. Null if the PDF can't be rendered. */
+private suspend fun loadOrRenderThumbnail(
+    file: File,
+    signature: String,
+    preferDarkMode: Boolean,
+    diskCache: BoardThumbnailDiskCache
+): Bitmap? {
+    val diskKey = BoardThumbnailDiskCache.key(signature, BOARD_THUMBNAIL_WIDTH, preferDarkMode)
+    diskCache.load(diskKey)?.let { return it }
+    val engine = PdfRenderEngine(file)
+    val rendered = try {
+        engine.renderThumbnail(
+            pageIndex = 0,
+            maxWidth = BOARD_THUMBNAIL_WIDTH,
+            matteColorArgb = referencePdfThumbnailMatteColorArgb(preferDarkMode)
+        )
+    } finally {
+        engine.close()
+    }
+    rendered?.let { diskCache.store(diskKey, it) }
+    return rendered
+}
 
 private fun resolveConstructionType(
     jobRepository: JobRepository,
