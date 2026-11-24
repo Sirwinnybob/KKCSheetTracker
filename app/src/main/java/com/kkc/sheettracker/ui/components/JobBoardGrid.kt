@@ -25,14 +25,25 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.size
+import com.kkc.sheettracker.ui.components.icons.DragGripIcon
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,7 +129,11 @@ fun JobBoardGrid(
     pendingItems: List<JobBoardItem> = emptyList(),
     columns: Int = 3,
     scanGeneration: Long = 0L,
-    header: (LazyGridScope.() -> Unit)? = null
+    header: (LazyGridScope.() -> Unit)? = null,
+    gridState: LazyGridState = rememberLazyGridState(),
+    reorderState: ReorderableLazyGridState? = null,
+    showDragHandle: Boolean = false,
+    onDragStopped: () -> Unit = {}
 ) {
     val appContext = LocalContext.current.applicationContext
     val diskCache = remember(appContext) {
@@ -128,6 +143,7 @@ fun JobBoardGrid(
         withContext(Dispatchers.IO) { diskCache.prune() }
     }
 
+    val animationsDisabled = LocalLowEndMode.current.animationsDisabled
     var expandedItem by remember { mutableStateOf<JobBoardItem?>(null) }
     val preferDarkMode = LocalKKCIsDarkTheme.current
     val navBarDeco = LocalNavBarDecoration.current
@@ -137,6 +153,7 @@ fun JobBoardGrid(
         Box(modifier = Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = listBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,17 +167,60 @@ fun JobBoardGrid(
                     }
                 }
                 items(items, key = { it.folderName }) { item ->
-                    JobBoardCard(
-                        item = item,
-                        jobRepository = jobRepository,
-                        diskCache = diskCache,
-                        scanGeneration = scanGeneration,
-                        onClick = { onItemClick(item) },
-                        onLongClick = { expandedItem = item },
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        expandedFolderName = expandedItem?.folderName,
-                        preferDarkMode = preferDarkMode
-                    )
+                    if (reorderState != null) {
+                        ReorderableItem(
+                            reorderState,
+                            key = item.folderName,
+                            animateItemModifier = if (animationsDisabled) Modifier else Modifier.animateItem()
+                        ) {
+                            JobBoardCard(
+                                item = item,
+                                jobRepository = jobRepository,
+                                diskCache = diskCache,
+                                scanGeneration = scanGeneration,
+                                onClick = { onItemClick(item) },
+                                onLongClick = { expandedItem = item },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                expandedFolderName = expandedItem?.folderName,
+                                preferDarkMode = preferDarkMode,
+                                dragHandle = if (showDragHandle) {
+                                    {
+                                        // Sized to the banner text line (no 48dp minimum) so the banner
+                                        // height is identical with and without the grip.
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 40.dp, height = 15.dp)
+                                                .draggableHandle(onDragStopped = onDragStopped)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = {}
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                DragGripIcon,
+                                                contentDescription = "Reorder",
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                } else null
+                            )
+                        }
+                    } else {
+                        JobBoardCard(
+                            item = item,
+                            jobRepository = jobRepository,
+                            diskCache = diskCache,
+                            scanGeneration = scanGeneration,
+                            onClick = { onItemClick(item) },
+                            onLongClick = { expandedItem = item },
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            expandedFolderName = expandedItem?.folderName,
+                            preferDarkMode = preferDarkMode
+                        )
+                    }
                 }
                 // Pending Delivery section
                 if (pendingItems.isNotEmpty()) {
@@ -256,7 +316,8 @@ private fun JobBoardCard(
     sharedTransitionScope: SharedTransitionScope,
     expandedFolderName: String?,
     preferDarkMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val cacheKey = boardCardCacheKey(item.folderName, preferDarkMode)
     val cachedState = remember(item.folderName, preferDarkMode) { cardStateCache.get(cacheKey) }
@@ -326,7 +387,7 @@ private fun JobBoardCard(
     ) {
         Column {
             // ── Coloured banner ──────────────────────────────────────────────
-            if (showBanner) {
+            if (showBanner || dragHandle != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -352,6 +413,16 @@ private fun JobBoardCard(
                             fontSize = 11.sp,
                             maxLines = 1
                         )
+                    }
+                    if (dragHandle != null) {
+                        // Same colour as the job-number text so the grip matches the banner.
+                        CompositionLocalProvider(
+                            LocalContentColor provides if (bannerBg == Color.Transparent) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.White
+                            }
+                        ) { dragHandle() }
                     }
                 }
             }

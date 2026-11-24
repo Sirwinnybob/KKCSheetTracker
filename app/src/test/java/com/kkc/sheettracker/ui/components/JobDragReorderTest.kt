@@ -1,6 +1,8 @@
 package com.kkc.sheettracker.ui.components
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private data class FakeJob(val folderName: String, val boardSection: Int)
@@ -83,5 +85,55 @@ class JobDragReorderTest {
         )
 
         assertEquals(listOf("X", "Y"), result)
+    }
+
+    @Test
+    fun `moveActiveByKey moves forward`() {
+        val order = mutableListOf("A", "B", "C", "D")
+
+        val moved = moveActiveByKey(order, fromKey = "A", toKey = "C")
+
+        assertTrue(moved)
+        assertEquals(listOf("B", "C", "A", "D"), order)
+    }
+
+    @Test
+    fun `moveActiveByKey moves backward`() {
+        val order = mutableListOf("A", "B", "C", "D")
+
+        val moved = moveActiveByKey(order, fromKey = "D", toKey = "B")
+
+        assertTrue(moved)
+        assertEquals(listOf("A", "D", "B", "C"), order)
+    }
+
+    @Test
+    fun `moveActiveByKey ignores non-active target`() {
+        val order = mutableListOf("A", "B")
+
+        assertFalse(moveActiveByKey(order, fromKey = "A", toKey = "pinned_B"))
+        assertEquals(listOf("A", "B"), order)
+
+        assertFalse(moveActiveByKey(order, fromKey = "A", toKey = "header_job_count"))
+        assertEquals(listOf("A", "B"), order)
+
+        assertFalse(moveActiveByKey(order, fromKey = "A", toKey = "P1"))
+        assertEquals(listOf("A", "B"), order)
+    }
+
+    @Test
+    fun `moveActiveByKey ignores non-string keys`() {
+        val order = mutableListOf("A", "B")
+
+        assertFalse(moveActiveByKey(order, fromKey = "A", toKey = 42))
+        assertEquals(listOf("A", "B"), order)
+    }
+
+    @Test
+    fun `boardReorderEnabled requires admin mode and a blank query`() {
+        assertTrue(boardReorderEnabled(adminMode = true, query = ""))
+        assertTrue(boardReorderEnabled(adminMode = true, query = "  "))
+        assertFalse(boardReorderEnabled(adminMode = true, query = "530"))
+        assertFalse(boardReorderEnabled(adminMode = false, query = ""))
     }
 }

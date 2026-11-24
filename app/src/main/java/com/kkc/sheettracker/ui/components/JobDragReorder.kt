@@ -29,3 +29,21 @@ fun <T> mergeActiveReorder(
         }
     }
 }
+
+/**
+ * Moves [fromKey] to the index currently held by [toKey] in [order]. Both keys must be Strings
+ * present in [order]; any other target (pinned rows, header rows, pending jobs not in the list)
+ * is ignored. Returns true only when the list actually changed.
+ */
+fun moveActiveByKey(order: MutableList<String>, fromKey: Any, toKey: Any): Boolean {
+    if (fromKey !is String || toKey !is String) return false
+    val fromIdx = order.indexOf(fromKey)
+    val toIdx = order.indexOf(toKey)
+    if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return false
+    order.add(toIdx, order.removeAt(fromIdx))
+    return true
+}
+
+/** Board drag-reorder is an admin-only action and is disabled while a search query filters the list. */
+fun boardReorderEnabled(adminMode: Boolean, query: String): Boolean =
+    adminMode && query.isBlank()
