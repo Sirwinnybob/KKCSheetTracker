@@ -93,6 +93,18 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   in the same session. Contract changes update both `KkcNavBarContract.kt` files and both
   `KkcNavBarContractTest` CANONICAL_KEYS lists, and bump `VERSION` on both sides.
 
+## Jobs board
+
+### Jobs board reorder
+- Admin reorder of Active jobs works in list, grid and thumbnail views via the grip handle. Admin mode no longer forces list view.
+- All three views use key-based `moveActiveByKey` (`ui/components/JobDragReorder.kt`) on the shared `activeOrder`. It is built from UNFILTERED active folder names; rendering skips names filtered out by search.
+- Grid/thumbnail grip is hidden while search is non-blank (`boardReorderEnabled`). List view drag is unchanged and not search-gated.
+- Save only on drag stop via `saveActiveOrder` (`mergeActiveReorder` + `ProductionOrderRequestStore.writeRequest`).
+- Grid and thumbnail each have their own `rememberReorderableLazyGridState`, because both can be on screen during the view-switch animation.
+- Only Active cards get a grip (not Pending, pinned copies or pin-flight copies).
+- The thumbnail grip sits inside the banner without changing its height.
+- Guarded by `BoardGridReorderWiringTest` and `JobDragReorderTest`.
+
 ## Auto-update (General / Emergency)
 
 - Feed: `Y:\Ready Jobs\.appupdates\apps\manifest.json`, `stable` entries with `packageName`, `versionCode`,
