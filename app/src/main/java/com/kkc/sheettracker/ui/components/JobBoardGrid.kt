@@ -29,7 +29,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.size
 import com.kkc.sheettracker.ui.components.icons.DragGripIcon
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyGridState
@@ -176,11 +178,24 @@ fun JobBoardGrid(
                                 preferDarkMode = preferDarkMode,
                                 dragHandle = if (showDragHandle) {
                                     {
-                                        IconButton(
-                                            modifier = Modifier.draggableHandle(onDragStopped = onDragStopped),
-                                            onClick = {}
+                                        // Sized to the banner text line (no 48dp minimum) so the banner
+                                        // height is identical with and without the grip.
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 40.dp, height = 15.dp)
+                                                .draggableHandle(onDragStopped = onDragStopped)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = {}
+                                                ),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(DragGripIcon, contentDescription = "Reorder")
+                                            Icon(
+                                                DragGripIcon,
+                                                contentDescription = "Reorder",
+                                                modifier = Modifier.size(15.dp)
+                                            )
                                         }
                                     }
                                 } else null
@@ -370,7 +385,7 @@ private fun JobBoardCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (bannerBg == Color.Transparent) MaterialTheme.colorScheme.surfaceVariant else bannerBg)
-                        .padding(horizontal = 8.dp, vertical = if (dragHandle != null) 0.dp else 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
