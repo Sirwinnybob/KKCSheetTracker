@@ -310,8 +310,11 @@ fun UnifiedJobsScreen(
         cards.maxOfOrNull { (it.progressStyle as? ProgressStyle.Specialty)?.stationProgress?.size ?: 0 } ?: 0
     }
 
-    val activeOrder = remember(spec.modeName, scanGeneration) {
-        mutableStateListOf(*activeCards.map { it.folderName }.toTypedArray())
+    // Built from the unfiltered Active set so search filtering and Pending<->Active edits never
+    // leave it stale; rendering skips names missing from activeCardsByFolder.
+    val allActiveFolderNames = remember(cards) { cards.filter { it.boardSection == 0 }.map { it.folderName } }
+    val activeOrder = remember(spec.modeName, scanGeneration, allActiveFolderNames) {
+        mutableStateListOf(*allActiveFolderNames.toTypedArray())
     }
     val dragOffset = 2 + if (pinnedCards.isNotEmpty()) pinnedCards.size + 2 else 0
     val listState = rememberLazyListState()
@@ -1197,6 +1200,7 @@ private fun PinFlightOverlay(
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = standardAlpha },
                 model = card,
                 adminMode = adminMode,
+                showDragHandle = false,
                 lifted = true,
                 showDepth = false
             )
@@ -1206,6 +1210,7 @@ private fun PinFlightOverlay(
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = gridAlpha },
                 model = card,
                 adminMode = adminMode,
+                showDragHandle = false,
                 gridLayout = true,
                 reservedStationRows = reservedStationRows,
                 showDepth = false

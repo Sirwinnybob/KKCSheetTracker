@@ -1,33 +1,58 @@
 package com.kkc.sheettracker.ui.jobs
 
 import java.io.File
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BoardGridReorderWiringTest {
 
+    private val screen get() = source("ui/jobs/UnifiedJobsScreen.kt")
+
+    private fun between(text: String, from: String, to: String): String {
+        val start = text.indexOf(from)
+        assertTrue("missing $from", start >= 0)
+        val end = text.indexOf(to, start + from.length)
+        assertTrue("missing $to after $from", end > start)
+        return text.substring(start, end)
+    }
+
     @Test
     fun adminModeDoesNotForceListView() {
-        val screen = source("ui/jobs/UnifiedJobsScreen.kt").replace("\r\n", "\n")
-        val start = screen.indexOf("LaunchedEffect(adminMode)")
-        assertTrue(start >= 0)
-        val end = screen.indexOf("}\n    }", start)
-        assertTrue(end > start)
-        val block = screen.substring(start, end)
+        val block = between(screen, "LaunchedEffect(adminMode)", "}\n    }")
         assertFalse(block, block.contains("boardView = false"))
-        assertFalse(screen.contains("enabled = !adminMode"))
+        val toggle = between(screen, "Cycles List -> Grid", "TopBarClock()")
+        assertFalse(toggle, toggle.contains("enabled = !adminMode"))
     }
 
     @Test
     fun gridViewUsesGridReorder() {
-        val screen = source("ui/jobs/UnifiedJobsScreen.kt")
-        assertTrue(screen.contains("rememberReorderableLazyGridState("))
-        assertTrue(screen.contains("moveActiveByKey("))
-        assertTrue(screen.contains("boardReorderEnabled(adminMode, query.text)"))
-        val count = Regex("itemsIndexed\\(activeOrder").findAll(screen).count()
-        assertTrue("expected >= 2 activeOrder item blocks, was $count", count >= 2)
+        val s = screen
+        assertTrue(s.contains("rememberReorderableLazyGridState("))
+        assertTrue(s.contains("moveActiveByKey("))
+        assertTrue(s.contains("boardReorderEnabled(adminMode, query.text)"))
+        val grid = between(s, "isBoardView ->", "\n                    else -> {")
+        assertTrue(grid.contains("itemsIndexed(activeOrder"))
+        assertTrue(grid.contains("ReorderableItem(\n                                        cardGridReorderState") ||
+            grid.contains("ReorderableItem(cardGridReorderState"))
+        assertTrue(grid.contains("showDragHandle = boardReorderOn"))
+        assertTrue(Regex("itemsIndexed\\(activeOrder").findAll(s).count() >= 2)
+    }
+
+    @Test
+    fun activeOrderKeyedOnUnfilteredActiveNames() {
+        val s = screen
+        assertTrue(s.contains("val allActiveFolderNames = remember(cards)"))
+        assertTrue(s.contains("remember(spec.modeName, scanGeneration, allActiveFolderNames)"))
+    }
+
+    @Test
+    fun pinnedFlightCopiesHideGrip() {
+        val s = screen
+        val flight = s.substring(s.indexOf("showDepth = false"))
+        assertTrue(Regex("showDragHandle = false").findAll(flight).count() >= 1)
+        val overlay = between(s, "if (standardAlpha > 0f)", "\n    }\n}")
+        assertTrue(Regex("showDragHandle = false").findAll(overlay).count() >= 2)
     }
 
     @Test
@@ -41,9 +66,9 @@ class BoardGridReorderWiringTest {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
         repeat(8) {
             val candidate = File(dir, "app/src/main/java/com/kkc/sheettracker/$relativePath")
-            if (candidate.exists()) return candidate.readText()
+            if (candidate.exists()) return candidate.readText().replace("\r\n", "\n")
             val direct = File(dir, "src/main/java/com/kkc/sheettracker/$relativePath")
-            if (direct.exists()) return direct.readText()
+            if (direct.exists()) return direct.readText().replace("\r\n", "\n")
             dir = dir.parentFile ?: return@repeat
         }
         error("Missing source $relativePath")
