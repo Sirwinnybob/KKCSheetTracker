@@ -40,6 +40,22 @@ class BoardGridReorderWiringTest {
     }
 
     @Test
+    fun thumbnailViewUsesGridReorder() {
+        val board = source("ui/components/JobBoardGrid.kt")
+        assertTrue(board.contains("reorderState: ReorderableLazyGridState?"))
+        assertTrue(board.contains("ReorderableItem("))
+        assertTrue(board.contains("draggableHandle("))
+        assertTrue(board.contains("showDragHandle"))
+        assertTrue(board.contains("key = { \"pending_\${it.folderName}\" }"))
+        val s = screen
+        val thumb = between(s, "isThumbnailBoard ->", "isBoardView ->")
+        assertTrue(thumb.contains("items = activeOrder.mapNotNull"))
+        assertTrue(thumb.contains("showDragHandle = boardReorderOn"))
+        assertTrue(thumb.contains("onDragStopped = { saveActiveOrder() }"))
+        assertTrue(Regex("rememberReorderableLazyGridState\\(").findAll(s).count() >= 2)
+    }
+
+    @Test
     fun listReorderMovesByKey() {
         val s = screen
         val list = between(s, "rememberReorderableLazyListState(listState)", "val boardReorderOn")

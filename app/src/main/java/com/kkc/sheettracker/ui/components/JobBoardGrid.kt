@@ -25,7 +25,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.kkc.sheettracker.ui.components.icons.DragGripIcon
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -118,7 +125,11 @@ fun JobBoardGrid(
     pendingItems: List<JobBoardItem> = emptyList(),
     columns: Int = 3,
     scanGeneration: Long = 0L,
-    header: (LazyGridScope.() -> Unit)? = null
+    header: (LazyGridScope.() -> Unit)? = null,
+    gridState: LazyGridState = rememberLazyGridState(),
+    reorderState: ReorderableLazyGridState? = null,
+    showDragHandle: Boolean = false,
+    onDragStopped: () -> Unit = {}
 ) {
     val appContext = LocalContext.current.applicationContext
     val diskCache = remember(appContext) {
@@ -137,6 +148,7 @@ fun JobBoardGrid(
         Box(modifier = Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = listBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,17 +162,43 @@ fun JobBoardGrid(
                     }
                 }
                 items(items, key = { it.folderName }) { item ->
-                    JobBoardCard(
-                        item = item,
-                        jobRepository = jobRepository,
-                        diskCache = diskCache,
-                        scanGeneration = scanGeneration,
-                        onClick = { onItemClick(item) },
-                        onLongClick = { expandedItem = item },
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        expandedFolderName = expandedItem?.folderName,
-                        preferDarkMode = preferDarkMode
-                    )
+                    if (reorderState != null) {
+                        ReorderableItem(reorderState, key = item.folderName) {
+                            JobBoardCard(
+                                item = item,
+                                jobRepository = jobRepository,
+                                diskCache = diskCache,
+                                scanGeneration = scanGeneration,
+                                onClick = { onItemClick(item) },
+                                onLongClick = { expandedItem = item },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                expandedFolderName = expandedItem?.folderName,
+                                preferDarkMode = preferDarkMode,
+                                dragHandle = if (showDragHandle) {
+                                    {
+                                        IconButton(
+                                            modifier = Modifier.draggableHandle(onDragStopped = onDragStopped),
+                                            onClick = {}
+                                        ) {
+                                            Icon(DragGripIcon, contentDescription = "Reorder")
+                                        }
+                                    }
+                                } else null
+                            )
+                        }
+                    } else {
+                        JobBoardCard(
+                            item = item,
+                            jobRepository = jobRepository,
+                            diskCache = diskCache,
+                            scanGeneration = scanGeneration,
+                            onClick = { onItemClick(item) },
+                            onLongClick = { expandedItem = item },
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            expandedFolderName = expandedItem?.folderName,
+                            preferDarkMode = preferDarkMode
+                        )
+                    }
                 }
                 // Pending Delivery section
                 if (pendingItems.isNotEmpty()) {
@@ -256,7 +294,8 @@ private fun JobBoardCard(
     sharedTransitionScope: SharedTransitionScope,
     expandedFolderName: String?,
     preferDarkMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val cacheKey = boardCardCacheKey(item.folderName, preferDarkMode)
     val cachedState = remember(item.folderName, preferDarkMode) { cardStateCache.get(cacheKey) }
@@ -326,12 +365,12 @@ private fun JobBoardCard(
     ) {
         Column {
             // ── Coloured banner ──────────────────────────────────────────────
-            if (showBanner) {
+            if (showBanner || dragHandle != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (bannerBg == Color.Transparent) MaterialTheme.colorScheme.surfaceVariant else bannerBg)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = if (dragHandle != null) 0.dp else 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -353,6 +392,7 @@ private fun JobBoardCard(
                             maxLines = 1
                         )
                     }
+                    dragHandle?.invoke()
                 }
             }
 

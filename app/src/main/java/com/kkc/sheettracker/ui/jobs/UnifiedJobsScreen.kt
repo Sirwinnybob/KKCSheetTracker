@@ -515,6 +515,10 @@ fun UnifiedJobsScreen(
     val cardGridReorderState = rememberReorderableLazyGridState(cardGridState) { from, to ->
         moveActiveByKey(activeOrder, from.key, to.key)
     }
+    val thumbGridState = rememberLazyGridState()
+    val thumbGridReorderState = rememberReorderableLazyGridState(thumbGridState) { from, to ->
+        moveActiveByKey(activeOrder, from.key, to.key)
+    }
     val saveActiveOrder = {
         val newOrder = mergeActiveReorder(
             original = filteredCards.map { com.kkc.sheettracker.data.models.Job(folderName = it.folderName, jobNumber = it.jobNumber, jobName = it.jobName, boardSection = it.boardSection) },
@@ -665,7 +669,12 @@ fun UnifiedJobsScreen(
                     }
                     isThumbnailBoard -> {
                         JobBoardGrid(
-                            items = activeCards.map { JobBoardItem(it.folderName, it.jobNumber, it.jobName, it.labels) },
+                            items = activeOrder.mapNotNull { activeCardsByFolder[it] }
+                                .map { JobBoardItem(it.folderName, it.jobNumber, it.jobName, it.labels) },
+                            gridState = thumbGridState,
+                            reorderState = thumbGridReorderState,
+                            showDragHandle = boardReorderOn,
+                            onDragStopped = { saveActiveOrder() },
                             pendingItems = pendingCards.map { JobBoardItem(it.folderName, it.jobNumber, it.jobName, it.labels) },
                             jobRepository = jobRepository,
                             onItemClick = { boardItem ->
