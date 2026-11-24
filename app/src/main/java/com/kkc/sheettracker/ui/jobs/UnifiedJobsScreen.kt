@@ -347,7 +347,7 @@ fun UnifiedJobsScreen(
     // pinned cards + divider, then activeOrder, then pending header + pending cards).
     var pendingScrollTarget by remember { mutableStateOf<String?>(null) }
     var highlightedFolderName by remember { mutableStateOf<String?>(null) }
-    val lazyIndexByFolderName = remember(pinnedCards, activeOrder.toList(), pendingCards) {
+    val lazyIndexByFolderName = remember(pinnedCards, activeOrder.toList(), activeCardsByFolder, pendingCards) {
         val map = mutableMapOf<String, Int>()
         var idx = 2 // "header_job_count" + "header_deliveries_widget" lead every list-view LazyColumn
         if (pinnedCards.isNotEmpty()) {
@@ -355,7 +355,7 @@ fun UnifiedJobsScreen(
             pinnedCards.forEach { card -> map.putIfAbsent(card.folderName, idx); idx += 1 }
             idx += 1 // pinned_divider
         }
-        activeOrder.forEach { folderName -> map.putIfAbsent(folderName, idx); idx += 1 }
+        activeOrder.filter { it in activeCardsByFolder }.forEach { folderName -> map.putIfAbsent(folderName, idx); idx += 1 }
         if (pendingCards.isNotEmpty()) {
             idx += 1 // pending_header
             pendingCards.forEach { card -> map.putIfAbsent(card.folderName, idx); idx += 1 }
