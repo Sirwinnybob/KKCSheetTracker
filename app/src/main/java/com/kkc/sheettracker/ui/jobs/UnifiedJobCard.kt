@@ -60,7 +60,6 @@ import com.kkc.sheettracker.ui.hardwoods.toStatusCounts
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import com.kkc.sheettracker.ui.components.kkcCardDepth
 import com.kkc.sheettracker.ui.components.icons.ReferenceDeliverySheetIcon
-import com.kkc.sheettracker.ui.components.icons.DragGripIcon
 import com.kkc.sheettracker.ui.components.icons.JobLabelsIcon
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -227,9 +226,7 @@ fun UnifiedJobCard(
             IconButton(onClick = onEditLabels) {
                 Icon(JobLabelsIcon, contentDescription = "Edit Labels")
             }
-            IconButton(modifier = dragModifier, onClick = {}) {
-                Icon(DragGripIcon, contentDescription = "Reorder")
-            }
+            JobsReorderHandle(dragModifier)
         }
     }
 

@@ -5,7 +5,7 @@ import java.io.File
 import java.time.Instant
 
 /**
- * One queued edit to a job's board_position.json entry — a label assignment, a board-section
+ * One queued edit to a job's job_board.json entry — a label assignment, a board-section
  * (active/pending delivery) change, or both.
  */
 data class JobBoardEdit(
@@ -38,15 +38,19 @@ class JobBoardRequestStore(private val baseDir: File) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
     fun queueLabelEdit(folderName: String, labelIds: List<Int>, tabletId: String) {
-        queueEdit(folderName, tabletId) { it.copy(labelIds = labelIds) }
+        queueEdit(JobBoardEdit(folderName, labelIds = labelIds), tabletId)
     }
 
     fun queueBoardSectionEdit(folderName: String, boardSection: Int, tabletId: String) {
-        queueEdit(folderName, tabletId) { it.copy(boardSection = boardSection) }
+        queueEdit(JobBoardEdit(folderName, boardSection = boardSection), tabletId)
     }
 
-    private fun queueEdit(folderName: String, tabletId: String, apply: (JobBoardEdit) -> JobBoardEdit) {
-        val dest = File(baseDir, "job_board_request.$tabletId.json")
+    internal fun pendingEdits(tabletId: String): List<JobBoardEdit> = readExisting(requestFile(tabletId))
+
+    internal fun requestFile(tabletId: String): File = File(baseDir, "job_board_request.$tabletId.json")
+
+    internal fun queueEdit(edit: JobBoardEdit, tabletId: String) {
+        val dest = requestFile(tabletId)
         // Guard the whole read-merge-write against concurrent edits FROM THIS TABLET. The lock is
         // keyed by the request file's absolute path (not the store instance) because separate
         // screens each build their own JobBoardRequestStore over the same file — a per-instance
@@ -56,9 +60,12 @@ class JobBoardRequestStore(private val baseDir: File) {
         // this file used to cause (M-04) is avoided because each tablet now writes its own file.
         synchronized(lockFor(dest)) {
             val existing = readExisting(dest)
-            val existingEdit = existing.find { it.folderName == folderName } ?: JobBoardEdit(folderName)
-            val updatedEdit = apply(existingEdit)
-            val edits = existing.filterNot { it.folderName == folderName } + updatedEdit
+            val existingEdit = existing.find { it.folderName == edit.folderName }
+            val updatedEdit = edit.copy(
+                labelIds = edit.labelIds ?: existingEdit?.labelIds,
+                boardSection = edit.boardSection ?: existingEdit?.boardSection
+            )
+            val edits = existing.filterNot { it.folderName == edit.folderName } + updatedEdit
 
             val payload = JobBoardEditRequest(
                 edits = edits,

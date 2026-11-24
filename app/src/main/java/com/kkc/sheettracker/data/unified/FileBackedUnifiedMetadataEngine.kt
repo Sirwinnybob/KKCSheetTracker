@@ -31,6 +31,8 @@ import com.kkc.sheettracker.data.models.Material
 import com.kkc.sheettracker.data.models.MaterialMetadata
 import com.kkc.sheettracker.data.models.PartSearchEntry
 import com.kkc.sheettracker.data.models.ReferenceDocType
+import com.kkc.sheettracker.data.JobBoardSnapshot
+import com.kkc.sheettracker.data.JobBoardEntry
 import com.kkc.sheettracker.data.models.JobLabel
 import com.kkc.sheettracker.data.models.ScanIssue
 import com.kkc.sheettracker.data.models.ScanIssueType
@@ -166,62 +168,9 @@ class FileBackedUnifiedMetadataEngine(
         }
     }
 
-    private data class JobBoardConfig(
-        val labels: List<JobLabel> = emptyList(),
-        val isPending: Boolean = false,
-        val boardSection: Int = 0,
-        val isDeleted: Boolean = false
-    )
+    override fun listAllLabels(): List<JobLabel> = JobBoardSnapshot.read(baseDir)?.labels.orEmpty()
 
-    private fun readLabelCatalog(root: JsonObject): Map<Int, JobLabel> {
-        val labelDefs = mutableMapOf<Int, JobLabel>()
-        root.getAsJsonArray("labels")?.forEach { el ->
-            val obj = el.asJsonObject
-            val id = obj.get("id")?.asInt ?: return@forEach
-            val name = obj.get("name")?.asString ?: return@forEach
-            val color = obj.get("color")?.asString ?: "#888888"
-            labelDefs[id] = JobLabel(id, name, color)
-        }
-        return labelDefs
-    }
-
-    override fun listAllLabels(): List<JobLabel> {
-        val file = File(baseDir, "job_board.json")
-        if (!file.exists()) return emptyList()
-        return try {
-            val root = gson.fromJson(file.readText(), JsonObject::class.java) ?: return emptyList()
-            readLabelCatalog(root).values.sortedBy { it.name }
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun readJobBoardConfig(): Map<String, JobBoardConfig> {
-        val file = File(baseDir, "job_board.json")
-        if (!file.exists()) return emptyMap()
-        return try {
-            val root = gson.fromJson(file.readText(), JsonObject::class.java) ?: return emptyMap()
-            val labelDefs = readLabelCatalog(root)
-            val result = mutableMapOf<String, JobBoardConfig>()
-            root.getAsJsonArray("jobs")?.forEach { el ->
-                val obj = el.asJsonObject
-                val folderName = obj.get("folder_name")?.asString?.takeIf { it.isNotBlank() } ?: return@forEach
-                val labelIds = obj.getAsJsonArray("label_ids")?.map { it.asInt } ?: emptyList()
-                val isPending = obj.get("is_pending")?.asInt == 1
-                val boardSection = obj.get("board_section")?.asInt ?: 0
-                val isDeleted = obj.get("is_deleted")?.asInt == 1
-                result[folderName] = JobBoardConfig(
-                    labels = labelIds.mapNotNull { labelDefs[it] },
-                    isPending = isPending,
-                    boardSection = boardSection,
-                    isDeleted = isDeleted
-                )
-            }
-            result
-        } catch (e: Exception) {
-            emptyMap()
-        }
-    }
+    private fun readJobBoardConfig() = JobBoardSnapshot.read(baseDir)?.jobs.orEmpty()
 
     override fun listJobs(): List<UnifiedJobInfo> {
         if (!baseDir.exists() || !baseDir.isDirectory) return emptyList()
@@ -321,7 +270,7 @@ class FileBackedUnifiedMetadataEngine(
     private fun mergedJobInfo(
         rawInfo: UnifiedJobInfo,
         fallbackFolderName: String,
-        config: JobBoardConfig?
+        config: JobBoardEntry?
     ): UnifiedJobInfo {
         return UnifiedJobInfo(
             folderName = gsonNullable(rawInfo.folderName) ?: fallbackFolderName,

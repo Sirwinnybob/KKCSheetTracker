@@ -63,7 +63,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateMapOf
@@ -78,6 +77,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import android.content.res.Configuration
+import android.util.Log
+import android.widget.Toast
 import com.kkc.sheettracker.data.AdminModeController
 import com.kkc.sheettracker.data.ArchiveAdminClient
 import com.kkc.sheettracker.data.AdminSyncClient
@@ -89,16 +90,13 @@ import com.kkc.sheettracker.data.DeliveryScheduleEditor
 import com.kkc.sheettracker.data.overlayPendingDeliveryRequest
 import com.kkc.sheettracker.data.pendingDeliverySlotKeys
 import com.kkc.sheettracker.data.JobBoardEdit
-import com.kkc.sheettracker.data.JobBoardRequestStore
 import com.kkc.sheettracker.data.JobRepository
 import com.kkc.sheettracker.data.ProductionOrderRequestStore
 import com.kkc.sheettracker.data.UiPreferencesStore
 import com.kkc.sheettracker.data.models.DeliverySchedulePickerJob
 import com.kkc.sheettracker.data.models.DeliverySchedule
-import com.kkc.sheettracker.data.models.JobLabel
 import com.kkc.sheettracker.data.models.RefreshReason
 import com.kkc.sheettracker.data.models.ScanStatus
-import com.kkc.sheettracker.data.unified.UnifiedMetadataEngineRegistry
 import com.kkc.sheettracker.ui.admin.JobLabelEditorNavBarControls
 import com.kkc.sheettracker.ui.components.DeliveryScheduleBanner
 import com.kkc.sheettracker.ui.components.DeliveryScheduleDialog
@@ -202,7 +200,6 @@ fun UnifiedJobsScreen(
     currentDeliverySchedule: () -> DeliverySchedule = { deliverySchedule },
     basePath: String,
     tabletId: String,
-    isDebugBuild: Boolean,
     pinnedFolderNames: List<String> = emptyList(),
     onTogglePin: (folderName: String, isCurrentlyPinned: Boolean) -> Unit = { _, _ -> },
     onJobClick: (UnifiedJobUiModel) -> Unit,
@@ -213,8 +210,7 @@ fun UnifiedJobsScreen(
     selectedFlexMode: com.kkc.sheettracker.navigation.WorkMode? = null,
     onFlexModeSelected: ((com.kkc.sheettracker.navigation.WorkMode) -> Unit)? = null
 ) {
-    // The Jobs list is deliberately index-only. Board configuration is full admin metadata and
-    // must not be opened until the operator enters an individual job/admin workflow.
+    // The list still uses the lightweight job index for job data.
     val serverGridCols = 3
     val orientation = LocalConfiguration.current.orientation
     val gridCols = if (orientation == Configuration.ORIENTATION_LANDSCAPE) serverGridCols
@@ -263,27 +259,25 @@ fun UnifiedJobsScreen(
     }
 
     val badgeCache = remember(spec.modeName, scanGeneration) { mutableStateMapOf<String, Set<JobBadge>>() }
-    var localJobEdits by remember { mutableStateOf<Map<String, LocalJobEdit>>(emptyMap()) }
+    val boardReader = remember(basePath, tabletId) { JobsBoardReader(File(basePath), tabletId) }
+    val boardEditor = remember(basePath, tabletId) { JobsBoardEditors.forTablet(File(basePath), tabletId) }
+    var board by remember(boardReader) { mutableStateOf(JobsBoard()) }
+    val boardChanges by boardEditor.changes.collectAsState()
+    LaunchedEffect(active, boardReader, boardEditor, scanGeneration) {
+        if (!shouldLoadUnifiedJobsLabels(active)) return@LaunchedEffect
+        while (true) {
+            board = withContext(Dispatchers.IO) { boardReader.read() }
+            boardEditor.reconcile(board.saved)
+            delay(2_000)
+        }
+    }
 
-    val cards = remember(spec.modeName, scanGeneration, progressVersion, localJobEdits, pinnedFolderNames) {
+    val indexCards = remember(spec.modeName, scanGeneration, progressVersion) { spec.deriveJobCards() }
+    val cards = remember(indexCards, board, boardChanges, pinnedFolderNames) {
         val pinnedSet = pinnedFolderNames.toSet()
-        spec.deriveJobCards().map { baseCard ->
-            val card = baseCard.copy(isPinned = baseCard.folderName in pinnedSet)
-            val edit = localJobEdits[card.folderName]
-            if (edit != null) {
-                val newBoardSection = edit.boardSection ?: card.boardSection
-                val newIsPending = newBoardSection == 1
-                val newBadges = card.badges.toMutableSet()
-                if (newIsPending) newBadges.add(JobBadge.PENDING_DELIVERY) else newBadges.remove(JobBadge.PENDING_DELIVERY)
-                card.copy(
-                    labels = edit.labels ?: card.labels,
-                    boardSection = newBoardSection,
-                    isPending = newIsPending,
-                    badges = newBadges
-                )
-            } else {
-                card
-            }
+        val edits = boardChanges.map { it.edit }
+        indexCards.map { baseCard ->
+            board.applyTo(baseCard.copy(isPinned = baseCard.folderName in pinnedSet), edits)
         }
     }
     val filteredCards = remember(cards, query.text) {
@@ -307,10 +301,10 @@ fun UnifiedJobsScreen(
         cards.maxOfOrNull { (it.progressStyle as? ProgressStyle.Specialty)?.stationProgress?.size ?: 0 } ?: 0
     }
 
-    val activeOrder = remember(spec.modeName, scanGeneration) {
-        mutableStateListOf(*activeCards.map { it.folderName }.toTypedArray())
+    val activeFolderNames = remember(activeCards) { activeCards.map { it.folderName } }
+    val activeOrder = remember(spec.modeName, scanGeneration, activeFolderNames) {
+        mutableStateListOf(*activeFolderNames.toTypedArray())
     }
-    val dragOffset = 2 + if (pinnedCards.isNotEmpty()) pinnedCards.size + 2 else 0
     val listState = rememberLazyListState()
     val lowEndMode = LocalLowEndMode.current
 
@@ -385,10 +379,20 @@ fun UnifiedJobsScreen(
     val requestStore = remember(basePath) { ProductionOrderRequestStore(File(basePath)) }
     val deliveryScheduleRequestStore = remember(basePath) { DeliveryScheduleRequestStore(File(basePath)) }
     val adminSyncConfig = remember { AdminSyncConfig.create(context) }
-    val adminSyncServerUrl by produceState<String?>(initialValue = null, adminSyncConfig) {
-        value = adminSyncConfig.getServerUrl()
+    val appContext = context.applicationContext
+    fun submitBoardEdit(edit: JobBoardEdit) {
+        boardEditor.submit(
+            edit = edit,
+            applyRemote = { change ->
+                adminSyncConfig.getServerUrl()?.let { AdminSyncClient(it).applyJobBoardEdits(listOf(change), tabletId) }
+                    ?: false
+            },
+            onError = {
+                Log.e("JobBoard", "Could not save board edit for ${edit.folderName}", it)
+                Toast.makeText(appContext, "Job change couldn’t be saved. Try again.", Toast.LENGTH_LONG).show()
+            }
+        )
     }
-    val adminSyncClient = remember(adminSyncServerUrl) { adminSyncServerUrl?.let { AdminSyncClient(it) } }
     // The server URL is read from DataStore at EACH edit (lazyDeliveryRemote), not from composition
     // state: the first edit after entering the screen would otherwise find no client yet and be
     // queued although Hours Tracker is reachable.
@@ -503,9 +507,9 @@ fun UnifiedJobsScreen(
         }
     }
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        val f = from.index - dragOffset
-        val t = to.index - dragOffset
-        if (f in activeOrder.indices && t in activeOrder.indices) {
+        val f = activeOrder.indexOf(from.key)
+        val t = activeOrder.indexOf(to.key)
+        if (f >= 0 && t >= 0) {
             activeOrder.add(t, activeOrder.removeAt(f))
         }
     }
@@ -521,16 +525,7 @@ fun UnifiedJobsScreen(
         }
     }
 
-    var editingLabelsFor by remember { mutableStateOf<UnifiedJobUiModel?>(null) }
-    var allLabels by remember { mutableStateOf<List<JobLabel>>(emptyList()) }
-    LaunchedEffect(active, basePath, scanGeneration) {
-        if (!shouldLoadUnifiedJobsLabels(active)) return@LaunchedEffect
-        allLabels = withContext(Dispatchers.IO) {
-            runCatching {
-                UnifiedMetadataEngineRegistry.getOrCreate(File(basePath), isDebugBuild).listAllLabels()
-            }.getOrDefault(emptyList())
-        }
-    }
+    var editingLabelsFor by remember(basePath) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(active) {
         if (!shouldRunUnifiedJobsBackgroundWork(active)) return@LaunchedEffect
@@ -778,7 +773,7 @@ fun UnifiedJobsScreen(
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onTogglePin(card.folderName, true) },
-                                        onEditLabels = { editingLabelsFor = card },
+                                        onEditLabels = { editingLabelsFor = card.folderName },
                                         // Full-width pinned row in grid view: same lifted depth as the grid cards below.
                                         lifted = true
                                     )
@@ -807,7 +802,7 @@ fun UnifiedJobsScreen(
                                     ),
                                     adminMode = adminMode,
                                     onTogglePin = { onGridPinToggle(card) },
-                                    onEditLabels = { editingLabelsFor = card },
+                                    onEditLabels = { editingLabelsFor = card.folderName },
                                     gridLayout = true,
                                     reservedStationRows = gridStationRows
                                 )
@@ -835,7 +830,7 @@ fun UnifiedJobsScreen(
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onGridPinToggle(card) },
-                                        onEditLabels = { editingLabelsFor = card },
+                                        onEditLabels = { editingLabelsFor = card.folderName },
                                         gridLayout = true,
                                         reservedStationRows = gridStationRows
                                     )
@@ -905,7 +900,7 @@ fun UnifiedJobsScreen(
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onTogglePin(card.folderName, true) },
-                                        onEditLabels = { editingLabelsFor = if (editingLabelsFor?.folderName == card.folderName) null else card }
+                                        onEditLabels = { editingLabelsFor = if (editingLabelsFor == card.folderName) null else card.folderName }
                                     )
                                 }
                                 item(key = "pinned_divider") {
@@ -932,8 +927,8 @@ fun UnifiedJobsScreen(
                                             ),
                                             adminMode = adminMode,
                                             onTogglePin = { onTogglePin(card.folderName, card.isPinned) },
-                                            onEditLabels = { editingLabelsFor = if (editingLabelsFor?.folderName == card.folderName) null else card },
-                                            dragModifier = if (adminMode) Modifier.draggableHandle(onDragStopped = { saveActiveOrder() }) else Modifier
+                                            onEditLabels = { editingLabelsFor = if (editingLabelsFor == card.folderName) null else card.folderName },
+                                            dragModifier = if (adminMode) jobsDragModifier { saveActiveOrder() } else Modifier
                                         )
                                     }
                                 }
@@ -960,7 +955,7 @@ fun UnifiedJobsScreen(
                                         ),
                                         adminMode = adminMode,
                                         onTogglePin = { onTogglePin(card.folderName, card.isPinned) },
-                                        onEditLabels = { editingLabelsFor = if (editingLabelsFor?.folderName == card.folderName) null else card }
+                                        onEditLabels = { editingLabelsFor = if (editingLabelsFor == card.folderName) null else card.folderName }
                                     )
                                 }
                             }
@@ -1033,7 +1028,9 @@ fun UnifiedJobsScreen(
         )
     }
 
-    val labelEditJob = editingLabelsFor
+    val labelEditJob = cards.firstOrNull { it.folderName == editingLabelsFor }
+    val allLabels = board.saved.labels
+    val latestSubmitBoardEdit by rememberUpdatedState(::submitBoardEdit)
     DisposableEffect(navBarDeco) {
         onDispose { navBarDeco.extendedControls = null }
     }
@@ -1051,51 +1048,12 @@ fun UnifiedJobsScreen(
                     currentLabelIds = labelEditJob.labels.map { it.id }.toSet(),
                     isPendingDelivery = labelEditJob.boardSection == 1,
                     onToggleLabel = { label ->
-                        val newIds = if (label.id in labelEditJob.labels.map { it.id }) {
-                            labelEditJob.labels.filterNot { it.id == label.id }.map { it.id }
-                        } else {
-                            labelEditJob.labels.map { it.id } + label.id
-                        }
-                        val newLabels = allLabels.filter { it.id in newIds }
-                        localJobEdits = localJobEdits + (labelEditJob.folderName to (localJobEdits[labelEditJob.folderName]?.copy(labels = newLabels) ?: LocalJobEdit(labels = newLabels)))
-                        val updatedJob = labelEditJob.copy(labels = newLabels)
-                        editingLabelsFor = updatedJob
-
-                        saveScope.launch {
-                            val applied = adminSyncClient?.applyJobBoardEdits(
-                                listOf(JobBoardEdit(folderName = labelEditJob.folderName, labelIds = newIds)),
-                                tabletId
-                            ) ?: false
-                            if (!applied) {
-                                withContext(Dispatchers.IO) {
-                                    JobBoardRequestStore(File(basePath)).queueLabelEdit(labelEditJob.folderName, newIds, tabletId)
-                                }
-                            }
-                            spec.refresh(RefreshReason.USER_REFRESH, force = false)
-                        }
+                        val currentIds = labelEditJob.labels.map { it.id }
+                        val newIds = if (label.id in currentIds) currentIds - label.id else currentIds + label.id
+                        latestSubmitBoardEdit(JobBoardEdit(labelEditJob.folderName, labelIds = newIds))
                     },
                     onSetPendingDelivery = { pending ->
-                        val newSection = if (pending) 1 else 0
-                        localJobEdits = localJobEdits + (labelEditJob.folderName to (localJobEdits[labelEditJob.folderName]?.copy(boardSection = newSection) ?: LocalJobEdit(boardSection = newSection)))
-                        val updatedJob = labelEditJob.copy(boardSection = newSection)
-                        editingLabelsFor = updatedJob
-
-                        saveScope.launch {
-                            val applied = adminSyncClient?.applyJobBoardEdits(
-                                listOf(JobBoardEdit(folderName = labelEditJob.folderName, boardSection = newSection)),
-                                tabletId
-                            ) ?: false
-                            if (!applied) {
-                                withContext(Dispatchers.IO) {
-                                    JobBoardRequestStore(File(basePath)).queueBoardSectionEdit(
-                                        folderName = labelEditJob.folderName,
-                                        boardSection = newSection,
-                                        tabletId = tabletId
-                                    )
-                                }
-                            }
-                            spec.refresh(RefreshReason.USER_REFRESH, force = false)
-                        }
+                        latestSubmitBoardEdit(JobBoardEdit(labelEditJob.folderName, boardSection = if (pending) 1 else 0))
                     },
                     onDismiss = { editingLabelsFor = null }
                     )
@@ -1105,11 +1063,6 @@ fun UnifiedJobsScreen(
         }
     SideEffect { navBarDeco.extendedControls = labelEditorControls }
 }
-
-private data class LocalJobEdit(
-    val labels: List<JobLabel>? = null,
-    val boardSection: Int? = null
-)
 
 @Composable
 fun SectionHeader(title: String) {
