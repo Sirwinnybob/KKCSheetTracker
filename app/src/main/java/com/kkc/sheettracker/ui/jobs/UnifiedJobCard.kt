@@ -73,6 +73,8 @@ fun UnifiedJobCard(
     onTogglePin: () -> Unit = {},
     onEditLabels: () -> Unit = {},
     dragModifier: Modifier = Modifier,
+    /** Grip handle shown only when admin mode is on and this card can be reordered. */
+    showDragHandle: Boolean = adminMode,
     // Grid view: job number, status chips and pin share the top line, the name gets its own
     // line (no marquee: it redrew the whole screen every vsync while idle), and every
     // variable-height section reserves space so all cards in a mode match height.
@@ -227,6 +229,8 @@ fun UnifiedJobCard(
             IconButton(onClick = onEditLabels) {
                 Icon(JobLabelsIcon, contentDescription = "Edit Labels")
             }
+        }
+        if (adminMode && showDragHandle) {
             IconButton(modifier = dragModifier, onClick = {}) {
                 Icon(DragGripIcon, contentDescription = "Reorder")
             }

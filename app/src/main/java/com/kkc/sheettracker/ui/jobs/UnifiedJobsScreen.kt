@@ -115,7 +115,10 @@ import com.kkc.sheettracker.ui.components.LocalLowEndMode
 import com.kkc.sheettracker.ui.components.LocalNavBarDecoration
 import com.kkc.sheettracker.ui.components.TopBarClock
 import com.kkc.sheettracker.ui.components.animateEntrance
+import com.kkc.sheettracker.ui.components.boardReorderEnabled
 import com.kkc.sheettracker.ui.components.mergeActiveReorder
+import com.kkc.sheettracker.ui.components.moveActiveByKey
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.kkc.sheettracker.ui.detail.RestoreArchivedJobSheet
 import com.kkc.sheettracker.ui.detail.restoreActionVisible
 import kotlinx.coroutines.CancellationException
@@ -127,6 +130,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.io.File
 
@@ -237,7 +241,6 @@ fun UnifiedJobsScreen(
     LaunchedEffect(adminMode) {
         if (adminMode) {
             query = TextFieldValue("")
-            boardView = false
         }
     }
 
@@ -509,6 +512,11 @@ fun UnifiedJobsScreen(
             activeOrder.add(t, activeOrder.removeAt(f))
         }
     }
+    val boardReorderOn = boardReorderEnabled(adminMode, query.text)
+    val cardGridState = rememberLazyGridState()
+    val cardGridReorderState = rememberReorderableLazyGridState(cardGridState) { from, to ->
+        moveActiveByKey(activeOrder, from.key, to.key)
+    }
     val saveActiveOrder = {
         val newOrder = mergeActiveReorder(
             original = filteredCards.map { com.kkc.sheettracker.data.models.Job(folderName = it.folderName, jobNumber = it.jobNumber, jobName = it.jobName, boardSection = it.boardSection) },
@@ -569,8 +577,7 @@ fun UnifiedJobsScreen(
                             }
                             uiPrefs.setBoardView(screenKey, boardView)
                             uiPrefs.setBoardThumbnails(screenKey, boardThumbnails)
-                        },
-                        enabled = !adminMode
+                        }
                     ) {
                         Icon(
                             imageVector = when {
@@ -705,6 +712,7 @@ fun UnifiedJobsScreen(
                     isBoardView -> {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(gridCols),
+                            state = cardGridState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = listBottomPadding),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -780,7 +788,8 @@ fun UnifiedJobsScreen(
                                         onTogglePin = { onTogglePin(card.folderName, true) },
                                         onEditLabels = { editingLabelsFor = card },
                                         // Full-width pinned row in grid view: same lifted depth as the grid cards below.
-                                        lifted = true
+                                        lifted = true,
+                                        showDragHandle = false
                                     )
                                 }
                                 item(key = "pinned_divider", span = { GridItemSpan(maxLineSpan) }) {
@@ -791,26 +800,37 @@ fun UnifiedJobsScreen(
                                 }
                             }
 
-                            itemsIndexed(activeCards, key = { _, card -> card.folderName }) { index, card ->
-                                val loadedBadges = badgeCache[card.folderName]
-                                LaunchedEffect(card.folderName, scanGeneration, active) {
-                                    if (!shouldRunUnifiedJobsBackgroundWork(active)) return@LaunchedEffect
-                                    if (!badgeCache.containsKey(card.folderName)) {
-                                        badgeCache[card.folderName] = spec.resolveBadges(card.folderName)
+                            itemsIndexed(activeOrder, key = { _, folderName -> folderName }) { _, activeFolderName ->
+                                val card = activeCardsByFolder[activeFolderName]
+                                if (card != null) {
+                                    val loadedBadges = badgeCache[card.folderName]
+                                    LaunchedEffect(card.folderName, scanGeneration, active) {
+                                        if (!shouldRunUnifiedJobsBackgroundWork(active)) return@LaunchedEffect
+                                        if (!badgeCache.containsKey(card.folderName)) {
+                                            badgeCache[card.folderName] = spec.resolveBadges(card.folderName)
+                                        }
+                                    }
+                                    ReorderableItem(
+                                        cardGridReorderState,
+                                        key = activeFolderName,
+                                        animateItemModifier = gridItemMotion(enabled = !lowEndMode.animationsDisabled)
+                                    ) {
+                                        UnifiedJobCard(
+                                            modifier = Modifier.trackGridCardBounds(card.folderName),
+                                            model = card.copy(
+                                                badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
+                                                onCardClick = { onJobClick(card) }
+                                            ),
+                                            adminMode = adminMode,
+                                            onTogglePin = { onGridPinToggle(card) },
+                                            onEditLabels = { editingLabelsFor = card },
+                                            dragModifier = if (boardReorderOn) Modifier.draggableHandle(onDragStopped = { saveActiveOrder() }) else Modifier,
+                                            showDragHandle = boardReorderOn,
+                                            gridLayout = true,
+                                            reservedStationRows = gridStationRows
+                                        )
                                     }
                                 }
-                                UnifiedJobCard(
-                                    modifier = gridItemMotion(enabled = !lowEndMode.animationsDisabled).trackGridCardBounds(card.folderName),
-                                    model = card.copy(
-                                        badges = card.badges + (loadedBadges ?: emptySet<JobBadge>()),
-                                        onCardClick = { onJobClick(card) }
-                                    ),
-                                    adminMode = adminMode,
-                                    onTogglePin = { onGridPinToggle(card) },
-                                    onEditLabels = { editingLabelsFor = card },
-                                    gridLayout = true,
-                                    reservedStationRows = gridStationRows
-                                )
                             }
 
                             if (pendingCards.isNotEmpty()) {
@@ -836,6 +856,7 @@ fun UnifiedJobsScreen(
                                         adminMode = adminMode,
                                         onTogglePin = { onGridPinToggle(card) },
                                         onEditLabels = { editingLabelsFor = card },
+                                        showDragHandle = false,
                                         gridLayout = true,
                                         reservedStationRows = gridStationRows
                                     )
