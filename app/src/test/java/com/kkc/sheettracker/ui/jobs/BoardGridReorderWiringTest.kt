@@ -40,6 +40,14 @@ class BoardGridReorderWiringTest {
     }
 
     @Test
+    fun listReorderMovesByKey() {
+        val s = screen
+        val list = between(s, "rememberReorderableLazyListState(listState)", "val boardReorderOn")
+        assertTrue(list.contains("moveActiveByKey(activeOrder, from.key, to.key)"))
+        assertFalse(s.contains("dragOffset"))
+    }
+
+    @Test
     fun activeOrderKeyedOnUnfilteredActiveNames() {
         val s = screen
         assertTrue(s.contains("val allActiveFolderNames = remember(cards)"))

@@ -316,7 +316,6 @@ fun UnifiedJobsScreen(
     val activeOrder = remember(spec.modeName, scanGeneration, allActiveFolderNames) {
         mutableStateListOf(*allActiveFolderNames.toTypedArray())
     }
-    val dragOffset = 2 + if (pinnedCards.isNotEmpty()) pinnedCards.size + 2 else 0
     val listState = rememberLazyListState()
     val lowEndMode = LocalLowEndMode.current
 
@@ -509,11 +508,7 @@ fun UnifiedJobsScreen(
         }
     }
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        val f = from.index - dragOffset
-        val t = to.index - dragOffset
-        if (f in activeOrder.indices && t in activeOrder.indices) {
-            activeOrder.add(t, activeOrder.removeAt(f))
-        }
+        moveActiveByKey(activeOrder, from.key, to.key)
     }
     val boardReorderOn = boardReorderEnabled(adminMode, query.text)
     val cardGridState = rememberLazyGridState()
