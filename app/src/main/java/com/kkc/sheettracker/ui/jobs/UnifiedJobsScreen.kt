@@ -521,7 +521,7 @@ fun UnifiedJobsScreen(
     }
     val saveActiveOrder = {
         val newOrder = mergeActiveReorder(
-            original = filteredCards.map { com.kkc.sheettracker.data.models.Job(folderName = it.folderName, jobNumber = it.jobNumber, jobName = it.jobName, boardSection = it.boardSection) },
+            original = cards.map { com.kkc.sheettracker.data.models.Job(folderName = it.folderName, jobNumber = it.jobNumber, jobName = it.jobName, boardSection = it.boardSection) },
             reorderedActiveFolderNames = activeOrder,
             boardSectionOf = { it.boardSection },
             folderNameOf = { it.folderName }
@@ -672,7 +672,7 @@ fun UnifiedJobsScreen(
                             items = activeOrder.mapNotNull { activeCardsByFolder[it] }
                                 .map { JobBoardItem(it.folderName, it.jobNumber, it.jobName, it.labels) },
                             gridState = thumbGridState,
-                            reorderState = thumbGridReorderState,
+                            reorderState = if (adminMode) thumbGridReorderState else null,
                             showDragHandle = boardReorderOn,
                             onDragStopped = { saveActiveOrder() },
                             pendingItems = pendingCards.map { JobBoardItem(it.folderName, it.jobNumber, it.jobName, it.labels) },

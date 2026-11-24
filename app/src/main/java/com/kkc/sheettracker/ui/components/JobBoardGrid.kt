@@ -41,7 +41,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,6 +143,7 @@ fun JobBoardGrid(
         withContext(Dispatchers.IO) { diskCache.prune() }
     }
 
+    val animationsDisabled = LocalLowEndMode.current.animationsDisabled
     var expandedItem by remember { mutableStateOf<JobBoardItem?>(null) }
     val preferDarkMode = LocalKKCIsDarkTheme.current
     val navBarDeco = LocalNavBarDecoration.current
@@ -165,7 +168,11 @@ fun JobBoardGrid(
                 }
                 items(items, key = { it.folderName }) { item ->
                     if (reorderState != null) {
-                        ReorderableItem(reorderState, key = item.folderName) {
+                        ReorderableItem(
+                            reorderState,
+                            key = item.folderName,
+                            animateItemModifier = if (animationsDisabled) Modifier else Modifier.animateItem()
+                        ) {
                             JobBoardCard(
                                 item = item,
                                 jobRepository = jobRepository,
@@ -407,7 +414,16 @@ private fun JobBoardCard(
                             maxLines = 1
                         )
                     }
-                    dragHandle?.invoke()
+                    if (dragHandle != null) {
+                        // Same colour as the job-number text so the grip matches the banner.
+                        CompositionLocalProvider(
+                            LocalContentColor provides if (bannerBg == Color.Transparent) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.White
+                            }
+                        ) { dragHandle() }
+                    }
                 }
             }
 

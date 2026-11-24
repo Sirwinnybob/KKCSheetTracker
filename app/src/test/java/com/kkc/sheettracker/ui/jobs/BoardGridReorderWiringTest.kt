@@ -80,6 +80,26 @@ class BoardGridReorderWiringTest {
     }
 
     @Test
+    fun gridPinnedAndPendingCardsHideGrip() {
+        val s = screen
+        val pinned = between(s, "key = { _, card -> \"pinned_\${card.folderName}\" },", "item(key = \"pinned_divider\"")
+        assertTrue(pinned.contains("showDragHandle = false"))
+        val pending = between(s, "itemsIndexed(pendingCards, key = { _, card -> card.folderName }) { index, card ->", "                    else -> {")
+        assertTrue(pending.contains("showDragHandle = false"))
+    }
+
+    @Test
+    fun saveMergesAgainstAllCardsAndThumbnailHonorsLowEnd() {
+        val s = screen
+        val save = between(s, "val saveActiveOrder = {", "saveScope.launch")
+        assertTrue(save.contains("original = cards.map"))
+        assertFalse(save.contains("filteredCards"))
+        assertTrue(s.contains("reorderState = if (adminMode) thumbGridReorderState else null"))
+        val board = source("ui/components/JobBoardGrid.kt")
+        assertTrue(board.contains("animateItemModifier = if (animationsDisabled) Modifier else Modifier.animateItem()"))
+    }
+
+    @Test
     fun cardGripGatedByShowDragHandle() {
         val card = source("ui/jobs/UnifiedJobCard.kt")
         assertTrue(card.contains("showDragHandle: Boolean = adminMode"))
