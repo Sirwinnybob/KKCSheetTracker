@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.kkc.sheettracker.BuildConfig
 import com.kkc.sheettracker.logging.AppLog
+import com.kkc.sheettracker.perf.CpuSpikeMonitor
 import java.io.File
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -58,6 +59,10 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
             AppLog.d(TAG, "Background update skipped: $skip")
             return
         }
+        // This window is now handled: a process start later in it (e.g. after this install) must not re-arm it.
+        UpdateWindowScheduler.markCurrentWindowHandled(context)
+        // The APK copy + hash below is real CPU; label it so spike reports don't read as foreground UI work.
+        CpuSpikeMonitor.noteBackgroundWork("background-self-update")
         val feed = SelfUpdateFeed(context)
         val updateDir = feed.updateDirectory(feed.selfPackageName, feed.isDebugBuild, cleanUpCustomPath = false)
         if (updateDir == null) {
@@ -103,7 +108,7 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
         AppLog.d(TAG, "Background update: installing ${apk.name} ($urgency)")
         val outcome = commitSilentInstall(
             context, feed, apk, feed.selfPackageName,
-            interactive = false, background = true, onSessionCreated = {},
+            interactive = false, background = true, onSessionCreated = {}, urgency = urgency,
         )
         if (outcome is CommitOutcome.Failed) {
             SelfInstallInFlight.clear()
@@ -140,12 +145,27 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.KEEP, builder.build())
         }
 
-        /** Off the main thread: a background session failed after its commit (e.g. it needed the user's confirmation). */
-        internal fun logBackgroundFailure(context: Context, message: String) {
+        /**
+         * Off the main thread: a background session failed after its commit (e.g. it needed the user's
+         * confirmation). [onDone] always runs once the line is written or the write failed.
+         */
+        internal fun logBackgroundFailure(
+            context: Context,
+            message: String,
+            versionCode: Long?,
+            urgency: UpdateUrgency?,
+            onDone: () -> Unit,
+        ) {
             Thread {
-                val feed = SelfUpdateFeed(context)
-                val dir = feed.updateDirectory(feed.selfPackageName, feed.isDebugBuild, cleanUpCustomPath = false)
-                InstallLogWriter(context, dir).write(feed.selfPackageName, "failed", null, null, message)
+                try {
+                    val feed = SelfUpdateFeed(context)
+                    val dir = feed.updateDirectory(feed.selfPackageName, feed.isDebugBuild, cleanUpCustomPath = false)
+                    InstallLogWriter(context, dir).write(feed.selfPackageName, "failed", versionCode, urgency, message)
+                } catch (t: Throwable) {
+                    AppLog.w(TAG, "Could not write the background install failure: ${t.message}")
+                } finally {
+                    onDone()
+                }
             }.apply { name = "InstallLog"; isDaemon = true }.start()
         }
     }

@@ -276,7 +276,13 @@ class MainActivity : ComponentActivity() {
         // After a self-update relaunch: put the user back where they were (file is always deleted).
         // Consumed before the migration screen's early return so a leftover file never replays on a later launch.
         // Skipped while a self install is in flight: an activity recreated before the process dies must keep the file.
-        if (!SelfInstallInFlight.active) ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())?.let(ResumeRequests::post)
+        // A launch from Hours Tracker's navbar copy names its own destination; it wins over a resume file a
+        // background install may have left hours ago (the file is still consumed).
+        if (!SelfInstallInFlight.active) {
+            val snapshot = ResumeStore.forContext(this).consume(BuildConfig.VERSION_CODE.toLong())
+            val navTap = intent?.hasExtra(KkcNavBarContract.EXTRA_NAV_DESTINATION) == true
+            com.kkc.sheettracker.update.resumeToReplay(snapshot, navTap)?.let(ResumeRequests::post)
+        }
         val migrationMarkerPath = File(basePath, ".appupdates/migration_complete.json")
         val migrationReady = migrationMarkerPath.isFile
         val persistedViewOnlyOptIn = prefs.getBoolean("allow_view_only_without_migration", false)

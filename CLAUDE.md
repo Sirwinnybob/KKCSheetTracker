@@ -143,7 +143,12 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   background results never reach the activity's `PackageInstallReceiver.callback` (no toast over another app).
   Worker skips below Android 12 (no silent install) and shares `processInstallGuard` with every `UpdateManager`, so
   in-app and background runs never overlap. After a no-relaunch update `AppUpdatedReceiver` restarts the clock-in
-  notification service itself (`shouldRestartClockInAfterUpdate`).
+  notification service itself (`shouldRestartClockInAfterUpdate`). Process starts (app, boot, time/zone change)
+  use `UpdateWindowScheduler.scheduleOnProcessStart`: the current window is re-armed only if no alarm/worker
+  handled it yet (`update_windows` prefs `handled_window_start_ms`, `includeCurrentWindowOnStart`). Background
+  failure lines carry `versionCode`/`urgency` (session extras) and are written under `goAsync()`. A launch from
+  Hours Tracker's navbar copy skips the resume replay (`resumeToReplay`). The worker calls
+  `CpuSpikeMonitor.noteBackgroundWork` so its copy+hash isn't reported as foreground UI work.
   Shared Context-only code: `SelfUpdateFeed` (folder/manifest/APK/hash) + `SilentInstall.kt`. Debug builds only:
   `adb shell am broadcast -a com.kkc.sheettracker.DEBUG_RUN_BACKGROUND_UPDATE -p com.kkc.sheettracker` runs the
   worker now, ignoring windows. Unplugged tablets in Doze may miss a window.

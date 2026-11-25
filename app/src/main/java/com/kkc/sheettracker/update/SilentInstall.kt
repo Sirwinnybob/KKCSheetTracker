@@ -35,6 +35,8 @@ internal fun commitSilentInstall(
     interactive: Boolean,
     background: Boolean,
     onSessionCreated: (Int) -> Unit,
+    /** Carried in the status broadcast so a background failure is logged with its urgency. */
+    urgency: UpdateUrgency? = null,
 ): CommitOutcome {
     val packageInstaller = context.packageManager.packageInstaller
     // An activity recreated mid-install may try the same package again: never run two sessions for it.
@@ -120,6 +122,8 @@ internal fun commitSilentInstall(
                 putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
                 putExtra(PackageInstallReceiver.EXTRA_TARGET_PACKAGE_NAME, detectedPackage)
                 putExtra(PackageInstallReceiver.EXTRA_BACKGROUND, background)
+                putExtra(PackageInstallReceiver.EXTRA_VERSION_CODE, copyVersion ?: -1L)
+                urgency?.let { putExtra(PackageInstallReceiver.EXTRA_URGENCY, it.name) }
             }
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE

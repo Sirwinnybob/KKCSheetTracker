@@ -16,6 +16,30 @@ import java.time.ZonedDateTime
 object UpdateWindowScheduler {
     const val ACTION_UPDATE_WINDOW = "com.kkc.sheettracker.ACTION_UPDATE_WINDOW"
     private const val TAG = "UpdateWindowScheduler"
+    private const val PREFS = "update_windows"
+    private const val KEY_HANDLED_WINDOW_START = "handled_window_start_ms"
+
+    /** Every process start: arms the current window only if nothing handled it yet ([includeCurrentWindowOnStart]). */
+    fun scheduleOnProcessStart(context: Context) {
+        val handled = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(KEY_HANDLED_WINDOW_START, -1L).takeIf { it >= 0 }
+        } catch (t: Throwable) {
+            null
+        }
+        scheduleNext(context, includeCurrent = includeCurrentWindowOnStart(ZonedDateTime.now(), handled))
+    }
+
+    /** The alarm fired or the worker ran inside the current window: later process starts must not re-arm it. */
+    fun markCurrentWindowHandled(context: Context) {
+        val start = currentUpdateWindowStart(ZonedDateTime.now()) ?: return
+        try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_HANDLED_WINDOW_START, start.toInstant().toEpochMilli()).apply()
+        } catch (t: Throwable) {
+            AppLog.w(TAG, "Could not record the handled update window: ${t.message}")
+        }
+    }
 
     /** [includeCurrent]: if a window is open now, fire for the rest of it (app start, boot, clock change). */
     fun scheduleNext(context: Context, includeCurrent: Boolean) {

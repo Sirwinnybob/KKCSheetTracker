@@ -13,12 +13,13 @@ class UpdateWindowReceiver : BroadcastReceiver() {
         when (intent.action) {
             UpdateWindowScheduler.ACTION_UPDATE_WINDOW -> {
                 // Fired inside a window: the next alarm must be for a later window, not this one again.
+                UpdateWindowScheduler.markCurrentWindowHandled(context)
                 UpdateWindowScheduler.scheduleNext(context, includeCurrent = false)
                 BackgroundSelfUpdateWorker.enqueue(context)
             }
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED -> UpdateWindowScheduler.scheduleNext(context, includeCurrent = true)
+            Intent.ACTION_TIMEZONE_CHANGED -> UpdateWindowScheduler.scheduleOnProcessStart(context)
         }
     }
 }

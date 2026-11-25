@@ -75,6 +75,22 @@ class UpdateWindowsTest {
     }
 
     @Test
+    fun currentStartInsideAndNullOutside() {
+        assertEquals(mon(12, 5), currentUpdateWindowStart(mon(12, 10)))
+        assertNull(currentUpdateWindowStart(mon(12, 30)))
+    }
+
+    @Test
+    fun processStartIncludesCurrentWindowOnlyIfNotHandled() {
+        val windowStartMs = mon(12, 5).toInstant().toEpochMilli()
+        assertTrue("nothing handled yet", includeCurrentWindowOnStart(mon(12, 10), handledWindowStartMs = null))
+        assertFalse("this window already ran", includeCurrentWindowOnStart(mon(12, 10), handledWindowStartMs = windowStartMs))
+        val earlierStartMs = mon(9, 35).toInstant().toEpochMilli()
+        assertTrue("an earlier window was handled", includeCurrentWindowOnStart(mon(12, 10), handledWindowStartMs = earlierStartMs))
+        assertFalse("outside a window there is no current one", includeCurrentWindowOnStart(mon(13, 0), handledWindowStartMs = null))
+    }
+
+    @Test
     fun dstFallBackDay() {
         // 2026-11-01 is the Sunday DST ends: no windows that day.
         assertFalse(isInUpdateWindow(at(2026, 11, 1, 9, 35)))

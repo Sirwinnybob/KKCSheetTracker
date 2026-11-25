@@ -107,6 +107,17 @@ object CpuSpikeMonitor {
         foreground = isForeground
     }
 
+    /**
+     * Call when work runs with no activity started (e.g. the background update worker in a process
+     * the system started). [foreground] starts true for activity launches, so without this a spike
+     * from that work would be reported as foreground UI work; the tab/route name the task instead.
+     * The next [setForeground] and navigation update (when the activity opens) overwrite both.
+     */
+    fun noteBackgroundWork(task: String) {
+        foreground = false
+        updateNavigationContext(currentTab = "background", currentRoute = task, activeJobFolderName = null)
+    }
+
     /** Call for every touch/key event so "the user is idle" is known precisely. */
     fun noteUserInput() {
         lastInputMs = System.currentTimeMillis()

@@ -113,8 +113,9 @@ class AutoInstallWiringTest {
     @Test
     fun resumeConsumeIsSkippedWhileASelfInstallIsInFlight() {
         val consume = activity.indexOf("ResumeStore.forContext(this).consume(")
-        val line = activity.substring(activity.lastIndexOf('\n', consume), consume)
-        assertTrue("consume guarded by the in-flight flag", line.contains("if (!SelfInstallInFlight.active)"))
+        val guard = activity.lastIndexOf("if (!SelfInstallInFlight.active) {", consume)
+        assertTrue("consume guarded by the in-flight flag", guard >= 0)
+        assertTrue("consume sits inside the guard's block", !activity.substring(guard, consume).contains("\n        }"))
     }
 
     @Test

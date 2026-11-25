@@ -55,10 +55,9 @@ class BackgroundUpdateWiringTest {
         val enqueue = receiver.indexOf("BackgroundSelfUpdateWorker.enqueue(")
         assertTrue("alarm reschedules the next window (never the current one)", reschedule >= 0)
         assertTrue("then starts the worker", enqueue > reschedule)
-        assertTrue("clock/zone/boot changes reschedule from now", receiver.contains("scheduleNext(context, includeCurrent = true)"))
+        assertTrue("clock/zone/boot changes reschedule from now", receiver.contains("UpdateWindowScheduler.scheduleOnProcessStart(context)"))
         val scheduler = src("com/kkc/sheettracker/update/UpdateWindowScheduler.kt")
         assertTrue("inexact windowed alarm, no exact-alarm permission", scheduler.contains("setWindow(") && !scheduler.contains("setExact"))
-        assertTrue(src("com/kkc/sheettracker/KKCApplication.kt").contains("UpdateWindowScheduler.scheduleNext("))
     }
 
     @Test
@@ -118,6 +117,41 @@ class BackgroundUpdateWiringTest {
         assertTrue("in-flight re-checked next to the last foreground check", lastInFlight > worker.indexOf("currentUpdateWindowEnd(") && lastForeground > worker.indexOf("currentUpdateWindowEnd("))
         val refuse = manager.substring(manager.indexOf("private fun refuseWhileAutoRun()"))
         assertTrue("manual installs refuse while the worker holds the guard", refuse.substring(0, refuse.indexOf("\n    }")).contains("installGuard.held"))
+    }
+
+    @Test
+    fun processStartArmsTheCurrentWindowOnlyOnce() {
+        val app = src("com/kkc/sheettracker/KKCApplication.kt")
+        assertTrue(app.contains("UpdateWindowScheduler.scheduleOnProcessStart(this)"))
+        assertTrue(src("com/kkc/sheettracker/update/UpdateWindowScheduler.kt").contains("includeCurrentWindowOnStart("))
+        assertTrue("alarm marks its window handled", src("com/kkc/sheettracker/update/UpdateWindowReceiver.kt").contains("markCurrentWindowHandled(context)"))
+        val worker = src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt")
+        assertTrue("worker marks its window handled", worker.contains("markCurrentWindowHandled("))
+    }
+
+    @Test
+    fun backgroundFailureLogIsKeptAliveAndComplete() {
+        val receiver = src("com/kkc/sheettracker/update/PackageInstallReceiver.kt")
+        assertTrue("log write survives onReceive returning", receiver.contains("goAsync()") && receiver.contains("pending.finish()"))
+        assertTrue(receiver.contains("backgroundResultAction("))
+        assertTrue(receiver.contains("versionCodeFromExtra(") && receiver.contains("urgencyFromExtra("))
+        val core = src("com/kkc/sheettracker/update/SilentInstall.kt")
+        assertTrue(core.contains("PackageInstallReceiver.EXTRA_VERSION_CODE") && core.contains("PackageInstallReceiver.EXTRA_URGENCY"))
+        assertTrue(src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt").contains("urgency = urgency"))
+    }
+
+    @Test
+    fun navbarTapSkipsTheResumeReplay() {
+        val activity = src("com/kkc/sheettracker/MainActivity.kt")
+        assertTrue(activity.contains("resumeToReplay("))
+        assertTrue(activity.contains("KkcNavBarContract.EXTRA_NAV_DESTINATION) == true"))
+    }
+
+    @Test
+    fun workerLabelsItsCpuAsBackground() {
+        val worker = src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt")
+        assertTrue(worker.indexOf("CpuSpikeMonitor.noteBackgroundWork(") in 0 until worker.indexOf("feed.newestCandidate("))
+        assertTrue(SourceFiles.mainSource("com/kkc/sheettracker/perf/CpuSpikeMonitor.kt").readText().contains("fun noteBackgroundWork("))
     }
 
     @Test

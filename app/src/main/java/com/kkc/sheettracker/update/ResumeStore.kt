@@ -27,6 +27,13 @@ fun resumeAppliesAfterUpdate(snapshot: ResumeSnapshot, installedVersionCode: Lon
     installedVersionCode > snapshot.fromVersionCode
 
 /**
+ * The snapshot to replay when the app opens. A launch that already names a destination (a tap on Hours
+ * Tracker's copy of the navbar) wins: a resume file left by a background install can be hours old.
+ */
+fun resumeToReplay(snapshot: ResumeSnapshot?, launchedForNavDestination: Boolean): ResumeSnapshot? =
+    snapshot.takeIf { !launchedForNavDestination }
+
+/**
  * Persists a [ResumeSnapshot] across a self-update. The file never expires; staleness is prevented
  * only by [consume], which always deletes the file and returns the snapshot only when the installed
  * version is newer than the one that wrote it.

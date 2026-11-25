@@ -45,6 +45,19 @@ private fun currentSpan(now: ZonedDateTime): WindowSpan? =
 
 internal fun isInUpdateWindow(now: ZonedDateTime): Boolean = currentSpan(now) != null
 
+/** Start of the window [now] is in, or null outside every window. */
+internal fun currentUpdateWindowStart(now: ZonedDateTime): ZonedDateTime? = currentSpan(now)?.start
+
+/**
+ * At process start (app open, boot, the worker's own process, the restart after an update): arm the rest
+ * of the current window only if no alarm or worker already handled it ([handledWindowStartMs] = start of
+ * the last handled window). Otherwise every process start inside a window would run the worker again.
+ */
+internal fun includeCurrentWindowOnStart(now: ZonedDateTime, handledWindowStartMs: Long?): Boolean {
+    val start = currentUpdateWindowStart(now) ?: return false
+    return start.toInstant().toEpochMilli() != handledWindowStartMs
+}
+
 /** End of the window [now] is in, or null outside every window. */
 internal fun currentUpdateWindowEnd(now: ZonedDateTime): ZonedDateTime? = currentSpan(now)?.end
 

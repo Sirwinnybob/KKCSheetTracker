@@ -44,6 +44,28 @@ class BackgroundUpdatePolicyTest {
     }
 
     @Test
+    fun backgroundResultActions() {
+        assertEquals(BackgroundResultAction.LOG_SUCCESS, backgroundResultAction(android.content.pm.PackageInstaller.STATUS_SUCCESS, wasAbandoned = false))
+        assertEquals(BackgroundResultAction.ABANDON_AND_FAIL, backgroundResultAction(android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION, wasAbandoned = false))
+        assertEquals("late ABORTED of our own abandon", BackgroundResultAction.IGNORE, backgroundResultAction(android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED, wasAbandoned = true))
+        assertEquals(BackgroundResultAction.FAIL, backgroundResultAction(android.content.pm.PackageInstaller.STATUS_FAILURE_INVALID, wasAbandoned = false))
+    }
+
+    @Test
+    fun urgencyExtraParses() {
+        assertEquals(UpdateUrgency.EMERGENCY, urgencyFromExtra("EMERGENCY"))
+        assertEquals(UpdateUrgency.GENERAL, urgencyFromExtra("GENERAL"))
+        assertNull(urgencyFromExtra(null))
+        assertNull(urgencyFromExtra("nonsense"))
+    }
+
+    @Test
+    fun versionCodeExtraParses() {
+        assertEquals(90212L, versionCodeFromExtra(90212L))
+        assertNull(versionCodeFromExtra(-1L))
+    }
+
+    @Test
     fun inWindowProceeds() {
         assertNull(backgroundPreCheck(activityStarted = false, selfInstallInFlight = false, inWindow = true, ignoreWindow = false))
     }

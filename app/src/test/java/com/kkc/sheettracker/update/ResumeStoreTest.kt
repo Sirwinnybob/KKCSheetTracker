@@ -41,6 +41,14 @@ class ResumeStoreTest {
     }
 
     @Test
+    fun navbarTapWinsOverAStaleResume() {
+        val snapshot = ResumeSnapshot(1L, "jobs", "job/530a", reopen = false)
+        assertNull(resumeToReplay(snapshot, launchedForNavDestination = true))
+        assertEquals(snapshot, resumeToReplay(snapshot, launchedForNavDestination = false))
+        assertNull(resumeToReplay(null, launchedForNavDestination = false))
+    }
+
+    @Test
     fun noRelaunchWhenReopenFalse() {
         assertFalse(shouldRelaunchAfterUpdate(ResumeSnapshot(1L, "jobs", "jobs", reopen = false), 2L))
         assertTrue(shouldRelaunchAfterUpdate(ResumeSnapshot(1L, "jobs", "jobs", reopen = true), 2L))

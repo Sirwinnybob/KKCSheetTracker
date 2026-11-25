@@ -16,6 +16,30 @@ internal enum class BackgroundSkip {
     OUTSIDE_WINDOW,
 }
 
+/** What [PackageInstallReceiver] does with a background (worker) session's status. */
+internal enum class BackgroundResultAction {
+    LOG_SUCCESS,
+    /** Needs the user's confirmation: abandon it (never a dialog over another app) and count a failure. */
+    ABANDON_AND_FAIL,
+    /** The late ABORTED result of a session this process abandoned: already counted. */
+    IGNORE,
+    FAIL,
+}
+
+internal fun backgroundResultAction(status: Int, wasAbandoned: Boolean): BackgroundResultAction = when {
+    status == android.content.pm.PackageInstaller.STATUS_SUCCESS -> BackgroundResultAction.LOG_SUCCESS
+    status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> BackgroundResultAction.ABANDON_AND_FAIL
+    wasAbandoned -> BackgroundResultAction.IGNORE
+    else -> BackgroundResultAction.FAIL
+}
+
+/** The urgency a background session carries in its status broadcast; null when missing or unknown. */
+internal fun urgencyFromExtra(value: String?): UpdateUrgency? =
+    value?.let { name -> UpdateUrgency.entries.firstOrNull { it.name == name } }
+
+/** The version code a session carries; -1 (missing) is null. */
+internal fun versionCodeFromExtra(value: Long): Long? = value.takeIf { it >= 0 }
+
 /** Null = go on. [ignoreWindow] is the debug trigger only. */
 internal fun backgroundPreCheck(
     activityStarted: Boolean,
