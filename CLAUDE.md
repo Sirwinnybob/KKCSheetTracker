@@ -122,10 +122,27 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   `C:\Scripts\Assimp\AssimpAndroid\tools\publish_app_update.ps1` + `deploy_update.ps1`,
   `C:\Scripts\VNCCast\tools\publish_app_update.ps1` + `deploy-android.ps1`. `tools\tests\DeploymentScripts.Tests.ps1`
   and `PublishAppUpdate.Tests.ps1` guard them.
-- Tablet: only while the app is started. Scan on open + every `UPDATE_RESCAN_INTERVAL_MS` (20 min);
-  `MainActivity` calls `UpdateManager.autoInstallTick` every `AUTO_INSTALL_TICK_MS` (5 s). Emergency installs on the
-  next tick; General waits for idle (`AutoUpdatePolicy.kt`: `IdlePhase != ACTIVE`; with idle power-save off, 5 min
-  no touch, `IDLE_FALLBACK_MS`). Companion apps first, Sheet Tracker last; a failed companion is skipped.
+- Tablet (in-app): while the app is started. Scan on open + every `UPDATE_RESCAN_INTERVAL_MS` (20 min) + once when
+  an update window opens (`WindowEntryDetector`); `MainActivity` calls `UpdateManager.autoInstallTick(idle, inWindow)`
+  every `AUTO_INSTALL_TICK_MS` (5 s). Each pending update is gated by its own rule (`mayAutoInstallStep`):
+  Emergency (any app) on the next tick; **Sheet Tracker General only inside an update window**, with NO idle check
+  (windows are break time); companion General waits for idle (`IdlePhase != ACTIVE`; with idle power-save off, 5 min
+  no touch, `IDLE_FALLBACK_MS`). `mayInstallSelfStep` re-reads the clock right before the Sheet Tracker step, so it
+  never starts after the window ends. Companion apps first, Sheet Tracker last; a failed companion is skipped.
+- Update windows (`update/UpdateWindows.kt`, tablet local time, end exclusive): Mon–Thu 9:35–9:45, 12:05–12:30,
+  14:35–14:45, 16:35–16:45; Fri 9:05–9:15, 11:05–11:15; weekends none. Shop breaks are 9:30–9:45, 12:00–12:30,
+  14:30–14:45. A missed window is skipped. Manual update buttons / Update All ignore windows.
+- Tablet (background, Sheet Tracker not started): `UpdateWindowScheduler` keeps one inexact
+  `AlarmManager.setWindow` alarm for the next window (no exact-alarm permission; re-armed from
+  `KKCApplication.onCreate`, after each alarm with `includeCurrent = false`, and on boot / `TIME_SET` /
+  `TIMEZONE_CHANGED` via `UpdateWindowReceiver`). The alarm enqueues `BackgroundSelfUpdateWorker` (unique, expedited
+  on Android 12+): Sheet Tracker only, never companions; skips if `AppForeground.activityStarted`, a self install is
+  in flight, or the window closed (`backgroundPreCheck`); flushes, writes the resume file with `reopen = false` (no
+  relaunch, place restored on next open), commits through `commitSilentInstall(background = true)`. A background
+  session that comes back `STATUS_PENDING_USER_ACTION` is abandoned (never a confirm dialog), logged `failed`.
+  Shared Context-only code: `SelfUpdateFeed` (folder/manifest/APK/hash) + `SilentInstall.kt`. Debug builds only:
+  `adb shell am broadcast -a com.kkc.sheettracker.DEBUG_RUN_BACKGROUND_UPDATE -p com.kkc.sheettracker` runs the
+  worker now, ignoring windows. Unplugged tablets in Doze may miss a window.
   Needs install-unknown-apps permission (never opens that screen unattended). Failure: logged every time, toast
   only on the first failure of a package version; `failedAuto` (`FailedAutoInstall`, `shouldRetryAfterFailure`)
   blocks that version until `UPDATE_RESCAN_INTERVAL_MS` passes or a newer version appears; success clears it.
@@ -154,7 +171,8 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   `SelfInstallInFlight` so an activity recreated before the process dies skips `consume`. `ResumeContext` (kept by
   the nav hosts) supplies tab/route. Never expires; instead `consume` always deletes it and honors it only if
   installed version > `fromVersionCode`; a failed install clears file and flag.
-  `AppUpdatedReceiver` (MY_PACKAGE_REPLACED) reopens `MainActivity` only with `SYSTEM_ALERT_WINDOW` ("Appear on top",
+  `AppUpdatedReceiver` (MY_PACKAGE_REPLACED) reopens `MainActivity` only when the snapshot's `reopen` is true (old
+  files without the key read true; the background worker writes false) and only with `SYSTEM_ALERT_WINDOW` ("Appear on top",
   asked by `OverlayPermissionPrompt`). The prompt waits until the root Compose dialogs (Syncthing key, view-only,
   sync failure, emergency overlay) are reported closed, re-checks when they close, and spends its daily slot
   (`overlay_prompt_last_asked`) only when the user answers or cancels it. `MainActivity` posts the snapshot to
