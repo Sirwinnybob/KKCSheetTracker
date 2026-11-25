@@ -211,11 +211,19 @@ internal object InstallSessions {
     }
 }
 
+/**
+ * The one install guard of the process, shared by every [UpdateManager] (manual Update All and auto
+ * runs) and [BackgroundSelfUpdateWorker], so an in-app run and a background run never overlap.
+ */
+internal val processInstallGuard = InstallInFlightGuard()
+
 /** Lets only one install attempt run at a time. */
 internal class InstallInFlightGuard {
     private val inFlight = AtomicBoolean(false)
 
     fun tryStart(): Boolean = inFlight.compareAndSet(false, true)
+
+    val held: Boolean get() = inFlight.get()
 
     /**
      * Releases the guard unconditionally. Call it only on the path that won [tryStart] (typically in a

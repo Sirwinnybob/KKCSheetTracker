@@ -25,11 +25,25 @@ import java.time.ZonedDateTime
 class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Below Android 12 there is no USER_ACTION_NOT_REQUIRED: a background install could only fail.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            AppLog.d(TAG, "Background update skipped: needs Android 12+")
+            return Result.success()
+        }
+        // The process-wide guard keeps this run and any in-app install run (auto or Update All) apart.
+        if (!processInstallGuard.tryStart()) {
+            AppLog.d(TAG, "Background update skipped: another install run is active")
+            return Result.success()
+        }
         try {
             run(ignoreWindow = inputData.getBoolean(KEY_IGNORE_WINDOW, false))
         } catch (t: Throwable) {
             AppLog.e(TAG, "Background update failed", t)
+        } finally {
+            processInstallGuard.finish()
         }
+        // A successful install replaces the process mid-run, so WorkManager runs this job once more on the
+        // next start; that run finds nothing newer and ends.
         return Result.success()
     }
 
@@ -75,8 +89,8 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
             AppLog.d(TAG, "Background update skipped: window closed during preparation")
             return
         }
-        if (AppForeground.activityStarted) {
-            AppLog.d(TAG, "Background update skipped: app opened meanwhile")
+        if (AppForeground.activityStarted || SelfInstallInFlight.active) {
+            AppLog.d(TAG, "Background update skipped: app opened or a self install started meanwhile")
             return
         }
         SelfInstallInFlight.markStarted()

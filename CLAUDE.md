@@ -139,7 +139,11 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   on Android 12+): Sheet Tracker only, never companions; skips if `AppForeground.activityStarted`, a self install is
   in flight, or the window closed (`backgroundPreCheck`); flushes, writes the resume file with `reopen = false` (no
   relaunch, place restored on next open), commits through `commitSilentInstall(background = true)`. A background
-  session that comes back `STATUS_PENDING_USER_ACTION` is abandoned (never a confirm dialog), logged `failed`.
+  session that comes back `STATUS_PENDING_USER_ACTION` is abandoned (never a confirm dialog), logged `failed`;
+  background results never reach the activity's `PackageInstallReceiver.callback` (no toast over another app).
+  Worker skips below Android 12 (no silent install) and shares `processInstallGuard` with every `UpdateManager`, so
+  in-app and background runs never overlap. After a no-relaunch update `AppUpdatedReceiver` restarts the clock-in
+  notification service itself (`shouldRestartClockInAfterUpdate`).
   Shared Context-only code: `SelfUpdateFeed` (folder/manifest/APK/hash) + `SilentInstall.kt`. Debug builds only:
   `adb shell am broadcast -a com.kkc.sheettracker.DEBUG_RUN_BACKGROUND_UPDATE -p com.kkc.sheettracker` runs the
   worker now, ignoring windows. Unplugged tablets in Doze may miss a window.

@@ -83,6 +83,44 @@ class BackgroundUpdateWiringTest {
     }
 
     @Test
+    fun backgroundResultsNeverReachTheActivityCallback() {
+        val receiver = src("com/kkc/sheettracker/update/PackageInstallReceiver.kt")
+        val branch = receiver.indexOf("if (background)")
+        assertTrue("background results handled before any callback", branch in 0 until receiver.indexOf("callback?."))
+        val note = receiver.indexOf("InstallSessions.noteAbandoned(sessionId)")
+        assertTrue("abandon is recorded first so its late ABORTED result is ignored", note in 0 until receiver.indexOf("abandonSession("))
+        assertTrue("late result of an abandoned background session is not logged again", receiver.contains("InstallSessions.wasAbandoned(sessionId)"))
+    }
+
+    @Test
+    fun workerSkipsWhereSilentInstallIsImpossible() {
+        val worker = src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt")
+        val sdk = worker.indexOf("Build.VERSION.SDK_INT < Build.VERSION_CODES.S")
+        assertTrue("below Android 12 there is no USER_ACTION_NOT_REQUIRED", sdk in 0 until worker.indexOf("feed.newestCandidate("))
+    }
+
+    @Test
+    fun clockInNotificationRestartsAfterAnUpdateWithoutRelaunch() {
+        val receiver = src("com/kkc/sheettracker/update/AppUpdatedReceiver.kt")
+        assertTrue(receiver.contains("shouldRestartClockInAfterUpdate("))
+        assertTrue(receiver.contains("ClockInNotificationContract.startOrUpdateService(context)"))
+    }
+
+    @Test
+    fun workerAndInAppRunsShareOneInstallGuard() {
+        val worker = src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt")
+        val manager = src("com/kkc/sheettracker/update/UpdateManager.kt")
+        assertTrue(manager.contains("private val installGuard = processInstallGuard"))
+        assertTrue("worker holds the shared guard", worker.contains("processInstallGuard.tryStart()"))
+        assertTrue("and always releases it", worker.contains("finally") && worker.contains("processInstallGuard.finish()"))
+        val lastForeground = worker.lastIndexOf("AppForeground.activityStarted")
+        val lastInFlight = worker.lastIndexOf("SelfInstallInFlight.active")
+        assertTrue("in-flight re-checked next to the last foreground check", lastInFlight > worker.indexOf("currentUpdateWindowEnd(") && lastForeground > worker.indexOf("currentUpdateWindowEnd("))
+        val refuse = manager.substring(manager.indexOf("private fun refuseWhileAutoRun()"))
+        assertTrue("manual installs refuse while the worker holds the guard", refuse.substring(0, refuse.indexOf("\n    }")).contains("installGuard.held"))
+    }
+
+    @Test
     fun activityReportsStartedAndStopped() {
         val activity = src("com/kkc/sheettracker/MainActivity.kt")
         assertTrue(activity.contains("AppForeground.activityStarted = true"))

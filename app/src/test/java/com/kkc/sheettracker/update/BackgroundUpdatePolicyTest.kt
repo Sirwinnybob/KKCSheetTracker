@@ -27,6 +27,23 @@ class BackgroundUpdatePolicyTest {
     }
 
     @Test
+    fun guardReportsHeld() {
+        val guard = InstallInFlightGuard()
+        assertEquals(false, guard.held)
+        guard.tryStart()
+        assertEquals(true, guard.held)
+        guard.finish()
+        assertEquals(false, guard.held)
+    }
+
+    @Test
+    fun clockInRestartsOnlyWhenNotRelaunchingAndClockedIn() {
+        assertEquals(true, shouldRestartClockInAfterUpdate(relaunching = false, clockedIn = true))
+        assertEquals(false, shouldRestartClockInAfterUpdate(relaunching = true, clockedIn = true))
+        assertEquals(false, shouldRestartClockInAfterUpdate(relaunching = false, clockedIn = false))
+    }
+
+    @Test
     fun inWindowProceeds() {
         assertNull(backgroundPreCheck(activityStarted = false, selfInstallInFlight = false, inWindow = true, ignoreWindow = false))
     }

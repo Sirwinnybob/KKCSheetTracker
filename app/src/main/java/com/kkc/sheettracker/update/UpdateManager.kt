@@ -148,7 +148,9 @@ class UpdateManager(
     }
 
     private fun refuseWhileAutoRun(): Boolean {
-        if (autoRun == null) return false
+        // Held with no run of ours: the background update worker is installing.
+        val heldByBackground = installGuard.held && updateAllQueue == null
+        if (autoRun == null && !heldByBackground) return false
         Toast.makeText(activity, "An update is already installing", Toast.LENGTH_SHORT).show()
         return true
     }
@@ -382,7 +384,7 @@ class UpdateManager(
     internal var inWindowProvider: () -> Boolean = { isInUpdateWindow(ZonedDateTime.now()) }
 
     /** Shared by manual Update All and auto runs: at most one install run at a time. */
-    private val installGuard = InstallInFlightGuard()
+    private val installGuard = processInstallGuard
     private var autoRun: AutoRun? = null
 
     /** A failed auto run waits for the next completed scan before trying again (never faster than the scan interval). */

@@ -37,21 +37,16 @@ class PackageInstallReceiver : BroadcastReceiver() {
 
         AppLog.d(TAG, "Install callback: status=$status ($statusMessage), package=$targetPackage, session=$sessionId")
 
+        // Sessions of the background update worker never reach the activity's callback: a stopped
+        // UpdateManager would toast over whatever app is in front and log the failure a second time.
+        val background = intent.getBooleanExtra(EXTRA_BACKGROUND, false)
+        if (background) {
+            onBackgroundResult(context, status, statusMessage, targetPackage, sessionId)
+            return
+        }
+
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                if (intent.getBooleanExtra(EXTRA_BACKGROUND, false)) {
-                    // Background update: never pop the system confirm dialog over whatever app is in front.
-                    AppLog.w(TAG, "Background install of $targetPackage needs user confirmation; abandoning session $sessionId")
-                    try {
-                        context.packageManager.packageInstaller.abandonSession(sessionId)
-                    } catch (e: Exception) {
-                        AppLog.w(TAG, "Failed to abandon session $sessionId: ${e.message}")
-                    }
-                    SelfInstallInFlight.clear()
-                    ResumeStore.forContext(context).clear()
-                    BackgroundSelfUpdateWorker.logBackgroundFailure(context, "needs user confirmation")
-                    return
-                }
                 val confirmationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 } else {
@@ -82,15 +77,44 @@ class PackageInstallReceiver : BroadcastReceiver() {
             else -> {
                 val reason = if (statusMessage.isNotBlank()) statusMessage else "Status code $status"
                 AppLog.w(TAG, "Install failed for $targetPackage: $reason")
-                if (intent.getBooleanExtra(EXTRA_BACKGROUND, false)) {
-                    // The process survived, so no relaunch will consume the resume file.
-                    SelfInstallInFlight.clear()
-                    ResumeStore.forContext(context).clear()
-                    BackgroundSelfUpdateWorker.logBackgroundFailure(context, reason)
-                }
                 callback?.onInstallFailed(targetPackage, reason, sessionId)
             }
         }
+    }
+
+    /** A background (worker) session: no activity, no confirm dialog, one install-log line per failure. */
+    private fun onBackgroundResult(context: Context, status: Int, statusMessage: String, targetPackage: String, sessionId: Int) {
+        when (status) {
+            PackageInstaller.STATUS_SUCCESS -> AppLog.d(TAG, "Background install succeeded for $targetPackage")
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // Never pop the system confirm dialog over whatever app is in front.
+                AppLog.w(TAG, "Background install of $targetPackage needs user confirmation; abandoning session $sessionId")
+                // Recorded first: the abandon sends back a late ABORTED result, which must not count again.
+                InstallSessions.noteAbandoned(sessionId)
+                try {
+                    context.packageManager.packageInstaller.abandonSession(sessionId)
+                } catch (e: Exception) {
+                    AppLog.w(TAG, "Failed to abandon session $sessionId: ${e.message}")
+                }
+                backgroundInstallFailed(context, "needs user confirmation")
+            }
+            else -> {
+                if (InstallSessions.wasAbandoned(sessionId)) {
+                    AppLog.d(TAG, "Ignoring result of abandoned background session $sessionId: $statusMessage")
+                    return
+                }
+                val reason = if (statusMessage.isNotBlank()) statusMessage else "Status code $status"
+                AppLog.w(TAG, "Background install failed for $targetPackage: $reason")
+                backgroundInstallFailed(context, reason)
+            }
+        }
+    }
+
+    /** The process survived, so no relaunch will consume the resume file. */
+    private fun backgroundInstallFailed(context: Context, reason: String) {
+        SelfInstallInFlight.clear()
+        ResumeStore.forContext(context).clear()
+        BackgroundSelfUpdateWorker.logBackgroundFailure(context, reason)
     }
 }
 
