@@ -79,7 +79,11 @@ class PackageInstallerSilentUpdateWiringTest {
 
     @Test
     fun updateManagerConfiguresUserActionNotRequired() {
-        val managerSource = SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText()
+        val managerSource = SourceFiles.mainSource("com/kkc/sheettracker/update/SilentInstall.kt").readText()
+        assertTrue(
+            "UpdateManager must install through the shared core",
+            SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText().contains("commitSilentInstall(")
+        )
 
         assertTrue(
             "UpdateManager must use PackageInstaller.SessionParams",

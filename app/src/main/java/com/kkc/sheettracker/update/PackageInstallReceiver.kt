@@ -20,6 +20,8 @@ class PackageInstallReceiver : BroadcastReceiver() {
         private const val TAG = "PackageInstallReceiver"
         const val ACTION_INSTALL_STATUS = "com.kkc.sheettracker.ACTION_INSTALL_STATUS"
         const val EXTRA_TARGET_PACKAGE_NAME = "com.kkc.sheettracker.EXTRA_TARGET_PACKAGE_NAME"
+        /** True on sessions committed by the background update worker (no activity to show a confirm dialog). */
+        const val EXTRA_BACKGROUND = "com.kkc.sheettracker.EXTRA_BACKGROUND"
 
         @Volatile
         var callback: PackageInstallCallback? = null

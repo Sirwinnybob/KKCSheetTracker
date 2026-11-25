@@ -9,6 +9,8 @@ class AutoInstallWiringTest {
 
     private val manager by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText() }
     private val activity by lazy { SourceFiles.mainSource("com/kkc/sheettracker/MainActivity.kt").readText() }
+    private val feed by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/SelfUpdateFeed.kt").readText() }
+    private val silentInstall by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/SilentInstall.kt").readText() }
 
     private fun body(source: String, signature: String): String {
         val start = source.indexOf(signature)
@@ -39,13 +41,14 @@ class AutoInstallWiringTest {
 
     @Test
     fun scanReadsTheFeedManifestVerifiesAndClassifies() {
-        assertTrue("reads manifest.json next to the package folders", manager.contains("\"manifest.json\""))
-        assertTrue("only an `apps` parent holds the manifest", manager.contains("\"apps\""))
-        assertTrue(manager.contains("parseFeedManifest("))
-        assertTrue(manager.contains("verifyApk("))
-        assertTrue(manager.contains("classifyUpdate("))
-        assertTrue("hashes with SHA-256", manager.contains("MessageDigest.getInstance(\"SHA-256\")"))
-        assertTrue("corrupt APKs are dropped", manager.contains("ApkVerdict.CORRUPT"))
+        assertTrue("reads manifest.json next to the package folders", feed.contains("\"manifest.json\""))
+        assertTrue("only an `apps` parent holds the manifest", feed.contains("\"apps\""))
+        assertTrue(feed.contains("parseFeedManifest("))
+        assertTrue(feed.contains("verifyApk("))
+        assertTrue(feed.contains("classifyUpdate("))
+        assertTrue("hashes with SHA-256", feed.contains("MessageDigest.getInstance(\"SHA-256\")"))
+        assertTrue("corrupt APKs are dropped", feed.contains("ApkVerdict.CORRUPT") && manager.contains("ApkVerdict.CORRUPT"))
+        assertTrue("the manager scans through the shared feed", manager.contains("feed.newestCandidate("))
     }
 
     @Test
@@ -127,7 +130,8 @@ class AutoInstallWiringTest {
 
     @Test
     fun installChecksForAnUnfinishedSessionAndVerifiesTheCachedCopy() {
-        val install = body(manager, "private fun installApk(")
+        assertTrue("the manager installs through the shared core", body(manager, "private fun installApk(").contains("commitSilentInstall("))
+        val install = body(silentInstall, "internal fun commitSilentInstall(")
         val sessions = install.indexOf("packageInstaller.mySessions")
         val conflict = install.indexOf("sessionConflictFor(")
         val copy = install.indexOf("apkFile.copyTo(updateApk")

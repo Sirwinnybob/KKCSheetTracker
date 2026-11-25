@@ -15,7 +15,7 @@ class UpdateManagerCacheFilenameWiringTest {
 
     @Test
     fun installApkUsesAPerSourceFileCacheName() {
-        val source = SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText()
+        val source = SourceFiles.mainSource("com/kkc/sheettracker/update/SilentInstall.kt").readText()
 
         assertFalse("installApk must not use a single fixed cache filename", source.contains("File(cacheDir, \"update.apk\")"))
         assertTrue("installApk must derive the cache filename from the source file", source.contains("File(cacheDir, \"update_\${apkFile.name}\")"))
