@@ -8,9 +8,12 @@ import com.kkc.sheettracker.BuildConfig
 import com.kkc.sheettracker.MainActivity
 import com.kkc.sheettracker.logging.AppLog
 
-/** Same version rule as [ResumeStore.consume]: a leftover snapshot from this or a newer build must not relaunch. */
+/**
+ * Same version rule as [ResumeStore.consume]: a leftover snapshot from this or a newer build must not
+ * relaunch. A background install ([ResumeSnapshot.reopen] false) never relaunches over another app.
+ */
 fun shouldRelaunchAfterUpdate(snapshot: ResumeSnapshot?, installedVersionCode: Long): Boolean =
-    snapshot != null && resumeAppliesAfterUpdate(snapshot, installedVersionCode)
+    snapshot != null && snapshot.reopen && resumeAppliesAfterUpdate(snapshot, installedVersionCode)
 
 /**
  * After a self-update the system kills the app and does not reopen it. On `MY_PACKAGE_REPLACED` this

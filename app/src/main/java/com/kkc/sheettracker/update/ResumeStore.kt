@@ -12,8 +12,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 
-/** Where the user was (top-level tab plus concrete route) when a self-update killed the app. */
-data class ResumeSnapshot(val fromVersionCode: Long, val tab: String, val route: String)
+/**
+ * Where the user was (top-level tab plus concrete route) when a self-update killed the app. [reopen]
+ * false (a background install) means the app is not relaunched after the update; the place is still
+ * restored when the user next opens it.
+ */
+data class ResumeSnapshot(val fromVersionCode: Long, val tab: String, val route: String, val reopen: Boolean = true)
 
 /**
  * The one version rule for a resume snapshot: it applies only when the installed build is newer than
@@ -34,6 +38,7 @@ class ResumeStore(private val file: File) {
             .put(KEY_FROM, s.fromVersionCode)
             .put(KEY_TAB, s.tab)
             .put(KEY_ROUTE, s.route)
+            .put(KEY_REOPEN, s.reopen)
         file.absoluteFile.parentFile?.mkdirs()
         val tmp = File(file.absoluteFile.parentFile, file.name + ".tmp")
         val source = tmp.toPath()
@@ -62,7 +67,8 @@ class ResumeStore(private val file: File) {
         if (!file.exists()) return null
         return try {
             val json = JSONObject(file.readText())
-            ResumeSnapshot(json.getLong(KEY_FROM), json.getString(KEY_TAB), json.getString(KEY_ROUTE))
+            // Files written before `reopen` existed always relaunched.
+            ResumeSnapshot(json.getLong(KEY_FROM), json.getString(KEY_TAB), json.getString(KEY_ROUTE), json.optBoolean(KEY_REOPEN, true))
         } catch (_: Exception) {
             null
         }
@@ -79,6 +85,7 @@ class ResumeStore(private val file: File) {
         private const val KEY_FROM = "fromVersionCode"
         private const val KEY_TAB = "tab"
         private const val KEY_ROUTE = "route"
+        private const val KEY_REOPEN = "reopen"
 
         fun forContext(context: Context): ResumeStore = ResumeStore(File(context.filesDir, FILE_NAME))
     }

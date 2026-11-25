@@ -28,6 +28,25 @@ class ResumeStoreTest {
     }
 
     @Test
+    fun reopenRoundTrips() {
+        val store = ResumeStore(storeFile())
+        store.write(ResumeSnapshot(90114L, "jobs", "jobs", reopen = false))
+        assertEquals(false, store.peek()?.reopen)
+    }
+
+    @Test
+    fun legacyFileWithoutReopenReadsTrue() {
+        storeFile().writeText("""{"fromVersionCode":1,"tab":"jobs","route":"jobs"}""")
+        assertEquals(true, ResumeStore(storeFile()).peek()?.reopen)
+    }
+
+    @Test
+    fun noRelaunchWhenReopenFalse() {
+        assertFalse(shouldRelaunchAfterUpdate(ResumeSnapshot(1L, "jobs", "jobs", reopen = false), 2L))
+        assertTrue(shouldRelaunchAfterUpdate(ResumeSnapshot(1L, "jobs", "jobs", reopen = true), 2L))
+    }
+
+    @Test
     fun consumeDiscardsWhenVersionNotAdvanced() {
         val store = ResumeStore(storeFile())
         store.write(ResumeSnapshot(90114L, "jobs", "job/530a"))
