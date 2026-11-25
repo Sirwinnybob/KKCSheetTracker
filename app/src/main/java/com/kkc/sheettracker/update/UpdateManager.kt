@@ -25,6 +25,7 @@ import com.kkc.sheettracker.logging.AppLog
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.ZonedDateTime
 import java.util.concurrent.ConcurrentHashMap
 
 data class ExternalApp(
@@ -384,9 +385,9 @@ class UpdateManager(
         fun currentSessionId(): Int? = session?.takeIf { it.first == current }?.second
     }
 
-    /** Current idle state, read right before the Sheet Tracker step of a General run. Set by MainActivity. */
+    /** Whether an update window is open now; read right before the Sheet Tracker step of a run. */
     @Volatile
-    internal var idleSnapshotProvider: (() -> IdleSnapshot)? = null
+    internal var inWindowProvider: () -> Boolean = { isInUpdateWindow(ZonedDateTime.now()) }
 
     /** Shared by manual Update All and auto runs: at most one install run at a time. */
     private val installGuard = InstallInFlightGuard()
@@ -401,9 +402,10 @@ class UpdateManager(
 
     /**
      * Called on the main thread every few seconds while the activity is started. Starts an unattended
-     * run when updates are pending and [shouldInstallNow] allows it; otherwise does nothing.
+     * run with the pending updates [mayAutoInstallStep] allows now ([inWindow]: an update window is open);
+     * otherwise does nothing.
      */
-    internal fun autoInstallTick(idle: IdleSnapshot) {
+    internal fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean) {
         val manual = updateAllQueue
         if (manual != null &&
             isStaleManualRun(manual.launched, manual.installStarting, stepCheckRunning, launchOnResume, activity.packageManager.canRequestPackageInstalls())
@@ -427,15 +429,15 @@ class UpdateManager(
             // A persistently failing install (signature mismatch, low storage, cancelled dialog) must not
             // retry on every return to the app: skip it until the scan interval passes or a newer version appears.
             val now = SystemClock.elapsedRealtime()
-            val steps = updateAllSteps(selfStep, externals).filter {
-                shouldRetryAfterFailure(failedAuto[it.packageName], it.targetVersionCode, now, UPDATE_RESCAN_INTERVAL_MS)
-            }
-            if (steps.isEmpty()) return
             val urgencyByPackage = HashMap<String, UpdateUrgency>()
             externals.forEach { urgencyByPackage[it.packageName] = it.urgency }
             if (selfStep != null) urgencyByPackage[selfStep.packageName] = pendingSelfUrgency ?: UpdateUrgency.GENERAL
-            val batch = batchUrgency(steps.map { urgencyByPackage[it.packageName] ?: UpdateUrgency.GENERAL })
-            if (!shouldInstallNow(batch, idle) || batch == null) return
+            fun urgencyOf(step: UpdateStep) = urgencyByPackage[step.packageName] ?: UpdateUrgency.GENERAL
+            val steps = updateAllSteps(selfStep, externals).filter {
+                shouldRetryAfterFailure(failedAuto[it.packageName], it.targetVersionCode, now, UPDATE_RESCAN_INTERVAL_MS) &&
+                    mayAutoInstallStep(urgencyOf(it), isSelf = it.packageName == activity.packageName, idle, inWindow)
+            }
+            val batch = batchUrgency(steps.map(::urgencyOf)) ?: return
             // Unattended: never open the "install unknown apps" settings screen.
             if (!activity.packageManager.canRequestPackageInstalls()) {
                 if (!permissionBlockLogged) {
@@ -541,7 +543,7 @@ class UpdateManager(
             return
         }
         // Companion installs may have taken minutes: flush again now (off the main thread) and, for
-        // General, make sure the tablet is still idle before the install replaces the process.
+        // General, make sure the update window is still open before the install replaces the process.
         Thread {
             val flushFailed = try {
                 PreInstallFlush.runAll()
@@ -551,9 +553,10 @@ class UpdateManager(
             }
             activity.runOnUiThread {
                 if (autoRun !== run || run.current != step) return@runOnUiThread
-                val idle = idleSnapshotProvider?.invoke()
-                if (!mayInstallSelfStep(run.urgency, flushFailed, idle)) {
-                    AppLog.w(TAG, "Sheet Tracker auto-install postponed (flush failed: $flushFailed, idle: $idle)")
+                val inWindow = inWindowProvider()
+                val selfUrgency = run.urgencyByPackage[step.packageName] ?: UpdateUrgency.GENERAL
+                if (!mayInstallSelfStep(selfUrgency, flushFailed, inWindow)) {
+                    AppLog.w(TAG, "Sheet Tracker auto-install postponed (flush failed: $flushFailed, in window: $inWindow)")
                     if (flushFailed.isNotEmpty()) logPostponed(run, listOf(step), flushFailed)
                     autoRetryAfterScan = true
                     endAutoRun(run)

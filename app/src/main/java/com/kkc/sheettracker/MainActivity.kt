@@ -105,6 +105,8 @@ import com.kkc.sheettracker.update.ResumeRequests
 import com.kkc.sheettracker.update.ResumeStore
 import com.kkc.sheettracker.update.SelfInstallInFlight
 import com.kkc.sheettracker.update.UpdateManager
+import com.kkc.sheettracker.update.WindowEntryDetector
+import com.kkc.sheettracker.update.isInUpdateWindow
 import com.kkc.sheettracker.update.hasPendingUpdateNotification
 import java.io.File
 import kotlinx.coroutines.delay
@@ -354,8 +356,8 @@ class MainActivity : ComponentActivity() {
         )
         idleActivityTracker = IdleActivityTracker(config = idlePowerSaveConfig)
         idleActivityTracker.start()
-        // Auto-install: Emergency goes on the next tick, General waits for idle (UpdateManager decides).
-        // The provider also lets a General run re-check idle right before the Sheet Tracker step.
+        // Auto-install (UpdateManager decides per update): Emergency goes on the next tick; Sheet Tracker
+        // General only inside an update window (break time); companion General waits for idle.
         val currentIdleSnapshot = {
             IdleSnapshot(
                 phase = idleActivityTracker.phase.value,
@@ -363,12 +365,15 @@ class MainActivity : ComponentActivity() {
                 msSinceInteraction = idleActivityTracker.msSinceInteraction()
             )
         }
-        updateManager.idleSnapshotProvider = currentIdleSnapshot
+        val windowEntry = WindowEntryDetector()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     delay(AUTO_INSTALL_TICK_MS)
-                    updateManager.autoInstallTick(currentIdleSnapshot())
+                    val inWindow = isInUpdateWindow(java.time.ZonedDateTime.now())
+                    // An APK published since the last 20-min scan should still go in this window.
+                    if (windowEntry.entered(inWindow)) updateManager.checkForUpdates(checkSelf = true)
+                    updateManager.autoInstallTick(currentIdleSnapshot(), inWindow)
                 }
             }
         }

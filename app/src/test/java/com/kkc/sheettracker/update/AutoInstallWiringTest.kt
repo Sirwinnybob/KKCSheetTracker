@@ -59,20 +59,20 @@ class AutoInstallWiringTest {
         assertTrue("non-interactive branch must come before the settings prompt", skip in permissionCheck until prompt)
         assertTrue("non-interactive branch must return", install.substring(skip, prompt).contains("return"))
 
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         assertTrue("tick never calls the settings prompt", !tick.contains("onRequestInstallPermission"))
         assertTrue("tick checks the permission itself", tick.contains("canRequestPackageInstalls()"))
     }
 
     @Test
     fun tickIsGuardedAndReleasesTheGuard() {
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         assertTrue(tick.contains("installGuard.tryStart()"))
         assertTrue("guard released in a finally when no run starts", tick.contains("finally"))
         assertTrue(tick.contains("installGuard.finish()"))
         assertTrue("never alongside a manual Update All run", tick.contains("updateAllQueue != null"))
         assertTrue(tick.contains("batchUrgency("))
-        assertTrue(tick.contains("shouldInstallNow("))
+        assertTrue("each step gated by its own rule", tick.contains("mayAutoInstallStep("))
         assertTrue("manual Update All refuses while an auto run is active", body(manager, "fun installAll()").contains("refuseWhileAutoRun()"))
         assertTrue(body(manager, "private fun refuseWhileAutoRun()").contains("autoRun == null"))
         assertTrue("manual Update All also takes the guard", body(manager, "fun installAll()").contains("installGuard.tryStart()"))
@@ -168,7 +168,7 @@ class AutoInstallWiringTest {
 
     @Test
     fun staleManualUpdateAllIsDroppedByTheTick() {
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         val stale = tick.indexOf("isStaleManualRun(")
         val drop = tick.indexOf("finishUpdateAll(null)")
         val gate = tick.indexOf("mayStartAutoRun(")
@@ -177,16 +177,24 @@ class AutoInstallWiringTest {
     }
 
     @Test
-    fun selfStepFlushesAgainAndRechecksIdleRightBeforeInstalling() {
+    fun selfStepFlushesAgainAndRechecksWindowRightBeforeInstalling() {
         val launch = body(manager, "private fun launchAutoStep(")
         val flush = launch.indexOf("PreInstallFlush.runAll()")
         val gate = launch.indexOf("mayInstallSelfStep(")
         val install = launch.lastIndexOf("installAutoStep(")
         assertTrue("fresh flush on a worker thread", flush >= 0 && launch.substring(0, flush).contains("Thread {"))
         assertTrue("gate after the flush, install after the gate", flush < gate && gate < install)
-        assertTrue("fresh idle snapshot", launch.contains("idleSnapshotProvider?.invoke()"))
+        assertTrue("fresh window check", launch.contains("inWindowProvider()"))
         assertTrue("postponed run retries after the next scan", launch.contains("autoRetryAfterScan = true"))
-        assertTrue(activity.contains("updateManager.idleSnapshotProvider = "))
+    }
+
+    @Test
+    fun activityTickPassesTheWindowAndRescansOnEntry() {
+        val tickCall = activity.indexOf("updateManager.autoInstallTick(")
+        assertTrue(tickCall >= 0)
+        val loop = activity.substring(activity.lastIndexOf("repeatOnLifecycle", tickCall), tickCall)
+        assertTrue("window from the schedule", loop.contains("isInUpdateWindow("))
+        assertTrue("rescan when a window opens", loop.contains(".entered(") && loop.contains("checkForUpdates(checkSelf = true)"))
     }
 
     @Test
@@ -201,7 +209,7 @@ class AutoInstallWiringTest {
 
     @Test
     fun failedVersionIsRetriedAtMostOncePerScanIntervalAndToastedOnce() {
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         assertTrue("tick skips recently failed versions", tick.contains("shouldRetryAfterFailure(") && tick.contains("UPDATE_RESCAN_INTERVAL_MS"))
         val failed = body(manager, "private fun autoStepFailed(")
         val first = failed.indexOf("isFirstAutoFailure(")
