@@ -770,6 +770,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // The background update worker leaves the window to this activity's own auto-install tick.
+        com.kkc.sheettracker.update.AppForeground.activityStarted = true
         supplyLiveClient?.start()
         CpuSpikeMonitor.setForeground(true)
         CpuSpikeMonitor.attachWindow(window)
@@ -788,6 +790,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        com.kkc.sheettracker.update.AppForeground.activityStarted = false
         CpuSpikeMonitor.setForeground(false)
         CpuSpikeMonitor.detachWindow()
         if (::syncthingSupervisor.isInitialized) {

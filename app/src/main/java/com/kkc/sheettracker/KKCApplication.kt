@@ -96,5 +96,7 @@ class KKCApplication : Application() {
         CpuSpikeMonitor.install(this)
         // Resume watching moves and mix changes left pending by an earlier process.
         applicationScope.launch { cncOperations.start() }
+        // Arm the next Sheet Tracker update window (also covers the first start after an update).
+        com.kkc.sheettracker.update.UpdateWindowScheduler.scheduleNext(this, includeCurrent = true)
     }
 }

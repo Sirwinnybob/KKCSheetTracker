@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: `adb shell am broadcast -a com.kkc.sheettracker.DEBUG_RUN_BACKGROUND_UPDATE -p com.kkc.sheettracker`
+             runs the background update worker now, ignoring the update windows. -->
+        <receiver
+            android:name=".update.DebugUpdateWindowReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.kkc.sheettracker.DEBUG_RUN_BACKGROUND_UPDATE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

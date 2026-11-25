@@ -39,6 +39,19 @@ class PackageInstallReceiver : BroadcastReceiver() {
 
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                if (intent.getBooleanExtra(EXTRA_BACKGROUND, false)) {
+                    // Background update: never pop the system confirm dialog over whatever app is in front.
+                    AppLog.w(TAG, "Background install of $targetPackage needs user confirmation; abandoning session $sessionId")
+                    try {
+                        context.packageManager.packageInstaller.abandonSession(sessionId)
+                    } catch (e: Exception) {
+                        AppLog.w(TAG, "Failed to abandon session $sessionId: ${e.message}")
+                    }
+                    SelfInstallInFlight.clear()
+                    ResumeStore.forContext(context).clear()
+                    BackgroundSelfUpdateWorker.logBackgroundFailure(context, "needs user confirmation")
+                    return
+                }
                 val confirmationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 } else {
@@ -69,6 +82,12 @@ class PackageInstallReceiver : BroadcastReceiver() {
             else -> {
                 val reason = if (statusMessage.isNotBlank()) statusMessage else "Status code $status"
                 AppLog.w(TAG, "Install failed for $targetPackage: $reason")
+                if (intent.getBooleanExtra(EXTRA_BACKGROUND, false)) {
+                    // The process survived, so no relaunch will consume the resume file.
+                    SelfInstallInFlight.clear()
+                    ResumeStore.forContext(context).clear()
+                    BackgroundSelfUpdateWorker.logBackgroundFailure(context, reason)
+                }
                 callback?.onInstallFailed(targetPackage, reason, sessionId)
             }
         }

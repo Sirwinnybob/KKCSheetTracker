@@ -1,0 +1,138 @@
+package com.kkc.sheettracker.update
+
+import android.content.Context
+import android.os.Build
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.kkc.sheettracker.BuildConfig
+import com.kkc.sheettracker.logging.AppLog
+import java.io.File
+import java.time.Instant
+import java.time.ZonedDateTime
+
+/**
+ * Installs a pending Sheet Tracker update during an update window while Sheet Tracker is not on screen
+ * (behind another app, screen off, or process dead). Sheet Tracker only, never companion apps. Never
+ * starts an activity: the resume file says `reopen = false`, and a session that would need the user's
+ * confirmation is abandoned by [PackageInstallReceiver]. Any skip or failure waits for the next window
+ * (no WorkManager retries).
+ */
+class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        try {
+            run(ignoreWindow = inputData.getBoolean(KEY_IGNORE_WINDOW, false))
+        } catch (t: Throwable) {
+            AppLog.e(TAG, "Background update failed", t)
+        }
+        return Result.success()
+    }
+
+    private fun run(ignoreWindow: Boolean) {
+        val context = applicationContext
+        backgroundPreCheck(
+            activityStarted = AppForeground.activityStarted,
+            selfInstallInFlight = SelfInstallInFlight.active,
+            inWindow = isInUpdateWindow(ZonedDateTime.now()),
+            ignoreWindow = ignoreWindow,
+        )?.let { skip ->
+            AppLog.d(TAG, "Background update skipped: $skip")
+            return
+        }
+        val feed = SelfUpdateFeed(context)
+        val updateDir = feed.updateDirectory(feed.selfPackageName, feed.isDebugBuild, cleanUpCustomPath = false)
+        if (updateDir == null) {
+            AppLog.w(TAG, "Background update: update folder not found")
+            return
+        }
+        val candidate = feed.newestCandidate(updateDir)
+        val apk = candidate.apk
+        if (apk == null) {
+            AppLog.d(TAG, "Background update: nothing newer")
+            return
+        }
+        val versionCode = feed.selfApkInfo(apk)?.versionCode
+        val urgency = candidate.urgency ?: UpdateUrgency.GENERAL
+        val log = InstallLogWriter(context, updateDir)
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            AppLog.w(TAG, "Background update skipped: install-unknown-apps permission not granted")
+            return
+        }
+        // Hooks exist only if the process was alive; a fresh process has nothing unsaved.
+        val flushFailed = PreInstallFlush.runAll()
+        if (flushFailed.isNotEmpty()) {
+            AppLog.w(TAG, "Background update postponed: flush failed for $flushFailed")
+            log.write(feed.selfPackageName, "postponed", versionCode, urgency, "flush failed: ${flushFailed.joinToString()}")
+            return
+        }
+        // The scan and flush may have taken a while: never start the install after the window closed.
+        if (!ignoreWindow && currentUpdateWindowEnd(ZonedDateTime.now()) == null) {
+            AppLog.d(TAG, "Background update skipped: window closed during preparation")
+            return
+        }
+        if (AppForeground.activityStarted) {
+            AppLog.d(TAG, "Background update skipped: app opened meanwhile")
+            return
+        }
+        SelfInstallInFlight.markStarted()
+        val resume = ResumeStore.forContext(context)
+        try {
+            resume.write(ResumeContext.snapshot(BuildConfig.VERSION_CODE.toLong()).copy(reopen = false))
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not write resume file; installing anyway: ${e.message}")
+        }
+        AppLog.d(TAG, "Background update: installing ${apk.name} ($urgency)")
+        val outcome = commitSilentInstall(
+            context, feed, apk, feed.selfPackageName,
+            interactive = false, background = true, onSessionCreated = {},
+        )
+        if (outcome is CommitOutcome.Failed) {
+            SelfInstallInFlight.clear()
+            resume.clear()
+            log.write(feed.selfPackageName, "failed", versionCode, urgency, outcome.message)
+        }
+        // Success replaces this process; nothing after the commit is guaranteed to run.
+    }
+
+    /** Same install-log location as [UpdateManager]: `<apps parent>/<tabletId>/install-log.ndjson`. */
+    private class InstallLogWriter(private val context: Context, updateDir: File?) {
+        private val appsDir = updateDir?.parentFile?.takeIf { it.name == SelfUpdateFeed.FEED_APPS_DIR }
+
+        fun write(packageName: String, result: String, versionCode: Long?, urgency: UpdateUrgency?, error: String?) {
+            val tabletId = context.getSharedPreferences(TRACKER_PREFS, Context.MODE_PRIVATE).getString("tablet_id", null)
+            appendInstallLog(appsDir, tabletId, formatInstallLogLine(Instant.now().toString(), packageName, result, versionCode, urgency, error))
+        }
+    }
+
+    companion object {
+        private const val TAG = "BackgroundSelfUpdate"
+        private const val UNIQUE_NAME = "background-self-update"
+        private const val TRACKER_PREFS = "kkc_tracker"
+        const val KEY_IGNORE_WINDOW = "ignoreWindow"
+
+        fun enqueue(context: Context, ignoreWindow: Boolean = false) {
+            val builder = OneTimeWorkRequestBuilder<BackgroundSelfUpdateWorker>()
+                .setInputData(workDataOf(KEY_IGNORE_WINDOW to ignoreWindow))
+            // Below Android 12 expedited work runs as a foreground service (needs a notification); a plain
+            // job is fine there.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.KEEP, builder.build())
+        }
+
+        /** Off the main thread: a background session failed after its commit (e.g. it needed the user's confirmation). */
+        internal fun logBackgroundFailure(context: Context, message: String) {
+            Thread {
+                val feed = SelfUpdateFeed(context)
+                val dir = feed.updateDirectory(feed.selfPackageName, feed.isDebugBuild, cleanUpCustomPath = false)
+                InstallLogWriter(context, dir).write(feed.selfPackageName, "failed", null, null, message)
+            }.apply { name = "InstallLog"; isDaemon = true }.start()
+        }
+    }
+}
