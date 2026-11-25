@@ -41,6 +41,7 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
         } catch (t: Throwable) {
             AppLog.e(TAG, "Background update failed", t)
         } finally {
+            CpuSpikeMonitor.endBackgroundWork()
             processInstallGuard.finish()
         }
         // A successful install replaces the process mid-run, so WorkManager runs this job once more on the
@@ -55,12 +56,11 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
             selfInstallInFlight = SelfInstallInFlight.active,
             inWindow = isInUpdateWindow(ZonedDateTime.now()),
             ignoreWindow = ignoreWindow,
+            windowHandled = UpdateWindowScheduler.isCurrentWindowHandled(context),
         )?.let { skip ->
             AppLog.d(TAG, "Background update skipped: $skip")
             return
         }
-        // This window is now handled: a process start later in it (e.g. after this install) must not re-arm it.
-        UpdateWindowScheduler.markCurrentWindowHandled(context)
         // The APK copy + hash below is real CPU; label it so spike reports don't read as foreground UI work.
         CpuSpikeMonitor.noteBackgroundWork("background-self-update")
         val feed = SelfUpdateFeed(context)
@@ -73,6 +73,8 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
         val apk = candidate.apk
         if (apk == null) {
             AppLog.d(TAG, "Background update: nothing newer")
+            // Feed read: later process starts in this window need not re-arm it.
+            UpdateWindowScheduler.markCurrentWindowHandled(context)
             return
         }
         val versionCode = feed.selfApkInfo(apk)?.versionCode
@@ -98,6 +100,9 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
             AppLog.d(TAG, "Background update skipped: app opened or a self install started meanwhile")
             return
         }
+        // Marked before the commit, which replaces this process: the restart must not re-arm this window, and a
+        // failed attempt also waits for the next window.
+        UpdateWindowScheduler.markCurrentWindowHandled(context)
         SelfInstallInFlight.markStarted()
         val resume = ResumeStore.forContext(context)
         try {
@@ -156,7 +161,7 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
             urgency: UpdateUrgency?,
             onDone: () -> Unit,
         ) {
-            Thread {
+            val thread = Thread {
                 try {
                     val feed = SelfUpdateFeed(context)
                     val dir = feed.updateDirectory(feed.selfPackageName, feed.isDebugBuild, cleanUpCustomPath = false)
@@ -166,7 +171,13 @@ class BackgroundSelfUpdateWorker(context: Context, params: WorkerParameters) : C
                 } finally {
                     onDone()
                 }
-            }.apply { name = "InstallLog"; isDaemon = true }.start()
+            }.apply { name = "InstallLog"; isDaemon = true }
+            try {
+                thread.start()
+            } catch (t: Throwable) {
+                AppLog.w(TAG, "Could not start the install-log writer: ${t.message}")
+                onDone()
+            }
         }
     }
 }

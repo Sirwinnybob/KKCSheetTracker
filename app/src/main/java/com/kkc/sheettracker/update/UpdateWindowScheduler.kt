@@ -21,16 +21,25 @@ object UpdateWindowScheduler {
 
     /** Every process start: arms the current window only if nothing handled it yet ([includeCurrentWindowOnStart]). */
     fun scheduleOnProcessStart(context: Context) {
-        val handled = try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getLong(KEY_HANDLED_WINDOW_START, -1L).takeIf { it >= 0 }
-        } catch (t: Throwable) {
-            null
-        }
-        scheduleNext(context, includeCurrent = includeCurrentWindowOnStart(ZonedDateTime.now(), handled))
+        scheduleNext(context, includeCurrent = includeCurrentWindowOnStart(ZonedDateTime.now(), handledWindowStartMs(context)))
     }
 
-    /** The alarm fired or the worker ran inside the current window: later process starts must not re-arm it. */
+    private fun handledWindowStartMs(context: Context): Long? = try {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_HANDLED_WINDOW_START, -1L).takeIf { it >= 0 }
+    } catch (t: Throwable) {
+        null
+    }
+
+    /** A worker already read the feed in the window open now. */
+    fun isCurrentWindowHandled(context: Context): Boolean {
+        val start = currentUpdateWindowStart(ZonedDateTime.now()) ?: return false
+        return start.toInstant().toEpochMilli() == handledWindowStartMs(context)
+    }
+
+    /**
+     * The worker read the feed in the current window (found nothing newer, or is about to commit): later
+     * process starts must not re-arm it. Skips and errors before that leave it open for a retry.
+     */
     fun markCurrentWindowHandled(context: Context) {
         val start = currentUpdateWindowStart(ZonedDateTime.now()) ?: return
         try {

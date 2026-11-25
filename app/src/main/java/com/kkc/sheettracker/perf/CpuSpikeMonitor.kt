@@ -114,9 +114,33 @@ object CpuSpikeMonitor {
      * The next [setForeground] and navigation update (when the activity opens) overwrite both.
      */
     fun noteBackgroundWork(task: String) {
+        synchronized(this) {
+            if (navBeforeBackgroundWork == null) navBeforeBackgroundWork = contextSnapshot
+        }
         foreground = false
         updateNavigationContext(currentTab = "background", currentRoute = task, activeJobFolderName = null)
     }
+
+    /**
+     * Puts back the tab/route that [noteBackgroundWork] replaced. The nav host only reports a route when it
+     * changes, so a stopped activity reopened on the same screen would otherwise keep the "background" label.
+     * [foreground] is left alone: the activity's start/stop owns it. No-op without a matching start.
+     */
+    fun endBackgroundWork() {
+        synchronized(this) {
+            val before = navBeforeBackgroundWork ?: return
+            navBeforeBackgroundWork = null
+            if (contextSnapshot.currentTab == "background") {
+                contextSnapshot = contextSnapshot.copy(
+                    currentTab = before.currentTab,
+                    currentRoute = before.currentRoute,
+                    activeJobFolderName = before.activeJobFolderName,
+                )
+            }
+        }
+    }
+
+    private var navBeforeBackgroundWork: CpuSpikeContext? = null
 
     /** Call for every touch/key event so "the user is idle" is known precisely. */
     fun noteUserInput() {

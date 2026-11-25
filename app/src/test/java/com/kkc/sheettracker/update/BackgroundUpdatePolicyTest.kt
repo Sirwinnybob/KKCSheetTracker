@@ -22,6 +22,15 @@ class BackgroundUpdatePolicyTest {
     }
 
     @Test
+    fun windowAlreadyHandledSkips() {
+        assertEquals(
+            BackgroundSkip.WINDOW_HANDLED,
+            backgroundPreCheck(activityStarted = false, selfInstallInFlight = false, inWindow = true, ignoreWindow = false, windowHandled = true),
+        )
+        assertNull("debug trigger ignores windows", backgroundPreCheck(activityStarted = false, selfInstallInFlight = false, inWindow = true, ignoreWindow = true, windowHandled = true))
+    }
+
+    @Test
     fun ignoreWindowProceeds() {
         assertNull(backgroundPreCheck(activityStarted = false, selfInstallInFlight = false, inWindow = false, ignoreWindow = true))
     }

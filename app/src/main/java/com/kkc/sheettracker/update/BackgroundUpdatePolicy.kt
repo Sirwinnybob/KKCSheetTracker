@@ -14,6 +14,8 @@ internal enum class BackgroundSkip {
     INSTALL_IN_FLIGHT,
     /** The alarm fired late (e.g. Doze) and the window has closed: wait for the next one. */
     OUTSIDE_WINDOW,
+    /** A run already read the feed in this window (an extra alarm after a process start): nothing to do. */
+    WINDOW_HANDLED,
 }
 
 /** What [PackageInstallReceiver] does with a background (worker) session's status. */
@@ -46,9 +48,12 @@ internal fun backgroundPreCheck(
     selfInstallInFlight: Boolean,
     inWindow: Boolean,
     ignoreWindow: Boolean,
+    windowHandled: Boolean = false,
 ): BackgroundSkip? = when {
     activityStarted -> BackgroundSkip.ACTIVITY_STARTED
     selfInstallInFlight -> BackgroundSkip.INSTALL_IN_FLIGHT
-    !inWindow && !ignoreWindow -> BackgroundSkip.OUTSIDE_WINDOW
+    ignoreWindow -> null
+    !inWindow -> BackgroundSkip.OUTSIDE_WINDOW
+    windowHandled -> BackgroundSkip.WINDOW_HANDLED
     else -> null
 }

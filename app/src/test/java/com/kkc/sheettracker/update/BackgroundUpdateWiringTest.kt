@@ -124,9 +124,15 @@ class BackgroundUpdateWiringTest {
         val app = src("com/kkc/sheettracker/KKCApplication.kt")
         assertTrue(app.contains("UpdateWindowScheduler.scheduleOnProcessStart(this)"))
         assertTrue(src("com/kkc/sheettracker/update/UpdateWindowScheduler.kt").contains("includeCurrentWindowOnStart("))
-        assertTrue("alarm marks its window handled", src("com/kkc/sheettracker/update/UpdateWindowReceiver.kt").contains("markCurrentWindowHandled(context)"))
+        assertFalse(
+            "the alarm alone does not handle a window (the worker may skip it)",
+            src("com/kkc/sheettracker/update/UpdateWindowReceiver.kt").contains("markCurrentWindowHandled(")
+        )
         val worker = src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt")
-        assertTrue("worker marks its window handled", worker.contains("markCurrentWindowHandled("))
+        assertTrue("worker skips a window it already handled", worker.contains("windowHandled = UpdateWindowScheduler.isCurrentWindowHandled(context)"))
+        val firstMark = worker.indexOf("markCurrentWindowHandled(")
+        assertTrue("marked only once the feed was read", firstMark > worker.indexOf("feed.newestCandidate("))
+        assertTrue("and before the commit that replaces the process", worker.lastIndexOf("markCurrentWindowHandled(") < worker.indexOf("commitSilentInstall("))
     }
 
     @Test
@@ -152,6 +158,8 @@ class BackgroundUpdateWiringTest {
         val worker = src("com/kkc/sheettracker/update/BackgroundSelfUpdateWorker.kt")
         assertTrue(worker.indexOf("CpuSpikeMonitor.noteBackgroundWork(") in 0 until worker.indexOf("feed.newestCandidate("))
         assertTrue(SourceFiles.mainSource("com/kkc/sheettracker/perf/CpuSpikeMonitor.kt").readText().contains("fun noteBackgroundWork("))
+        val doWork = worker.substring(worker.indexOf("override suspend fun doWork()"), worker.indexOf("private fun run("))
+        assertTrue("label is undone when the run ends", doWork.contains("CpuSpikeMonitor.endBackgroundWork()"))
     }
 
     @Test

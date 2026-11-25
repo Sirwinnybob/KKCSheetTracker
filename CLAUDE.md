@@ -144,8 +144,10 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
   Worker skips below Android 12 (no silent install) and shares `processInstallGuard` with every `UpdateManager`, so
   in-app and background runs never overlap. After a no-relaunch update `AppUpdatedReceiver` restarts the clock-in
   notification service itself (`shouldRestartClockInAfterUpdate`). Process starts (app, boot, time/zone change)
-  use `UpdateWindowScheduler.scheduleOnProcessStart`: the current window is re-armed only if no alarm/worker
-  handled it yet (`update_windows` prefs `handled_window_start_ms`, `includeCurrentWindowOnStart`). Background
+  use `UpdateWindowScheduler.scheduleOnProcessStart`: the current window is re-armed only if no worker handled it
+  yet (`update_windows` prefs `handled_window_start_ms`, `includeCurrentWindowOnStart`). Only the worker marks a
+  window handled, once it has read the feed (nothing newer, or right before committing); skips and errors before
+  that leave the window open for a retry, and a worker in an already-handled window exits (`WINDOW_HANDLED`). Background
   failure lines carry `versionCode`/`urgency` (session extras) and are written under `goAsync()`. A launch from
   Hours Tracker's navbar copy skips the resume replay (`resumeToReplay`). The worker calls
   `CpuSpikeMonitor.noteBackgroundWork` so its copy+hash isn't reported as foreground UI work.

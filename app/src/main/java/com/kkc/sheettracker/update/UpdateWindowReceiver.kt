@@ -12,8 +12,8 @@ class UpdateWindowReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             UpdateWindowScheduler.ACTION_UPDATE_WINDOW -> {
-                // Fired inside a window: the next alarm must be for a later window, not this one again.
-                UpdateWindowScheduler.markCurrentWindowHandled(context)
+                // Fired inside a window: the next alarm must be for a later window, not this one again. The
+                // window counts as handled only once the worker has read the feed (it may skip it).
                 UpdateWindowScheduler.scheduleNext(context, includeCurrent = false)
                 BackgroundSelfUpdateWorker.enqueue(context)
             }
