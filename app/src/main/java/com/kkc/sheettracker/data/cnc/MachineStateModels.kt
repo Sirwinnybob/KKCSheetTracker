@@ -13,6 +13,22 @@ data class MachineState(
      * Null when the CNC couldn't read them or the service predates the field.
      */
     val maestroLoadedPrograms: List<String>? = null,
+    val spoilboard: SpoilboardAlert? = null,
+)
+
+enum class SpoilboardStatus { ACTIVE, FIXED }
+
+data class SpoilboardAlert(
+    val id: String,
+    val status: SpoilboardStatus,
+    val program: String,
+    val fixable: Boolean,
+    val stillTooDeep: Boolean,
+    val deepestPast: Double?,
+    val unit: String?,
+    val subprogramLineCount: Int,
+    val boreLineCount: Int = 0,
+    val boreFixDepth: Double? = null,
 )
 
 data class LoadedProgram(

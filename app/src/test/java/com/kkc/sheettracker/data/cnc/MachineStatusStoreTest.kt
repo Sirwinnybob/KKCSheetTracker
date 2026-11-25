@@ -77,6 +77,17 @@ class MachineStatusStoreTest {
         advanceTimeBy(5_000); runCurrent(); assertTrue(store.status.value is MachineStatus.Live)
         handle.close()
     }
+    @Test fun refreshPublishesAnAnsweredSpoilboardAlertWithoutWaitingForTheNextPoll() = runTest {
+        val alert = SpoilboardAlert("w1", SpoilboardStatus.ACTIVE, "R1", true, false, 0.01, "in", 0)
+        var response = loaded.copy(spoilboard = alert)
+        val store = MachineStatusStore(MachineStateSource { Result.success(response) }, backgroundScope, { testScheduler.currentTime })
+        val lease = store.acquire(); runCurrent()
+        assertEquals(SpoilboardStatus.ACTIVE, (store.status.value as MachineStatus.Live).spoilboard?.status)
+        response = loaded.copy(spoilboard = alert.copy(status = SpoilboardStatus.FIXED))
+        store.requestRefresh(); runCurrent()
+        assertEquals(SpoilboardStatus.FIXED, (store.status.value as MachineStatus.Live).spoilboard?.status)
+        lease.close()
+    }
     @Test fun successResetsDeadlineAndLogsAvailabilityTransitionsOnly() = runTest {
         val transitions = mutableListOf<Boolean>()
         var response = Result.success(loaded)

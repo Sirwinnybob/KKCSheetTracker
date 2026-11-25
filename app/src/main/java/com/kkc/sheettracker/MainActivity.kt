@@ -79,6 +79,7 @@ import com.kkc.sheettracker.navigation.WorkMode
 import com.kkc.sheettracker.onboarding.OnboardingStep
 import com.kkc.sheettracker.onboarding.PermissionFlowController
 import com.kkc.sheettracker.onboarding.PermissionSnapshot
+import com.kkc.sheettracker.ui.cnc.SpoilboardAlerts
 import com.kkc.sheettracker.sync.DataStoreSyncthingPreferencesStore
 import com.kkc.sheettracker.sync.SyncthingInstallResolver
 import com.kkc.sheettracker.sync.SyncthingIntentConfig
@@ -493,6 +494,9 @@ class MainActivity : ComponentActivity() {
 
             KKCTheme(darkTheme = isDarkTheme, themeTokens = themeCatalog.activeTheme.tokens) {
                 PersistentNavigationBarHider()
+                if (appStateStore.machineStatusEnabled) {
+                    SpoilboardAlerts(workMode, tabletId, readOnly = isViewOnlyMode)
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

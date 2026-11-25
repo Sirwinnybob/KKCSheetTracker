@@ -260,7 +260,8 @@ fun SettingsScreen(
                             tabletId = tabletId,
                             onTabletIdChanged = onTabletIdChanged,
                             basePath = basePath,
-                            onBasePathChanged = onBasePathChanged
+                            onBasePathChanged = onBasePathChanged,
+                            uiPreferencesStore = uiPreferencesStore,
                         )
                         SettingsSection.SYNC_NETWORK -> SyncNetworkPane(
                             syncthingApiKey = syncthingApiKey,

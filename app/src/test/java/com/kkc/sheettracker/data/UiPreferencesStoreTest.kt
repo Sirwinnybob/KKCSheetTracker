@@ -148,4 +148,27 @@ class UiPreferencesStoreTest {
         stop()
         verify(prefs).unregisterOnSharedPreferenceChangeListener(listener.firstValue)
     }
+
+    @Test
+    fun spoilboardAlarmDefaultsToAudibleAndSharesMuteAcrossLocalReaders() {
+        val settings = UiPreferencesStore(context)
+        val alertHost = UiPreferencesStore(context)
+        assertFalse(alertHost.isSpoilboardAlarmMuted())
+        val seen = mutableListOf<Boolean>()
+        val stop = alertHost.observeSpoilboardAlarmMuted { seen += it }
+        val listener = argumentCaptor<SharedPreferences.OnSharedPreferenceChangeListener>()
+        verify(prefs).registerOnSharedPreferenceChangeListener(listener.capture())
+
+        settings.setSpoilboardAlarmMuted(true)
+        listener.firstValue.onSharedPreferenceChanged(prefs, "spoilboard_alarm_muted")
+        listener.firstValue.onSharedPreferenceChanged(prefs, "low_end_mode")
+        assertTrue(UiPreferencesStore(context).isSpoilboardAlarmMuted())
+        assertEquals(listOf(true), seen)
+
+        settings.setSpoilboardAlarmMuted(false)
+        listener.firstValue.onSharedPreferenceChanged(prefs, "spoilboard_alarm_muted")
+        assertEquals(listOf(true, false), seen)
+        stop()
+        verify(prefs).unregisterOnSharedPreferenceChangeListener(listener.firstValue)
+    }
 }

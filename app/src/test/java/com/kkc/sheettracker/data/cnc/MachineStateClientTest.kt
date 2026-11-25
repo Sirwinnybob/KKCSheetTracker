@@ -60,6 +60,7 @@ class MachineStateClientTest {
             val state = runBlocking { client.fetch().getOrThrow() }
             assertNull(state.currentProgram)
             assertNull(state.lastProgram)
+            assertNull(state.spoilboard)
         }
     }
     @Test fun extraAndMalformedOptionalFieldsAreIgnored() = withServer { server, client ->
@@ -104,6 +105,24 @@ class MachineStateClientTest {
             work.cancelAndJoin()
         }
         assertTrue(cancelled.await(3, TimeUnit.SECONDS))
+    }
+
+    @Test fun parsesActiveAndFixedSpoilboardAlerts() = withServer { server, client ->
+        server.enqueue(MockResponse().setBody("""{"ok":true,"spoilboard":{"id":"w1","status":"active","program":"R1","fixable":true,"deepestPast":0.12,"unit":"in","boreLineCount":2,"boreFixDepth":0.01}}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"spoilboard":{"id":"w1","status":"fixed","program":"R1","stillTooDeep":true}}"""))
+        val alert = runBlocking { client.fetch().getOrThrow().spoilboard }!!
+        assertEquals("w1", alert.id)
+        assertEquals("R1", alert.program)
+        assertEquals(0.12, alert.deepestPast!!, 0.00001)
+        assertEquals(2, alert.boreLineCount)
+        assertEquals(0.01, alert.boreFixDepth!!, 0.00001)
+        assertTrue(alert.fixable)
+        assertEquals(SpoilboardStatus.ACTIVE, alert.status)
+        val fixed = runBlocking { client.fetch().getOrThrow().spoilboard }!!
+        assertEquals(SpoilboardStatus.FIXED, fixed.status)
+        assertTrue(fixed.stillTooDeep)
+        assertEquals(0, fixed.boreLineCount)
+        assertNull(fixed.boreFixDepth)
     }
 }
 

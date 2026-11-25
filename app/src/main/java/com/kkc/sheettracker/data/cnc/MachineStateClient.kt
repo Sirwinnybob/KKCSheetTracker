@@ -52,6 +52,24 @@ private fun JsonObject.text(key: String): String? = get(key)?.takeIf {
 private fun JsonObject.boolean(key: String): Boolean? = get(key)?.takeIf {
     it.isJsonPrimitive && it.asJsonPrimitive.isBoolean
 }?.asBoolean
+private fun JsonObject.number(key: String): JsonElement? =
+    get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+
+private fun JsonObject.parseSpoilboard(): SpoilboardAlert? {
+    val id = text("id") ?: return null
+    val program = text("program") ?: return null
+    val status = when (text("status")) {
+        "active" -> SpoilboardStatus.ACTIVE
+        "fixed" -> SpoilboardStatus.FIXED
+        else -> return null
+    }
+    val deepestPast = number("deepestPast")?.asString?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+    val subprogramLineCount = number("subprogramLineCount")?.asString?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val boreLineCount = number("boreLineCount")?.asString?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val boreFixDepth = number("boreFixDepth")?.asString?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+    return SpoilboardAlert(id, status, program, boolean("fixable") == true,
+        boolean("stillTooDeep") == true, deepestPast, text("unit"), subprogramLineCount, boreLineCount, boreFixDepth)
+}
 
 private fun parseMachineState(body: String): MachineState {
     val root = JsonParser.parseString(body).objectOrNull()
@@ -79,6 +97,6 @@ private fun parseMachineState(body: String): MachineState {
     }
     return MachineState(root.text("asOf"), root.text("reportDate"), root.boolean("haveReport"),
         root.text("state"), if (root.has("displayProducing")) root.boolean("displayProducing") else root.boolean("producing"), loaded, finished,
-        maestroLoaded)
+        maestroLoaded, root.get("spoilboard").objectOrNull()?.parseSpoilboard())
 }
 

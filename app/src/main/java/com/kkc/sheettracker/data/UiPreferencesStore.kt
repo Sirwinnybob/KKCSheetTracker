@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.kkc.sheettracker.data.models.SupplyCategory
 
+private const val SPOILBOARD_ALARM_MUTED = "spoilboard_alarm_muted"
+
 /**
  * Persists lightweight UI preferences (e.g. board vs list view per screen)
  * using the same "kkc_tracker" SharedPreferences file as the rest of the app.
@@ -12,6 +14,20 @@ class UiPreferencesStore(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("kkc_tracker", Context.MODE_PRIVATE)
+
+    fun isSpoilboardAlarmMuted(): Boolean =
+        prefs.getBoolean(SPOILBOARD_ALARM_MUTED, false)
+
+    fun setSpoilboardAlarmMuted(muted: Boolean) =
+        prefs.edit().putBoolean(SPOILBOARD_ALARM_MUTED, muted).apply()
+
+    fun observeSpoilboardAlarmMuted(onChange: (Boolean) -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SPOILBOARD_ALARM_MUTED) onChange(isSpoilboardAlarmMuted())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     fun getBoardView(screen: String): Boolean =
         prefs.getBoolean("board_view_$screen", false)

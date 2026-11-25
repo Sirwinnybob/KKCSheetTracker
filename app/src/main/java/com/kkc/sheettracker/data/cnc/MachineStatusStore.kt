@@ -1,6 +1,7 @@
 package com.kkc.sheettracker.data.cnc
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +20,7 @@ sealed interface MachineStatus {
         val reportDate: String? = null,
         val producing: Boolean? = null,
         val state: String? = null,
+        val spoilboard: SpoilboardAlert? = null,
     ) : MachineStatus
 }
 
@@ -32,6 +34,7 @@ class MachineStatusStore(
 ) {
     private val lock = Any()
     private val fetchMutex = Mutex()
+    private val refresh = Channel<Unit>(Channel.CONFLATED)
     private val mutableStatus = MutableStateFlow<MachineStatus>(MachineStatus.Unavailable)
     val status: StateFlow<MachineStatus> = mutableStatus.asStateFlow()
     private var observers = 0
@@ -39,6 +42,10 @@ class MachineStatusStore(
     private var lastSuccessMs: Long? = null
     private var pollJob: Job? = null
     private var expiryJob: Job? = null
+
+    fun requestRefresh() {
+        refresh.trySend(Unit)
+    }
 
     fun acquire(): AutoCloseable {
         synchronized(lock) {
@@ -82,14 +89,16 @@ class MachineStatusStore(
                     lastSuccessMs = elapsedRealtimeMs()
                     publish(MachineStatus.Live(snapshot.currentProgram,
                         snapshot.lastProgram.takeUnless { snapshot.haveReport == false },
-                        snapshot.asOf, snapshot.reportDate, snapshot.producing, snapshot.state))
+                        snapshot.asOf, snapshot.reportDate, snapshot.producing, snapshot.state, snapshot.spoilboard))
                     armExpiry(expected)
                 }
                 expireIfNeeded()
             }
             val elapsed = (elapsedRealtimeMs() - started).coerceAtLeast(0L)
             val slots = maxOf(1L, (elapsed + MACHINE_POLL_INTERVAL_MS - 1) / MACHINE_POLL_INTERVAL_MS)
-            delay((slots * MACHINE_POLL_INTERVAL_MS - elapsed).coerceAtLeast(0L))
+            withTimeoutOrNull((slots * MACHINE_POLL_INTERVAL_MS - elapsed).coerceAtLeast(0L)) {
+                refresh.receive()
+            }
         }
     }
 
