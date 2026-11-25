@@ -20,6 +20,12 @@ class PackageInstallReceiver : BroadcastReceiver() {
         private const val TAG = "PackageInstallReceiver"
         const val ACTION_INSTALL_STATUS = "com.kkc.sheettracker.ACTION_INSTALL_STATUS"
         const val EXTRA_TARGET_PACKAGE_NAME = "com.kkc.sheettracker.EXTRA_TARGET_PACKAGE_NAME"
+        /** True on sessions committed by the background update worker (no activity to show a confirm dialog). */
+        const val EXTRA_BACKGROUND = "com.kkc.sheettracker.EXTRA_BACKGROUND"
+        /** Version code of the APK the session installs (-1 when unknown). */
+        const val EXTRA_VERSION_CODE = "com.kkc.sheettracker.EXTRA_VERSION_CODE"
+        /** [UpdateUrgency] name; set only by callers that know it (the background worker). */
+        const val EXTRA_URGENCY = "com.kkc.sheettracker.EXTRA_URGENCY"
 
         @Volatile
         var callback: PackageInstallCallback? = null
@@ -34,6 +40,16 @@ class PackageInstallReceiver : BroadcastReceiver() {
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NO_SESSION_ID)
 
         AppLog.d(TAG, "Install callback: status=$status ($statusMessage), package=$targetPackage, session=$sessionId")
+
+        // Sessions of the background update worker never reach the activity's callback: a stopped
+        // UpdateManager would toast over whatever app is in front and log the failure a second time.
+        val background = intent.getBooleanExtra(EXTRA_BACKGROUND, false)
+        if (background) {
+            val versionCode = versionCodeFromExtra(intent.getLongExtra(EXTRA_VERSION_CODE, -1L))
+            val urgency = urgencyFromExtra(intent.getStringExtra(EXTRA_URGENCY))
+            onBackgroundResult(context, status, statusMessage, targetPackage, sessionId, versionCode, urgency)
+            return
+        }
 
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -70,6 +86,49 @@ class PackageInstallReceiver : BroadcastReceiver() {
                 callback?.onInstallFailed(targetPackage, reason, sessionId)
             }
         }
+    }
+
+    /** A background (worker) session: no activity, no confirm dialog, one install-log line per failure. */
+    private fun onBackgroundResult(
+        context: Context,
+        status: Int,
+        statusMessage: String,
+        targetPackage: String,
+        sessionId: Int,
+        versionCode: Long?,
+        urgency: UpdateUrgency?,
+    ) {
+        when (backgroundResultAction(status, InstallSessions.wasAbandoned(sessionId))) {
+            BackgroundResultAction.LOG_SUCCESS -> AppLog.d(TAG, "Background install succeeded for $targetPackage")
+            BackgroundResultAction.ABANDON_AND_FAIL -> {
+                // Never pop the system confirm dialog over whatever app is in front.
+                AppLog.w(TAG, "Background install of $targetPackage needs user confirmation; abandoning session $sessionId")
+                // Recorded first: the abandon sends back a late ABORTED result, which must not count again.
+                InstallSessions.noteAbandoned(sessionId)
+                try {
+                    context.packageManager.packageInstaller.abandonSession(sessionId)
+                } catch (e: Exception) {
+                    AppLog.w(TAG, "Failed to abandon session $sessionId: ${e.message}")
+                }
+                backgroundInstallFailed(context, "needs user confirmation", versionCode, urgency)
+            }
+            BackgroundResultAction.IGNORE ->
+                AppLog.d(TAG, "Ignoring result of abandoned background session $sessionId: $statusMessage")
+            BackgroundResultAction.FAIL -> {
+                val reason = if (statusMessage.isNotBlank()) statusMessage else "Status code $status"
+                AppLog.w(TAG, "Background install failed for $targetPackage: $reason")
+                backgroundInstallFailed(context, reason, versionCode, urgency)
+            }
+        }
+    }
+
+    /** The process survived, so no relaunch will consume the resume file. */
+    private fun backgroundInstallFailed(context: Context, reason: String, versionCode: Long?, urgency: UpdateUrgency?) {
+        SelfInstallInFlight.clear()
+        ResumeStore.forContext(context).clear()
+        // The log line is written on a worker thread; keep this broadcast (and so the process) alive until it is.
+        val pending = goAsync()
+        BackgroundSelfUpdateWorker.logBackgroundFailure(context, reason, versionCode, urgency) { pending.finish() }
     }
 }
 

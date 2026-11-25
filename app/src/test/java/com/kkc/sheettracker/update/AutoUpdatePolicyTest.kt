@@ -19,23 +19,14 @@ class AutoUpdatePolicyTest {
     ) = IdleSnapshot(phase, idleSaveEnabled, msSinceInteraction)
 
     @Test
-    fun emergencyInstallsWhileActive() {
-        assertTrue(shouldInstallNow(UpdateUrgency.EMERGENCY, snapshot(IdlePhase.ACTIVE)))
+    fun companionGeneralWaitsWhileActive() {
+        assertFalse(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = false, snapshot(IdlePhase.ACTIVE), inWindow = false))
     }
 
     @Test
-    fun generalWaitsWhileActive() {
-        assertFalse(shouldInstallNow(UpdateUrgency.GENERAL, snapshot(IdlePhase.ACTIVE)))
-    }
-
-    @Test
-    fun generalInstallsWhenDimmed() {
-        assertTrue(shouldInstallNow(UpdateUrgency.GENERAL, snapshot(IdlePhase.DIMMED)))
-    }
-
-    @Test
-    fun generalInstallsWhenSyncPaused() {
-        assertTrue(shouldInstallNow(UpdateUrgency.GENERAL, snapshot(IdlePhase.SYNC_PAUSED)))
+    fun companionGeneralInstallsWhenDimmedOrSyncPaused() {
+        assertTrue(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = false, snapshot(IdlePhase.DIMMED), inWindow = false))
+        assertTrue(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = false, snapshot(IdlePhase.SYNC_PAUSED), inWindow = false))
     }
 
     @Test
@@ -43,8 +34,8 @@ class AutoUpdatePolicyTest {
         val justUnder = snapshot(idleSaveEnabled = false, msSinceInteraction = 299_000L)
         val atLimit = snapshot(idleSaveEnabled = false, msSinceInteraction = 300_000L)
         assertEquals(300_000L, IDLE_FALLBACK_MS)
-        assertFalse(shouldInstallNow(UpdateUrgency.GENERAL, justUnder))
-        assertTrue(shouldInstallNow(UpdateUrgency.GENERAL, atLimit))
+        assertFalse(isIdleForUpdate(justUnder))
+        assertTrue(isIdleForUpdate(atLimit))
     }
 
     @Test
@@ -54,8 +45,33 @@ class AutoUpdatePolicyTest {
     }
 
     @Test
-    fun nullBatchNeverInstalls() {
-        assertFalse(shouldInstallNow(null, snapshot(IdlePhase.SYNC_PAUSED, msSinceInteraction = 999_999L)))
+    fun selfGeneralInstallsInWindowEvenWhileTouched() {
+        assertTrue(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = true, snapshot(IdlePhase.ACTIVE), inWindow = true))
+    }
+
+    @Test
+    fun selfGeneralWaitsOutsideWindowEvenWhenIdle() {
+        val longIdle = snapshot(IdlePhase.SYNC_PAUSED, msSinceInteraction = 999_999L)
+        assertFalse(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = true, longIdle, inWindow = false))
+    }
+
+    @Test
+    fun companionGeneralKeepsIdleRuleInWindow() {
+        assertFalse(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = false, snapshot(IdlePhase.ACTIVE), inWindow = true))
+        assertTrue(mayAutoInstallStep(UpdateUrgency.GENERAL, isSelf = false, snapshot(IdlePhase.DIMMED), inWindow = false))
+    }
+
+    @Test
+    fun emergencyAlwaysInstalls() {
+        assertTrue(mayAutoInstallStep(UpdateUrgency.EMERGENCY, isSelf = true, snapshot(IdlePhase.ACTIVE), inWindow = false))
+        assertTrue(mayAutoInstallStep(UpdateUrgency.EMERGENCY, isSelf = false, snapshot(IdlePhase.ACTIVE), inWindow = false))
+    }
+
+    @Test
+    fun windowEntryFiresOncePerWindow() {
+        val detector = WindowEntryDetector()
+        val results = listOf(false, true, true, false, true).map { detector.entered(it) }
+        assertEquals(listOf(false, true, false, false, true), results)
     }
 
     @Test
@@ -140,16 +156,11 @@ class AutoUpdatePolicyTest {
     }
 
     @Test
-    fun generalSelfStepNeedsACleanFlushAndAFreshIdleTablet() {
-        val idle = snapshot(phase = IdlePhase.DIMMED)
-        assertTrue(mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), idle))
-        assertFalse("flush failed", mayInstallSelfStep(UpdateUrgency.GENERAL, listOf("pdf-markup"), idle))
-        assertFalse("user came back", mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), snapshot(phase = IdlePhase.ACTIVE)))
-        assertFalse("no snapshot available", mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), null))
-        assertFalse(
-            "idle save off and touched recently",
-            mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), snapshot(idleSaveEnabled = false, msSinceInteraction = 1_000L))
-        )
+    fun selfStepPostponedWhenWindowClosedDuringCompanions() {
+        assertFalse("window closed", mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), inWindow = false))
+        assertTrue(mayInstallSelfStep(UpdateUrgency.GENERAL, emptyList(), inWindow = true))
+        assertFalse("flush failed", mayInstallSelfStep(UpdateUrgency.GENERAL, listOf("clock-in"), inWindow = true))
+        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, listOf("clock-in"), inWindow = false))
     }
 
     @Test
@@ -309,7 +320,7 @@ class AutoUpdatePolicyTest {
 
     @Test
     fun emergencySelfStepInstallsEvenWhenBusyOrFlushFailed() {
-        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, listOf("clock-in"), snapshot(phase = IdlePhase.ACTIVE)))
-        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, emptyList(), null))
+        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, listOf("clock-in"), inWindow = false))
+        assertTrue(mayInstallSelfStep(UpdateUrgency.EMERGENCY, emptyList(), inWindow = true))
     }
 }

@@ -2,18 +2,14 @@ package com.kkc.sheettracker.update
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
-import android.util.Log
 import android.widget.EditText
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -23,9 +19,8 @@ import androidx.core.content.FileProvider
 import com.kkc.sheettracker.BuildConfig
 import com.kkc.sheettracker.logging.AppLog
 import java.io.File
-import java.security.MessageDigest
 import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
+import java.time.ZonedDateTime
 
 data class ExternalApp(
     val packageName: String,
@@ -64,13 +59,11 @@ class UpdateManager(
     companion object {
         private const val TAG = "UpdateManager"
         private val JOB_FOLDER_NAMES = arrayOf("Ready Jobs", "Jobs", "JOBS")
-        private const val PREFS_NAME = "UpdateManagerPrefs"
-        private const val PREF_CUSTOM_UPDATE_PATH = "custom_update_path"
+        private const val PREFS_NAME = SelfUpdateFeed.PREFS_NAME
+        private const val PREF_CUSTOM_UPDATE_PATH = SelfUpdateFeed.PREF_CUSTOM_UPDATE_PATH
         // Generous: the user can back out of the installer while a large APK is still committing.
         private const val STEP_CONFIRM_GRACE_MS = 20_000L
         private const val STEP_CONFIRM_POLL_MS = 250L
-        private const val FEED_MANIFEST_FILE = "manifest.json"
-        private const val FEED_APPS_DIR = "apps"
         private const val EMERGENCY_NOTICE_MS = 3_000L
         // The overlay goes away once the first install is committed; this caps it whatever happens.
         private const val EMERGENCY_OVERLAY_MAX_MS = 60_000L
@@ -87,8 +80,8 @@ class UpdateManager(
     )
 
     private val updateScanGate = UpdateScanGate()
-    private val apkInfoCache = ConcurrentHashMap<ApkArchiveFingerprint, ApkInfo>()
-    private val sha256Cache = ConcurrentHashMap<ApkArchiveFingerprint, String>()
+    /** Folder lookup, manifest, APK parsing and hashing (shared with the background worker). */
+    private val feed = SelfUpdateFeed(activity)
 
     @Volatile
     var resolvedUpdatePath: String? = null
@@ -155,7 +148,9 @@ class UpdateManager(
     }
 
     private fun refuseWhileAutoRun(): Boolean {
-        if (autoRun == null) return false
+        // Held with no run of ours: the background update worker is installing.
+        val heldByBackground = installGuard.held && updateAllQueue == null
+        if (autoRun == null && !heldByBackground) return false
         Toast.makeText(activity, "An update is already installing", Toast.LENGTH_SHORT).show()
         return true
     }
@@ -384,12 +379,12 @@ class UpdateManager(
         fun currentSessionId(): Int? = session?.takeIf { it.first == current }?.second
     }
 
-    /** Current idle state, read right before the Sheet Tracker step of a General run. Set by MainActivity. */
+    /** Whether an update window is open now; read right before the Sheet Tracker step of a run. */
     @Volatile
-    internal var idleSnapshotProvider: (() -> IdleSnapshot)? = null
+    internal var inWindowProvider: () -> Boolean = { isInUpdateWindow(ZonedDateTime.now()) }
 
     /** Shared by manual Update All and auto runs: at most one install run at a time. */
-    private val installGuard = InstallInFlightGuard()
+    private val installGuard = processInstallGuard
     private var autoRun: AutoRun? = null
 
     /** A failed auto run waits for the next completed scan before trying again (never faster than the scan interval). */
@@ -401,9 +396,10 @@ class UpdateManager(
 
     /**
      * Called on the main thread every few seconds while the activity is started. Starts an unattended
-     * run when updates are pending and [shouldInstallNow] allows it; otherwise does nothing.
+     * run with the pending updates [mayAutoInstallStep] allows now ([inWindow]: an update window is open);
+     * otherwise does nothing.
      */
-    internal fun autoInstallTick(idle: IdleSnapshot) {
+    internal fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean) {
         val manual = updateAllQueue
         if (manual != null &&
             isStaleManualRun(manual.launched, manual.installStarting, stepCheckRunning, launchOnResume, activity.packageManager.canRequestPackageInstalls())
@@ -427,15 +423,15 @@ class UpdateManager(
             // A persistently failing install (signature mismatch, low storage, cancelled dialog) must not
             // retry on every return to the app: skip it until the scan interval passes or a newer version appears.
             val now = SystemClock.elapsedRealtime()
-            val steps = updateAllSteps(selfStep, externals).filter {
-                shouldRetryAfterFailure(failedAuto[it.packageName], it.targetVersionCode, now, UPDATE_RESCAN_INTERVAL_MS)
-            }
-            if (steps.isEmpty()) return
             val urgencyByPackage = HashMap<String, UpdateUrgency>()
             externals.forEach { urgencyByPackage[it.packageName] = it.urgency }
             if (selfStep != null) urgencyByPackage[selfStep.packageName] = pendingSelfUrgency ?: UpdateUrgency.GENERAL
-            val batch = batchUrgency(steps.map { urgencyByPackage[it.packageName] ?: UpdateUrgency.GENERAL })
-            if (!shouldInstallNow(batch, idle) || batch == null) return
+            fun urgencyOf(step: UpdateStep) = urgencyByPackage[step.packageName] ?: UpdateUrgency.GENERAL
+            val steps = updateAllSteps(selfStep, externals).filter {
+                shouldRetryAfterFailure(failedAuto[it.packageName], it.targetVersionCode, now, UPDATE_RESCAN_INTERVAL_MS) &&
+                    mayAutoInstallStep(urgencyOf(it), isSelf = it.packageName == activity.packageName, idle, inWindow)
+            }
+            val batch = batchUrgency(steps.map(::urgencyOf)) ?: return
             // Unattended: never open the "install unknown apps" settings screen.
             if (!activity.packageManager.canRequestPackageInstalls()) {
                 if (!permissionBlockLogged) {
@@ -515,8 +511,8 @@ class UpdateManager(
     /** Background: the APK is still there and its SHA-256 does not contradict the feed manifest. */
     private fun isStillInstallable(step: UpdateStep): Boolean {
         if (!step.apkFile.isFile) return false
-        val entry = readFeedManifest(step.apkFile.parentFile)[step.packageName]
-        val verdict = verifyApk({ sha256Of(step.apkFile) }, step.targetVersionCode, entry)
+        val entry = feed.readManifest(step.apkFile.parentFile)[step.packageName]
+        val verdict = verifyApk({ feed.sha256Of(step.apkFile) }, step.targetVersionCode, entry)
         if (verdict == ApkVerdict.CORRUPT) AppLog.w(TAG, "Dropping ${step.apkFile.name}: SHA-256 does not match manifest")
         return verdict != ApkVerdict.CORRUPT
     }
@@ -541,7 +537,7 @@ class UpdateManager(
             return
         }
         // Companion installs may have taken minutes: flush again now (off the main thread) and, for
-        // General, make sure the tablet is still idle before the install replaces the process.
+        // General, make sure the update window is still open before the install replaces the process.
         Thread {
             val flushFailed = try {
                 PreInstallFlush.runAll()
@@ -551,9 +547,10 @@ class UpdateManager(
             }
             activity.runOnUiThread {
                 if (autoRun !== run || run.current != step) return@runOnUiThread
-                val idle = idleSnapshotProvider?.invoke()
-                if (!mayInstallSelfStep(run.urgency, flushFailed, idle)) {
-                    AppLog.w(TAG, "Sheet Tracker auto-install postponed (flush failed: $flushFailed, idle: $idle)")
+                val inWindow = inWindowProvider()
+                val selfUrgency = run.urgencyByPackage[step.packageName] ?: UpdateUrgency.GENERAL
+                if (!mayInstallSelfStep(selfUrgency, flushFailed, inWindow)) {
+                    AppLog.w(TAG, "Sheet Tracker auto-install postponed (flush failed: $flushFailed, in window: $inWindow)")
                     if (flushFailed.isNotEmpty()) logPostponed(run, listOf(step), flushFailed)
                     autoRetryAfterScan = true
                     endAutoRun(run)
@@ -660,7 +657,7 @@ class UpdateManager(
 
     private fun logInstallResult(packageName: String, result: String, versionCode: Long?, urgency: UpdateUrgency?, error: String?) {
         val line = formatInstallLogLine(Instant.now().toString(), packageName, result, versionCode, urgency, error)
-        val appsDir = resolvedUpdatePath?.let { File(it).parentFile }?.takeIf { it.name == FEED_APPS_DIR }
+        val appsDir = resolvedUpdatePath?.let { File(it).parentFile }?.takeIf { it.name == SelfUpdateFeed.FEED_APPS_DIR }
         val tablet = tabletId
         // The feed folder may sit on slow synced storage; keep the write off the main thread.
         Thread { appendInstallLog(appsDir, tablet, line) }.apply { name = "InstallLog"; isDaemon = true }.start()
@@ -693,46 +690,6 @@ class UpdateManager(
         pendingSelfUrgency = null
     }
 
-    /** Reads `manifest.json` from the `apps` folder holding [packageDir]; empty when absent or unreadable. */
-    private fun readFeedManifest(packageDir: File?): Map<String, FeedEntry> {
-        val appsDir = packageDir?.parentFile?.takeIf { it.name == FEED_APPS_DIR } ?: return emptyMap()
-        return try {
-            val file = File(appsDir, FEED_MANIFEST_FILE)
-            if (file.isFile) parseFeedManifest(file.readText()) else emptyMap()
-        } catch (e: Exception) {
-            AppLog.w(TAG, "Could not read feed manifest: ${e.message}")
-            emptyMap()
-        }
-    }
-
-    /** Lowercase hex SHA-256, cached per file fingerprint. An unreadable file yields "" (mismatch, so CORRUPT). */
-    private fun sha256Of(file: File): String {
-        val fingerprint = ApkArchiveFingerprint.from(file)
-        sha256Cache[fingerprint]?.let { return it }
-        val hex = computeSha256(file)
-        if (hex.isNotEmpty()) sha256Cache[fingerprint] = hex
-        return hex
-    }
-
-    /** Uncached lowercase hex SHA-256; "" when the file cannot be read (a mismatch, so CORRUPT). */
-    private fun computeSha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        try {
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                }
-            }
-        } catch (e: Exception) {
-            AppLog.w(TAG, "Could not hash ${file.name}: ${e.message}")
-            return ""
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
     private data class UpdateScanResult(
         val selfUpdateDir: File?,
         val selfApk: File?,
@@ -741,8 +698,6 @@ class UpdateManager(
         /** Self APKs whose SHA-256 contradicts the manifest this scan; a pending one is forgotten. */
         val corruptSelfApks: Set<File> = emptySet(),
     )
-
-    private data class SelfUpdateCandidate(val apk: File?, val urgency: UpdateUrgency?, val corrupt: Set<File>)
 
     /**
      * Runs the storage walk + APK-archive parsing off the main thread (each foreground triggered a
@@ -768,7 +723,7 @@ class UpdateManager(
     private fun scanForUpdates(checkSelf: Boolean): UpdateScanResult {
         val selfUpdateDir = findUpdateDirectory()
         val self = if (checkSelf && selfUpdateDir != null) {
-            computeSelfUpdateApk(selfUpdateDir, readFeedManifest(selfUpdateDir))
+            feed.newestCandidate(selfUpdateDir)
         } else {
             SelfUpdateCandidate(null, null, emptySet())
         }
@@ -832,61 +787,16 @@ class UpdateManager(
 
     /** Package-specific canonical feed, with a legacy fallback during tablet migration. */
     private fun resolveUpdateDir(debug: Boolean, packageName: String, recordResolved: Boolean): File? {
-        val prefs = activity.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
-        val customPath = prefs.getString(PREF_CUSTOM_UPDATE_PATH, null)
-        val directory = UpdateDirectories.find(
-            Environment.getExternalStorageDirectory(), packageName, debug, customPath
-        )
-        if (recordResolved) {
-            resolvedUpdatePath = directory?.absolutePath
-            if (customPath != null && !File(customPath).isDirectory) {
-                prefs.edit().remove(PREF_CUSTOM_UPDATE_PATH).apply()
-            }
-        }
+        val directory = feed.updateDirectory(packageName, debug, cleanUpCustomPath = recordResolved)
+        if (recordResolved) resolvedUpdatePath = directory?.absolutePath
         return directory
     }
 
-    private fun findUpdateDirectory(): File? {
-        val isDebug = (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        return resolveUpdateDir(isDebug, activity.packageName, recordResolved = true)
-    }
+    private fun findUpdateDirectory(): File? =
+        resolveUpdateDir(feed.isDebugBuild, activity.packageName, recordResolved = true)
 
     private fun findReleaseUpdateDirectory(packageName: String): File? =
         resolveUpdateDir(debug = false, packageName = packageName, recordResolved = false)
-
-    /**
-     * Pure: the newest valid self-update APK in [updateDir] (or null) with its urgency. APKs whose
-     * SHA-256 contradicts [manifest] are skipped and reported. No state writes.
-     */
-    private fun computeSelfUpdateApk(updateDir: File, manifest: Map<String, FeedEntry>): SelfUpdateCandidate {
-        if (!updateDir.exists() || !updateDir.isDirectory) return SelfUpdateCandidate(null, null, emptySet())
-        val apkFiles = UpdateDirectories.apks(updateDir)
-        if (apkFiles.isNullOrEmpty()) return SelfUpdateCandidate(null, null, emptySet())
-
-        val entry = manifest[activity.packageName]
-        val currentVersionCode = getCurrentVersionCode()
-        val corrupt = mutableSetOf<File>()
-        var newestApk: File? = null
-        var newestVersionCode = -1L
-        for (apk in apkFiles) {
-            val apkVersion = getSelfApkInfo(apk)?.versionCode ?: -1L
-            if (apkVersion <= currentVersionCode) continue
-            if (verifyApk({ sha256Of(apk) }, apkVersion, entry) == ApkVerdict.CORRUPT) {
-                AppLog.w(TAG, "Skipping ${apk.name}: SHA-256 does not match manifest")
-                corrupt += apk
-                continue
-            }
-            if (apkVersion > newestVersionCode ||
-                (apkVersion == newestVersionCode &&
-                    (newestApk == null || apk.lastModified() > newestApk.lastModified()))
-            ) {
-                newestVersionCode = apkVersion
-                newestApk = apk
-            }
-        }
-        val urgency = newestApk?.let { classifyUpdate(currentVersionCode, newestVersionCode, entry) }
-        return SelfUpdateCandidate(newestApk, urgency, corrupt)
-    }
 
     /** Each external app is scanned only in its own package feed (or the legacy shared folder). */
     private fun computeExternalUpdates(): List<ExternalAppUpdate> {
@@ -895,67 +805,22 @@ class UpdateManager(
         val manifests = HashMap<String, Map<String, FeedEntry>>()
         return findExternalAppUpdates(
             externalApps,
-            ::getInstalledVersionCode,
+            feed::installedVersionCode,
             apkInfosFor = { packageName ->
                 val directory = directoryFor(packageName)
                 if (directory == null) emptyList()
-                else UpdateDirectories.apks(directory).mapNotNull { getApkInfo(it) }
+                else UpdateDirectories.apks(directory).mapNotNull { feed.apkInfo(it) }
             },
-            installedVersionNameFor = ::getInstalledVersionName,
+            installedVersionNameFor = feed::installedVersionName,
             feedEntryFor = { packageName ->
                 val directory = directoryFor(packageName) ?: return@findExternalAppUpdates null
-                manifests.getOrPut(directory.parentFile?.absolutePath ?: "") { readFeedManifest(directory) }[packageName]
+                manifests.getOrPut(directory.parentFile?.absolutePath ?: "") { feed.readManifest(directory) }[packageName]
             },
-            sha256Of = ::sha256Of,
+            sha256Of = feed::sha256Of,
         )
     }
 
-    private fun getApkInfo(apkFile: File): ApkInfo? {
-        val fingerprint = ApkArchiveFingerprint.from(apkFile)
-        apkInfoCache[fingerprint]?.let { return it }
-
-        return try {
-            val pInfo = activity.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
-            if (pInfo != null) {
-                val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pInfo.longVersionCode
-                else {
-                    @Suppress("DEPRECATION")
-                    pInfo.versionCode.toLong()
-                }
-                ApkInfo(
-                    file = apkFile,
-                    packageName = pInfo.packageName,
-                    versionCode = code,
-                    versionName = pInfo.versionName ?: ""
-                ).also { apkInfoCache[fingerprint] = it }
-            } else null
-        } catch (e: Exception) {
-            Log.e(TAG, "Error reading APK info for ${apkFile.name}", e)
-            null
-        }
-    }
-
-    private fun getInstalledVersionName(packageName: String): String? = try {
-        activity.packageManager.getPackageInfo(packageName, 0).versionName
-    } catch (e: Exception) {
-        null
-    }
-
-    private fun getInstalledVersionCode(packageName: String): Long? {
-        return try {
-            val pInfo = activity.packageManager.getPackageInfo(packageName, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pInfo.longVersionCode
-            else {
-                @Suppress("DEPRECATION")
-                pInfo.versionCode.toLong()
-            }
-        } catch (e: PackageManager.NameNotFoundException) {
-            -1L
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking if package $packageName is installed", e)
-            null
-        }
-    }
+    private fun getInstalledVersionCode(packageName: String): Long? = feed.installedVersionCode(packageName)
 
     private fun showManualPathDialog() {
         val basePath = "${Environment.getExternalStorageDirectory().absolutePath}/"
@@ -995,27 +860,9 @@ class UpdateManager(
             .show()
     }
 
-    private fun getCurrentVersionCode(): Long {
-        return try {
-            val pInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pInfo.longVersionCode
-            else {
-                @Suppress("DEPRECATION")
-                pInfo.versionCode.toLong()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting version code", e)
-            -1L
-        }
-    }
+    private fun getApkVersionCode(apkFile: File): Long = getSelfApkInfo(apkFile)?.versionCode ?: -1L
 
-    private fun getApkVersionCode(apkFile: File): Long {
-        return getSelfApkInfo(apkFile)?.versionCode ?: -1L
-    }
-
-    private fun getSelfApkInfo(apkFile: File): ApkInfo? {
-        return getApkInfo(apkFile)?.takeIf { it.packageName == activity.packageName }
-    }
+    private fun getSelfApkInfo(apkFile: File): ApkInfo? = feed.selfApkInfo(apkFile)
 
     /**
      * [onLaunched] runs once the PackageInstaller session is committed or confirmation is launched.
@@ -1045,125 +892,23 @@ class UpdateManager(
         }
         onStarted()
         Thread {
-            val packageInstaller = activity.packageManager.packageInstaller
-            // An activity recreated mid-install may try the same package again: never run two sessions for it.
-            if (targetPackage != null) {
-                val existing = try {
-                    packageInstaller.mySessions.map { ExistingSession(it.sessionId, it.appPackageName, it.isActive) }
-                } catch (e: Exception) {
-                    AppLog.w(TAG, "Could not list install sessions: ${e.message}")
-                    emptyList()
-                }
-                val conflict = sessionConflictFor(
-                    targetPackage, existing,
-                    interactive = interactive,
-                    committedByThisProcess = InstallSessions.committedIds(),
-                )
-                when (conflict) {
-                    is SessionConflict.InProgress -> {
-                        // Unattended only: wait for the session this process committed instead of starting a second one.
-                        AppLog.w(TAG, "Install of $targetPackage already pending in own session ${conflict.sessionId}; waiting for it")
-                        onSessionCreated(conflict.sessionId)
-                        activity.runOnUiThread { onLaunched() }
-                        return@Thread
-                    }
-                    is SessionConflict.Stale -> conflict.sessionIds.forEach { id ->
-                        try {
-                            packageInstaller.abandonSession(id)
-                            AppLog.w(TAG, "Abandoned leftover install session $id for $targetPackage")
-                        } catch (e: Exception) {
-                            AppLog.w(TAG, "Failed to abandon leftover session $id: ${e.message}")
+            val outcome = commitSilentInstall(
+                activity, feed, apkFile, targetPackage,
+                interactive = interactive, background = false, onSessionCreated = onSessionCreated,
+            )
+            activity.runOnUiThread {
+                when (outcome) {
+                    is CommitOutcome.Committed, is CommitOutcome.AlreadyPending -> onLaunched()
+                    is CommitOutcome.Failed -> {
+                        // A self install that never committed keeps the process: drop its resume file.
+                        if (targetPackage == activity.packageName) clearSelfResumeFile()
+                        if (interactive) {
+                            Toast.makeText(activity, "Update failed: ${outcome.message}", Toast.LENGTH_LONG).show()
+                            // An Update All run can't confirm a step that never opened; stop instead of stalling.
+                            if (updateAllQueue != null) finishUpdateAll(null)
                         }
+                        onFailed(outcome.message)
                     }
-                    SessionConflict.None -> Unit
-                }
-            }
-            val cacheDir = activity.cacheDir
-            // Named per source file (not a fixed "update.apk") so that installing two APKs back
-            // to back — e.g. Update All installing Hours Tracker then Sheet Tracker — can't have
-            // the second copy clobber the first's cached file before its async install intent
-            // has read it.
-            val updateApk = File(cacheDir, "update_${apkFile.name}")
-            try {
-                AppLog.d(TAG, "Preparing update APK: ${apkFile.absolutePath}")
-                if (updateApk.exists()) {
-                    updateApk.delete()
-                }
-                apkFile.copyTo(updateApk, overwrite = true)
-                AppLog.d(TAG, "Copied update APK to cache: ${updateApk.absolutePath} (size: ${updateApk.length()})")
-
-                val detectedPackage = targetPackage
-                    ?: getApkInfo(updateApk)?.packageName
-                    ?: activity.packageName
-
-                // Verify the bytes that are actually installed (the cache copy), not only the feed file.
-                val copyVersion = getApkInfo(updateApk)?.versionCode
-                val entry = readFeedManifest(apkFile.parentFile)[detectedPackage]
-                if (copyVersion != null &&
-                    verifyApk({ computeSha256(updateApk) }, copyVersion, entry) == ApkVerdict.CORRUPT
-                ) {
-                    AppLog.w(TAG, "Refusing ${apkFile.name}: cached copy SHA-256 does not match the manifest")
-                    updateApk.delete()
-                    throw java.io.IOException("APK copy does not match the manifest SHA-256")
-                }
-
-                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-                    }
-                }
-
-                val sessionId = packageInstaller.createSession(params)
-                onSessionCreated(sessionId)
-                var committed = false
-                val session = packageInstaller.openSession(sessionId)
-                try {
-                    updateApk.inputStream().use { input ->
-                        session.openWrite("package", 0, updateApk.length()).use { output ->
-                            input.copyTo(output)
-                            session.fsync(output)
-                        }
-                    }
-
-                    val broadcastIntent = Intent(activity, PackageInstallReceiver::class.java).apply {
-                        action = PackageInstallReceiver.ACTION_INSTALL_STATUS
-                        putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
-                        putExtra(PackageInstallReceiver.EXTRA_TARGET_PACKAGE_NAME, detectedPackage)
-                    }
-                    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                    } else {
-                        PendingIntent.FLAG_UPDATE_CURRENT
-                    }
-                    val pendingIntent = PendingIntent.getBroadcast(activity, sessionId, broadcastIntent, flags)
-
-                    session.commit(pendingIntent.intentSender)
-                    committed = true
-                    InstallSessions.noteCommitted(sessionId)
-                    AppLog.d(TAG, "Committed PackageInstaller session $sessionId for $detectedPackage")
-                } finally {
-                    session.close()
-                    if (!committed) {
-                        try {
-                            packageInstaller.abandonSession(sessionId)
-                        } catch (e: Exception) {
-                            AppLog.w(TAG, "Failed to abandon session $sessionId: ${e.message}")
-                        }
-                    }
-                }
-
-                activity.runOnUiThread { onLaunched() }
-            } catch (e: Exception) {
-                AppLog.e(TAG, "Install failed", e)
-                activity.runOnUiThread {
-                    // A self install that never committed keeps the process: drop its resume file.
-                    if (targetPackage == activity.packageName) clearSelfResumeFile()
-                    if (interactive) {
-                        Toast.makeText(activity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
-                        // An Update All run can't confirm a step that never opened; stop instead of stalling.
-                        if (updateAllQueue != null) finishUpdateAll(null)
-                    }
-                    onFailed(e.message ?: e.javaClass.simpleName)
                 }
             }
         }.apply { name = "ApkInstallSession"; isDaemon = true }.start()

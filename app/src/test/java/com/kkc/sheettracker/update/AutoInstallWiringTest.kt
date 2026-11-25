@@ -9,6 +9,8 @@ class AutoInstallWiringTest {
 
     private val manager by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/UpdateManager.kt").readText() }
     private val activity by lazy { SourceFiles.mainSource("com/kkc/sheettracker/MainActivity.kt").readText() }
+    private val feed by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/SelfUpdateFeed.kt").readText() }
+    private val silentInstall by lazy { SourceFiles.mainSource("com/kkc/sheettracker/update/SilentInstall.kt").readText() }
 
     private fun body(source: String, signature: String): String {
         val start = source.indexOf(signature)
@@ -39,13 +41,14 @@ class AutoInstallWiringTest {
 
     @Test
     fun scanReadsTheFeedManifestVerifiesAndClassifies() {
-        assertTrue("reads manifest.json next to the package folders", manager.contains("\"manifest.json\""))
-        assertTrue("only an `apps` parent holds the manifest", manager.contains("\"apps\""))
-        assertTrue(manager.contains("parseFeedManifest("))
-        assertTrue(manager.contains("verifyApk("))
-        assertTrue(manager.contains("classifyUpdate("))
-        assertTrue("hashes with SHA-256", manager.contains("MessageDigest.getInstance(\"SHA-256\")"))
-        assertTrue("corrupt APKs are dropped", manager.contains("ApkVerdict.CORRUPT"))
+        assertTrue("reads manifest.json next to the package folders", feed.contains("\"manifest.json\""))
+        assertTrue("only an `apps` parent holds the manifest", feed.contains("\"apps\""))
+        assertTrue(feed.contains("parseFeedManifest("))
+        assertTrue(feed.contains("verifyApk("))
+        assertTrue(feed.contains("classifyUpdate("))
+        assertTrue("hashes with SHA-256", feed.contains("MessageDigest.getInstance(\"SHA-256\")"))
+        assertTrue("corrupt APKs are dropped", feed.contains("ApkVerdict.CORRUPT") && manager.contains("ApkVerdict.CORRUPT"))
+        assertTrue("the manager scans through the shared feed", manager.contains("feed.newestCandidate("))
     }
 
     @Test
@@ -59,20 +62,20 @@ class AutoInstallWiringTest {
         assertTrue("non-interactive branch must come before the settings prompt", skip in permissionCheck until prompt)
         assertTrue("non-interactive branch must return", install.substring(skip, prompt).contains("return"))
 
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         assertTrue("tick never calls the settings prompt", !tick.contains("onRequestInstallPermission"))
         assertTrue("tick checks the permission itself", tick.contains("canRequestPackageInstalls()"))
     }
 
     @Test
     fun tickIsGuardedAndReleasesTheGuard() {
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         assertTrue(tick.contains("installGuard.tryStart()"))
         assertTrue("guard released in a finally when no run starts", tick.contains("finally"))
         assertTrue(tick.contains("installGuard.finish()"))
         assertTrue("never alongside a manual Update All run", tick.contains("updateAllQueue != null"))
         assertTrue(tick.contains("batchUrgency("))
-        assertTrue(tick.contains("shouldInstallNow("))
+        assertTrue("each step gated by its own rule", tick.contains("mayAutoInstallStep("))
         assertTrue("manual Update All refuses while an auto run is active", body(manager, "fun installAll()").contains("refuseWhileAutoRun()"))
         assertTrue(body(manager, "private fun refuseWhileAutoRun()").contains("autoRun == null"))
         assertTrue("manual Update All also takes the guard", body(manager, "fun installAll()").contains("installGuard.tryStart()"))
@@ -110,8 +113,9 @@ class AutoInstallWiringTest {
     @Test
     fun resumeConsumeIsSkippedWhileASelfInstallIsInFlight() {
         val consume = activity.indexOf("ResumeStore.forContext(this).consume(")
-        val line = activity.substring(activity.lastIndexOf('\n', consume), consume)
-        assertTrue("consume guarded by the in-flight flag", line.contains("if (!SelfInstallInFlight.active)"))
+        val guard = activity.lastIndexOf("if (!SelfInstallInFlight.active) {", consume)
+        assertTrue("consume guarded by the in-flight flag", guard >= 0)
+        assertTrue("consume sits inside the guard's block", !activity.substring(guard, consume).contains("\n        }"))
     }
 
     @Test
@@ -127,7 +131,8 @@ class AutoInstallWiringTest {
 
     @Test
     fun installChecksForAnUnfinishedSessionAndVerifiesTheCachedCopy() {
-        val install = body(manager, "private fun installApk(")
+        assertTrue("the manager installs through the shared core", body(manager, "private fun installApk(").contains("commitSilentInstall("))
+        val install = body(silentInstall, "internal fun commitSilentInstall(")
         val sessions = install.indexOf("packageInstaller.mySessions")
         val conflict = install.indexOf("sessionConflictFor(")
         val copy = install.indexOf("apkFile.copyTo(updateApk")
@@ -168,7 +173,7 @@ class AutoInstallWiringTest {
 
     @Test
     fun staleManualUpdateAllIsDroppedByTheTick() {
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         val stale = tick.indexOf("isStaleManualRun(")
         val drop = tick.indexOf("finishUpdateAll(null)")
         val gate = tick.indexOf("mayStartAutoRun(")
@@ -177,16 +182,24 @@ class AutoInstallWiringTest {
     }
 
     @Test
-    fun selfStepFlushesAgainAndRechecksIdleRightBeforeInstalling() {
+    fun selfStepFlushesAgainAndRechecksWindowRightBeforeInstalling() {
         val launch = body(manager, "private fun launchAutoStep(")
         val flush = launch.indexOf("PreInstallFlush.runAll()")
         val gate = launch.indexOf("mayInstallSelfStep(")
         val install = launch.lastIndexOf("installAutoStep(")
         assertTrue("fresh flush on a worker thread", flush >= 0 && launch.substring(0, flush).contains("Thread {"))
         assertTrue("gate after the flush, install after the gate", flush < gate && gate < install)
-        assertTrue("fresh idle snapshot", launch.contains("idleSnapshotProvider?.invoke()"))
+        assertTrue("fresh window check", launch.contains("inWindowProvider()"))
         assertTrue("postponed run retries after the next scan", launch.contains("autoRetryAfterScan = true"))
-        assertTrue(activity.contains("updateManager.idleSnapshotProvider = "))
+    }
+
+    @Test
+    fun activityTickPassesTheWindowAndRescansOnEntry() {
+        val tickCall = activity.indexOf("updateManager.autoInstallTick(")
+        assertTrue(tickCall >= 0)
+        val loop = activity.substring(activity.lastIndexOf("repeatOnLifecycle", tickCall), tickCall)
+        assertTrue("window from the schedule", loop.contains("isInUpdateWindow("))
+        assertTrue("rescan when a window opens", loop.contains(".entered(") && loop.contains("checkForUpdates(checkSelf = true)"))
     }
 
     @Test
@@ -201,7 +214,7 @@ class AutoInstallWiringTest {
 
     @Test
     fun failedVersionIsRetriedAtMostOncePerScanIntervalAndToastedOnce() {
-        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot)")
+        val tick = body(manager, "fun autoInstallTick(idle: IdleSnapshot, inWindow: Boolean)")
         assertTrue("tick skips recently failed versions", tick.contains("shouldRetryAfterFailure(") && tick.contains("UPDATE_RESCAN_INTERVAL_MS"))
         val failed = body(manager, "private fun autoStepFailed(")
         val first = failed.indexOf("isFirstAutoFailure(")

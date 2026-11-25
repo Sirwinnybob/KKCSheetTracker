@@ -23,11 +23,27 @@ internal fun batchUrgency(urgencies: List<UpdateUrgency>): UpdateUrgency? = when
     else -> null
 }
 
-/** Emergency installs regardless of activity; General waits for the tablet to be idle. */
-internal fun shouldInstallNow(batch: UpdateUrgency?, idle: IdleSnapshot): Boolean = when (batch) {
-    null -> false
-    UpdateUrgency.EMERGENCY -> true
-    UpdateUrgency.GENERAL -> isIdleForUpdate(idle)
+/**
+ * Whether one pending update may join an unattended run now. Emergency: always. Sheet Tracker General
+ * ([isSelf]): only inside an update window ([UpdateWindows.kt]), even while someone touches the tablet
+ * (windows are break time). Companion General: the idle rule.
+ */
+internal fun mayAutoInstallStep(urgency: UpdateUrgency, isSelf: Boolean, idle: IdleSnapshot, inWindow: Boolean): Boolean =
+    when {
+        urgency == UpdateUrgency.EMERGENCY -> true
+        isSelf -> inWindow
+        else -> isIdleForUpdate(idle)
+    }
+
+/** True on the first call inside an update window after a call outside one (or the very first call). */
+internal class WindowEntryDetector {
+    private var wasInWindow = false
+
+    fun entered(inWindow: Boolean): Boolean {
+        val entered = inWindow && !wasInWindow
+        wasInWindow = inWindow
+        return entered
+    }
 }
 
 internal enum class AutoStepResult { SUCCESS, FAILED }
@@ -45,14 +61,14 @@ internal fun nextAutoStepAfter(result: AutoStepResult, isSelf: Boolean, hasNext:
 }
 
 /**
- * Gate right before the Sheet Tracker install, which replaces the process. General needs a clean
- * fresh flush and a tablet that is still idle ([idle] taken at that moment; null means unknown).
- * Emergency installs regardless.
+ * Gate right before the Sheet Tracker install, which replaces the process. General needs a clean fresh
+ * flush and an update window still open ([inWindow] read at that moment: companion installs before it
+ * may have taken minutes). Emergency installs regardless.
  */
-internal fun mayInstallSelfStep(batch: UpdateUrgency, flushFailed: List<String>, idle: IdleSnapshot?): Boolean =
-    when (batch) {
+internal fun mayInstallSelfStep(selfUrgency: UpdateUrgency, flushFailed: List<String>, inWindow: Boolean): Boolean =
+    when (selfUrgency) {
         UpdateUrgency.EMERGENCY -> true
-        UpdateUrgency.GENERAL -> flushFailed.isEmpty() && idle != null && isIdleForUpdate(idle)
+        UpdateUrgency.GENERAL -> flushFailed.isEmpty() && inWindow
     }
 
 /** Foreground rescan interval; also the earliest retry of an auto install that failed. */
@@ -195,11 +211,19 @@ internal object InstallSessions {
     }
 }
 
+/**
+ * The one install guard of the process, shared by every [UpdateManager] (manual Update All and auto
+ * runs) and [BackgroundSelfUpdateWorker], so an in-app run and a background run never overlap.
+ */
+internal val processInstallGuard = InstallInFlightGuard()
+
 /** Lets only one install attempt run at a time. */
 internal class InstallInFlightGuard {
     private val inFlight = AtomicBoolean(false)
 
     fun tryStart(): Boolean = inFlight.compareAndSet(false, true)
+
+    val held: Boolean get() = inFlight.get()
 
     /**
      * Releases the guard unconditionally. Call it only on the path that won [tryStart] (typically in a

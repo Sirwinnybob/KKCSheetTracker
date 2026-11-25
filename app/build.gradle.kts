@@ -100,6 +100,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.9.8")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation("com.google.code.gson:gson:2.13.2")
     implementation("sh.calvin.reorderable:reorderable:3.1.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
