@@ -1,0 +1,90 @@
+package com.kkc.sheettracker.data.mixservice
+
+import com.kkc.sheettracker.data.cnc.CncMachines
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+import java.util.zip.DeflaterOutputStream
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class XilogTopViewClientTest {
+    @Test fun decodesMaterialDepthAndBothDesktopLineColors() = runTest {
+        MockWebServer().use { server ->
+            val machine = CncMachines.scmNew.copy(baseUrl = server.url("/").toString())
+            val compressed = ByteArrayOutputStream().apply {
+                DeflaterOutputStream(this).use { it.write(byteArrayOf(0, 0, 0, 64, -1, -1, 0, 0)) }
+            }
+            val depth = Base64.getEncoder().encodeToString(compressed.toByteArray())
+            val stock = """"stock":{"columns":2,"rows":2,"cellSize":50,"origin":[1,2],"thickness":18,
+                "depth":"$depth","palettes":[[16512489,12100992,2360375877],[3091238,5919302,1941998160]],
+                "unknownTools":[42],"untooled":0},"""
+            val body = response()
+                .replace("\"warningCount\"", stock + "\"warningCount\"")
+                .replace("\"diameter\":8", "\"diameter\":8,\"colors\":[14251782,16098596],\"through\":true")
+            server.enqueue(MockResponse().setBody(body))
+            val window = XilogMaterialWindow(1f, 2f, 3f, 4f, .05f)
+            val view = XilogTopViewClient(machine).load("Job", "Material", "part A.pgm", materialLayer = true, window = window)
+            val request = server.takeRequest().requestUrl!!
+            assertEquals("true", request.queryParameter("material"))
+            assertEquals("1.0,2.0,3.0,4.0,0.05", request.queryParameter("window"))
+            val surface = requireNotNull(view.stock)
+            assertEquals(0, surface.sample(0, 0))
+            assertEquals(16384, surface.sample(1, 0))
+            assertEquals(65535, surface.sample(0, 1))
+            assertEquals(listOf(42), surface.unknownTools)
+            assertEquals(XilogPoint(1f, 2f), surface.origin)
+            val bore = view.geometry.single() as XilogShape.Bore
+            assertEquals(14251782, bore.style?.light)
+            assertEquals(16098596, bore.style?.dark)
+            assertTrue(bore.style?.through == true)
+        }
+    }
+    @Test fun listsPgmOnlyRemakeMaterialsFromCncInventory() = runTest {
+        MockWebServer().use { server ->
+            val machine = CncMachines.scm.copy(baseUrl = server.url("/").toString())
+            val client = XilogTopViewClient(machine)
+            server.enqueue(MockResponse().setBody("""
+                {"ok":true,"materials":[{"name":"004 REMAKE - Beech","pgmCount":1},
+                {"name":"Empty","pgmCount":0}]}
+            """.trimIndent()))
+            assertEquals(listOf("004 REMAKE - Beech"), client.materials("Job +"))
+            assertEquals(listOf("jobs", "Job +", "materials"), server.takeRequest().requestUrl!!.pathSegments)
+        }
+    }
+
+    @Test fun readsTopViewFromSelectedMachineAndUsesEncodedPgmIdentity() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(response()))
+            val machine = CncMachines.scmNew.copy(baseUrl = server.url("/").toString())
+            val view = XilogTopViewClient(machine).load("Job +", "3/4 Beech", "part A.pgm")
+            assertEquals(listOf("jobs", "Job +", "materials", "3/4 Beech", "pgms", "part A.pgm", "top-preview"),
+                server.takeRequest().requestUrl!!.pathSegments)
+            assertEquals(100f, view.width)
+            assertEquals("mm", view.unit)
+            assertTrue(view.geometry.single() is XilogShape.Bore)
+        }
+    }
+
+    @Test fun refusesMismatchedMachineAndMissingGeometry() = runTest {
+        MockWebServer().use { server ->
+            val machine = CncMachines.scmNew.copy(baseUrl = server.url("/").toString())
+            val client = XilogTopViewClient(machine)
+            server.enqueue(MockResponse().setBody(response("scm")))
+            val mismatch = runCatching { client.load("Job", "Material", "part A.pgm") }.exceptionOrNull()
+            assertTrue(mismatch is XilogPreviewException)
+            server.enqueue(MockResponse().setBody(response().replace("[10,20]", "[10]")))
+            val badGeometry = runCatching { client.load("Job", "Material", "part A.pgm") }.exceptionOrNull()
+            assertTrue(badGeometry is XilogPreviewException)
+        }
+    }
+
+    private fun response(machine: String = "scm-new") = """
+        {"ok":true,"machineId":"$machine","program":"part A.pgm","preview":{
+          "panel":{"width":100,"height":80,"unit":"mm"},
+          "geometry":[{"kind":"bore","at":[10,20],"diameter":8}],"warningCount":0}}
+    """.trimIndent()
+}

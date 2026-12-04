@@ -58,6 +58,9 @@ import com.kkc.sheettracker.ui.components.StatusBorderedCard
 import com.kkc.sheettracker.ui.components.rememberMixServiceStatus
 import com.kkc.sheettracker.ui.settings.GroupCard
 import com.kkc.sheettracker.ui.theme.LocalKKCStatusColors
+import com.kkc.sheettracker.ui.viewer.XilogPreviewTarget
+import com.kkc.sheettracker.ui.viewer.XilogProgramBrowser
+import com.kkc.sheettracker.ui.viewer.XilogTopViewDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -84,6 +87,8 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
     // Saved like other selection state; unknown or non-mix machines (restored or deep-linked) fall back to Red.
     var selectedMachineId by rememberSaveable(jobFolderName) { mutableStateOf(CncMachines.mixMachine(initialMachineId).id) }
     val machine = CncMachines.mixMachine(selectedMachineId)
+    var browsePrograms by remember(jobFolderName) { mutableStateOf(false) }
+    var xilogPreview by remember(jobFolderName) { mutableStateOf<XilogPreviewTarget?>(null) }
     val service = remember(machine) { MixServiceClient(machine) }
     val client = remember(machine) { MixFilesClient(machine) }
     // Every mix mutation re-reads this machine's /status and refuses a mismatched, read-only or FRZ-less target.
@@ -436,6 +441,7 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
         onSelectMaterial = { id, name -> if (id != machine.id || name != selectedMaterial) leave { selectedMachineId = id; selectedMaterial = name } },
         onMoveMaterial = { from, name, to -> requestMove(from, name, to) }, moveInFlight = moveChecking,
         materialMenu = materialMenu,
+        onBrowsePrograms = { browsePrograms = true },
         onCreateRemaining = { leaveMix { group?.let { session.startRemaining(it, locks()) } } },
         onBack = { leaveScreen() }, onMaterial = { name -> leave { selectedMaterial = name } },
         onTab = { key -> leaveMix { session.selectedTab = key } },
@@ -578,6 +584,10 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
             onRefreshRevisions = if (revisionSupported && !session.secondApplying) ::refreshPgmRevisions else null)
     }
     if (showPgmPreview) PgmPreviewSheet(pgmPreview, onRefresh = ::refreshPgmRevisions, onDismiss = { showPgmPreview = false })
+    if (browsePrograms) {
+        XilogProgramBrowser(jobFolderName, machine, onOpen = { xilogPreview = it }, onDismiss = { browsePrograms = false })
+    }
+    xilogPreview?.let { XilogTopViewDialog(it, onDismiss = { xilogPreview = null }) }
     mismatches?.let { list -> FrzMismatchDialog(list, statusOf = { pgm ->
         val page = selected?.pages?.firstOrNull { p -> p.pgmFiles.any { it.equals(pgm, true) } }
         page?.let { selected.statusOf(it.pageNumber).toString().replace('_', ' ') } ?: if (locks().any { it.equals(pgm, true) }) "Complete" else "Not complete"
@@ -686,7 +696,7 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
     machineName: String? = null, onSelectMaterial: ((machineId: String, material: String) -> Unit)? = null,
     onMoveMaterial: ((fromMachineId: String, material: String, toMachineId: String) -> Unit)? = null,
     materialMenu: List<MaterialMenuAction> = emptyList(), onCreateRemaining: (() -> Unit)? = null,
-    moveInFlight: MoveInFlight? = null,
+    moveInFlight: MoveInFlight? = null, onBrowsePrograms: (() -> Unit)? = null,
     /** Selected sheet-order mode of an open new-mix draft with a smart suggestion; null hides the toggle. */
     smartMode: MixOrderMode? = null, onSmartMode: (MixOrderMode) -> Unit = {}) {
     val status = LocalKKCStatusColors.current
@@ -695,7 +705,7 @@ internal fun MixesWorkspace(title: String, material: String?, sheetCount: Int, u
                 Text(listOfNotNull("Mixes", machineName?.let { "$it \u00b7 ${machineStatusText(ui.machineStatus)}" }).joinToString(" \u00b7 "),
                     style = MaterialTheme.typography.labelMedium) } },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            actions = {})
+            actions = { onBrowsePrograms?.let { TextButton(onClick = it) { Text("Program previews") } } })
     }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)) {
             val widthDp = maxWidth.value.toInt()

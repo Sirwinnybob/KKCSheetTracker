@@ -135,6 +135,17 @@ private fun doneOn() = kkcIcon("ViewerDoneOn") {
 }
 
 val ViewerSheetNestedIcon: ImageVector by lazy { sheetNested() }
+val ViewerCodePreviewIcon: ImageVector by lazy {
+    kkcIcon("ViewerCodePreview") {
+        solid(DUOTONE) { roundRect(2.5f, 4.5f, 21.5f, 19.5f, 1.5f) }
+        line(width = 1.5f) {
+            roundRect(2.5f, 4.5f, 21.5f, 19.5f, 1.5f)
+            moveTo(6f, 15f); verticalLineTo(8.5f)
+            horizontalLineTo(12.5f); verticalLineTo(15f); horizontalLineTo(18f)
+            circle(18f, 8.5f, 1.2f)
+        }
+    }
+}
 val ViewerPopupIcon: ImageVector by lazy { popup() }
 val ViewerReNestedIcon: ImageVector by lazy { reNested() }
 val ViewerSkipIcon: ImageVector by lazy { skipFlag() }

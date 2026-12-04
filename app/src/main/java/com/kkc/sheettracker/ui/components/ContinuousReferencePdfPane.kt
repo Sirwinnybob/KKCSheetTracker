@@ -9,9 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -103,8 +100,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val CONTINUOUS_MAX_ZOOM = 20f
-private const val CONTINUOUS_MIN_ZOOM = 1f
+internal const val CONTINUOUS_MAX_ZOOM = 20f
+internal const val CONTINUOUS_MIN_ZOOM = 1f
 
 internal data class FlingStepResult(
     val nextVelocity: Float,
@@ -1334,15 +1331,13 @@ internal fun ContinuousReferencePdfPane(
                                         stylusTookOver = true
                                         break
                                     }
-                                    val zoomChange = event.calculateZoom()
-                                    val panChange = event.calculatePan()
+                                    val (zoomChange, panChange, centroid) = event.pdfGestureFrame()
                                     totalMovement += abs(panChange.x) + abs(panChange.y)
                                     if (event.changes.size > 1) wasMultiTouch = true
                                     // Only feed the original pointer into the velocity tracker.
                                     // Adding multiple pointer positions produces garbage velocity on pinch release.
                                     event.changes.firstOrNull { it.id == trackPointerId && it.pressed }
                                         ?.let { velocityTracker.addPosition(it.uptimeMillis, it.position) }
-                                    val centroid = event.calculateCentroid(useCurrent = true)
                                     val viewW = paneSize.width
                                     val viewH = paneSize.height
                                     val next = computeZoomPan(

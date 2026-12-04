@@ -45,6 +45,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -59,8 +61,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import com.kkc.sheettracker.ui.components.icons.ActionMixesIcon
 import com.kkc.sheettracker.ui.components.icons.ReferenceAssemblyIcon
 import com.kkc.sheettracker.ui.components.icons.ReferencePlansIcon
-import com.kkc.sheettracker.ui.components.icons.ViewerPopupIcon
 import com.kkc.sheettracker.ui.components.icons.ViewerSheetNestedIcon
+import com.kkc.sheettracker.ui.components.icons.ViewerCodePreviewIcon
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.Warning
@@ -170,7 +172,6 @@ import com.kkc.sheettracker.ui.theme.DimensionTextStyle
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import com.kkc.sheettracker.ui.components.KKCPillContainer
 import com.kkc.sheettracker.ui.components.KKCPillOption
-import com.kkc.sheettracker.ui.components.KKCPillToggleButton
 import com.kkc.sheettracker.ui.components.KKCSlidingPillRow
 import com.kkc.sheettracker.ui.components.KKCSlidingTabRow
 import com.kkc.sheettracker.ui.components.KKCTabItem
@@ -456,8 +457,17 @@ fun SheetViewerScreen(
     var selectedPartNumber by remember { mutableStateOf<Int?>(null) }
     var selectedCabinetNumber by remember { mutableStateOf<Int?>(null) }
     var showReferenceDocDialog by remember { mutableStateOf(false) }
-    val referenceModal = com.kkc.sheettracker.ui.components.rememberReferenceModalOverlayState()
     val mainViewRef = rememberMainViewReferenceState()
+    var showCodePreview by rememberSaveable(jobFolderName, pdfFilename) { mutableStateOf(false) }
+    fun selectPreviewPart(partNumber: Int, source: String) {
+        if (isRenested) return
+        val deselect = selectedPartNumber == partNumber
+        val cabinet = parts.firstOrNull { it.number == partNumber }?.cabNumber
+        selectedPartNumber = if (deselect) null else partNumber
+        selectedCabinetNumber = if (deselect) null else cabinet?.takeIf { it > 0 }
+        AppLog.d(VIEWER_REF_TAG, "tap_part source=$source part=$partNumber tappedCabinet=$cabinet " +
+            "selectedPartNow=$selectedPartNumber selectedCabinetNow=$selectedCabinetNumber")
+    }
     // Only pay for the reference-doc lookup (JobRepository.getCabinetSheetIndex plus potential
     // findReferencePdfFilename I/O) when a reference pane is actually shown. The Sheet case
     // (mode == null, the common case) skips rememberReferenceViewerData entirely — mirrors the
@@ -514,11 +524,6 @@ fun SheetViewerScreen(
     val hasThreeDAssets by produceState(false, jobFolderName) {
         value = withContext(Dispatchers.IO) { jobRepository.hasThreeDAssets(jobFolderName) }
     }
-    val defaultModalDoc: ReferenceDocType? = when {
-        hasPlansReference -> ReferenceDocType.PLANS_ELEVATIONS
-        hasAssemblyReference -> ReferenceDocType.ASSEMBLY
-        else -> null
-    }
     // mainViewRef's mode is a single global preference (MainViewReferenceState.kt), not scoped to
     // the current job. Without this, leaving the toggle on "Plans & Elev."/"Assembly" while
     // viewing a job, then opening a different job that lacks that reference document, would land
@@ -534,21 +539,6 @@ fun SheetViewerScreen(
         val unavailable = (mode == ReferenceDocType.PLANS_ELEVATIONS && !hasPlansReference) ||
             (mode == ReferenceDocType.ASSEMBLY && !hasAssemblyReference)
         if (unavailable) mainViewRef.setMode(null)
-    }
-
-    // The main-view segmented row below sizes its shapes off `segmentCount` (see
-    // SegmentedButtonDefaults.itemShape(index = 2, ...) for the Assembly segment, which is the
-    // last item when count == 3 but a middle item once count == 4). Driving that directly off
-    // hasAssemblyReference/hasPlansReference would make Assembly's OWN corner shape flip
-    // (end-cap -> middle -> end-cap) on every job load, because those flags read false during
-    // the produceState transient right after a job switch (see comment above at lines 383-385)
-    // even for a job that genuinely has reference documents. Hold the previously-resolved value
-    // stable through that transient and only update once BOTH lookups have actually resolved for
-    // the current job, mirroring the gate used for the mode-coercion effect above.
-    var resolvedShowPopupSegment by remember { mutableStateOf(false) }
-    LaunchedEffect(jobFolderName, hasPlansReferenceState, hasAssemblyReferenceState) {
-        if (hasPlansReferenceState == null || hasAssemblyReferenceState == null) return@LaunchedEffect
-        resolvedShowPopupSegment = hasPlansReferenceState == true || hasAssemblyReferenceState == true
     }
 
     LaunchedEffect(pdfMarkupStore, jobFolderName, pdfFilename, currentPage, markupChangeGeneration) {
@@ -577,7 +567,7 @@ fun SheetViewerScreen(
     // (Plans & Elev./Assembly via UnifiedReferenceViewer) doesn't render any markup overlay, so
     // leaving this true while mainViewRef.snapshot.mode != null would float the markup toolbar
     // uselessly over a reference doc and silently carry "draw mode" back into a later Sheet session.
-    val penMarkupOverlayActive = !isRenested && markupEnabled && mainViewRef.snapshot.mode == null
+    val penMarkupOverlayActive = !isRenested && !showCodePreview && markupEnabled && mainViewRef.snapshot.mode == null
     val hasMarkupHistory = remember(localMarkupStrokes.size, localMarkupDeletedIds.size) {
         localMarkupStrokes.any { it.id !in localMarkupDeletedIds }
     }
@@ -941,6 +931,21 @@ fun SheetViewerScreen(
         explicitMachine?.id ?: chosenMixMachineId?.takeIf { id -> mixHolders.any { it.id == id } })
     val mixMachine = (mixOwnership as? MaterialOwnership.Single)?.machine
     val mixState = mixMachine?.let { mixStatesByMachine[it.id] }
+    val previewPrograms = remember(currentPageMetadata) {
+        sheetPages(listOfNotNull(currentPageMetadata)).firstOrNull()?.pgmFiles.orEmpty()
+    }
+    var chosenPreviewProgram by remember(jobFolderName, pdfFilename, currentPage) { mutableStateOf<String?>(null) }
+    val previewProgram = chosenPreviewProgram?.takeIf { it in previewPrograms }
+        ?: previewPrograms.lastOrNull { it.substringBeforeLast('.').endsWith("Z", true) }
+        ?: previewPrograms.firstOrNull()
+    val previewMachine = explicitMachine ?: mixMachine?.takeIf {
+        it in mixHolders && materialOwnershipSettled(mixStatesByMachine)
+    }
+    val codePreviewTarget = if (previewMachine != null && previewPrograms.isNotEmpty()) {
+        currentMaterial?.let { XilogPreviewTarget(previewMachine, jobFolderName, it.materialName, previewPrograms) }
+    } else {
+        null
+    }
     // Opened for a specific CNC without a chosen mix (its loaded-sheet card or the switch-CNC button): follow the
     // mix that machine is running, found by its loaded PGM.
     val runningMix = if (selectedMixFile == null && loadMixCatalog && explicitMachine != null && mixMachine != null) {
@@ -1559,7 +1564,7 @@ fun SheetViewerScreen(
                             )
                         }
                     }
-                    if (mainViewRef.snapshot.mode == null) {
+                    if (!showCodePreview && mainViewRef.snapshot.mode == null) {
                         IconButton(
                             enabled = !isRenested,
                             onClick = { markupEnabled = !markupEnabled }
@@ -1595,7 +1600,7 @@ fun SheetViewerScreen(
                             Text("Manage code")
                         }
                     }
-                    Box {
+                    if (!showCodePreview) Box {
                         IconButton(onClick = { showViewerMenu = true }, enabled = !isRenested) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Viewer actions")
                         }
@@ -1778,17 +1783,28 @@ fun SheetViewerScreen(
                                                         .background(MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.24f))
                                                 )
                                             }
+                                            val program = previewPrograms.firstOrNull {
+                                                it.substringBeforeLast('.').equals(label, ignoreCase = true)
+                                            }
+                                            val isProgramButton = !isRenested && codePreviewTarget != null && program != null
+                                            val active = isProgramButton && showCodePreview && program == previewProgram
+                                            val colors = MaterialTheme.colorScheme
                                             Box(
                                                 contentAlignment = Alignment.Center,
                                                 modifier = Modifier
                                                     .fillMaxHeight()
-                                                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                                                    .background(if (active) colors.secondary else colors.secondaryContainer)
+                                                    .then(if (isProgramButton) Modifier.selectable(active, role = Role.Button) {
+                                                        chosenPreviewProgram = program
+                                                        showCodePreview = true
+                                                        mainViewRef.setMode(null)
+                                                    } else Modifier)
                                                     .padding(horizontal = 16.dp)
                                             ) {
                                                 Text(
                                                     text = label,
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    color = if (active) colors.onSecondary else colors.onSecondaryContainer,
                                                     maxLines = 1
                                                 )
                                             }
@@ -1851,36 +1867,34 @@ fun SheetViewerScreen(
                         val viewModeOptions = listOf(
                             KKCPillOption(
                                 label = "Sheet",
-                                isSelected = !isRenested && mainViewRef.snapshot.mode == null,
+                                isSelected = !isRenested && !showCodePreview && mainViewRef.snapshot.mode == null,
                                 enabled = !isRenested,
-                                onClick = { mainViewRef.setMode(null) },
+                                onClick = { showCodePreview = false; mainViewRef.setMode(null) },
                                 icon = ViewerSheetNestedIcon
                             ),
                             KKCPillOption(
                                 label = "Plans & Elev.",
                                 isSelected = mainViewRef.snapshot.mode == ReferenceDocType.PLANS_ELEVATIONS,
                                 enabled = !isRenested && hasPlansReference,
-                                onClick = { mainViewRef.setMode(ReferenceDocType.PLANS_ELEVATIONS) },
+                                onClick = { showCodePreview = false; mainViewRef.setMode(ReferenceDocType.PLANS_ELEVATIONS) },
                                 icon = ReferencePlansIcon
                             ),
                             KKCPillOption(
                                 label = "Assembly",
                                 isSelected = mainViewRef.snapshot.mode == ReferenceDocType.ASSEMBLY,
                                 enabled = !isRenested && hasAssemblyReference,
-                                onClick = { mainViewRef.setMode(ReferenceDocType.ASSEMBLY) },
+                                onClick = { showCodePreview = false; mainViewRef.setMode(ReferenceDocType.ASSEMBLY) },
                                 icon = ReferenceAssemblyIcon
-                            )
+                            ),
+                            KKCPillOption(
+                                label = "Code Preview",
+                                isSelected = showCodePreview && !isRenested,
+                                enabled = !isRenested && codePreviewTarget != null,
+                                onClick = { showCodePreview = true; mainViewRef.setMode(null) },
+                                icon = ViewerCodePreviewIcon
+                            ),
                         )
                         KKCSlidingPillRow(options = viewModeOptions)
-                        if (resolvedShowPopupSegment) {
-                            KKCPillToggleButton(
-                                label = "Popup",
-                                selected = referenceModal.snapshot.isOpen,
-                                enabled = !isRenested,
-                                onClick = { referenceModal.toggleOpen(hasPlansReference, hasAssemblyReference, defaultModalDoc) },
-                                icon = ViewerPopupIcon
-                            )
-                        }
                     }
                 }
             }
@@ -1952,7 +1966,22 @@ fun SheetViewerScreen(
 
             val sheetPane: @Composable (Modifier) -> Unit = { topModifier ->
                     val mainViewRefData = mainViewReferenceData.takeUnless { isRenested }
-                    if (mainViewRefData != null) {
+                    if (showCodePreview && !isRenested) {
+                        if (codePreviewTarget != null) {
+                            XilogPreviewPane(
+                                codePreviewTarget,
+                                topModifier.fillMaxWidth().padding(4.dp),
+                                sheet = XilogSheetSelection(currentPageMetadata?.sheetDimensions, parts, selectedPartNumber) {
+                                    selectPreviewPart(it, "code_preview")
+                                },
+                                selectedProgram = previewProgram,
+                            )
+                        } else {
+                            Box(topModifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("Program preview unavailable for this sheet.")
+                            }
+                        }
+                    } else if (mainViewRefData != null) {
                         UnifiedReferenceViewer(
                             modifier = topModifier.fillMaxWidth(),
                             displayPage = mainViewRef.snapshot.pageForMode(),
@@ -2018,22 +2047,7 @@ fun SheetViewerScreen(
                                     modifier = topModifier
                                         .fillMaxWidth()
                                         .padding(4.dp),
-                                    onTapPart = { partNumber ->
-                                        if (isRenested) return@DiagramView
-                                        val isDeselecting = selectedPartNumber == partNumber
-                                        selectedPartNumber = if (isDeselecting) null else partNumber
-                                        selectedCabinetNumber = if (isDeselecting) {
-                                            null
-                                        } else {
-                                            parts.firstOrNull { it.number == partNumber }?.cabNumber?.takeIf { it > 0 }
-                                        }
-                                        val tappedCabinet = parts.firstOrNull { it.number == partNumber }?.cabNumber
-                                        AppLog.d(
-                                            VIEWER_REF_TAG,
-                                            "tap_part source=diagram part=$partNumber tappedCabinet=$tappedCabinet " +
-                                                "selectedPartNow=$selectedPartNumber selectedCabinetNow=$selectedCabinetNumber"
-                                        )
-                                    },
+                                    onTapPart = { partNumber -> selectPreviewPart(partNumber, "diagram") },
                                     onLongPressPart = { partNumber ->
                                         if (isRenested) return@DiagramView
                                         val cabNumber = parts.firstOrNull { it.number == partNumber }?.cabNumber
@@ -2217,23 +2231,6 @@ fun SheetViewerScreen(
                 }
             }
         }
-        if (!isRenested) com.kkc.sheettracker.ui.components.ReferenceModalHost(
-            state = referenceModal,
-            jobRepository = jobRepository,
-            jobFolderName = jobFolderName,
-            refreshGeneration = scanState.snapshot.generation,
-            isDarkTheme = isDarkTheme,
-            hasPlans = hasPlansReference,
-            hasAssembly = hasAssemblyReference,
-            selectedCabinet = selectedCabinetNumber,
-            sheetPdfFilename = pdfFilename,
-            sheetPdfFile = pdfFile,
-            currentSheetPage = currentPage,
-            sheetPageMetadata = { page -> resolvePageMetadata(currentMaterial, page) },
-            invertSheetBitmap = invertSheetBitmap,
-            hazeState = null,
-            modifier = Modifier.fillMaxSize()
-        )
         }
     }
 

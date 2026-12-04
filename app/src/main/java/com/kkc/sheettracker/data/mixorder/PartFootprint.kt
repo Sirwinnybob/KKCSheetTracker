@@ -19,6 +19,14 @@ data class Footprint(val minX: Double, val minY: Double, val maxX: Double, val m
  * Returns null when the part has no sheet placement.
  */
 fun Part.footprint(): Footprint? {
+    val corners = placedCorners() ?: return null
+    val xs = corners.map { it.first }
+    val ys = corners.map { it.second }
+    return Footprint(xs.min(), ys.min(), xs.max(), ys.max())
+}
+
+/** Ordered corners in Cabinet Vision sheet coordinates, in inches. */
+internal fun Part.placedCorners(): List<Pair<Double, Double>>? {
     val placement = sheetPlacement ?: return null
     val radians = Math.toRadians(placement.angle)
     val cosA = cos(radians)
@@ -29,14 +37,9 @@ fun Part.footprint(): Footprint? {
         width to length,
         0.0 to length
     )
-    val xs = corners.map { (lx, ly) -> placement.x + lx * cosA - ly * sinA }
-    val ys = corners.map { (lx, ly) -> placement.y + lx * sinA + ly * cosA }
-    return Footprint(
-        minX = xs.min(),
-        minY = ys.min(),
-        maxX = xs.max(),
-        maxY = ys.max()
-    )
+    return corners.map { (lx, ly) ->
+        (placement.x + lx * cosA - ly * sinA) to (placement.y + lx * sinA + ly * cosA)
+    }
 }
 
 fun Part.isSmall(): Boolean = width < SMALL_PART_IN || length < SMALL_PART_IN
