@@ -82,6 +82,31 @@ class XilogTopViewClientTest {
         }
     }
 
+    @Test fun pngRouteReportsServiceErrorsAndRefusesNonPngBodies() = runTest {
+        MockWebServer().use { server ->
+            val client = XilogTopViewClient(CncMachines.scm.copy(baseUrl = server.url("/").toString()))
+            server.enqueue(MockResponse().setResponseCode(422).setBody("""{"ok":false,"error":"This PGM has no readable panel dimensions."}"""))
+            val failure = runCatching { client.topPreviewPng("J", "M", "P.pgm", 640, false) }.exceptionOrNull()
+            assertTrue(failure is XilogPreviewException)
+            assertEquals("This PGM has no readable panel dimensions.", failure?.message)
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("<html>"))
+            assertTrue(runCatching { client.topPreviewPng("J", "M", "P.pgm", 640, false) }.exceptionOrNull() is XilogPreviewException)
+            server.enqueue(MockResponse().setResponseCode(405))
+            assertEquals(XilogPng.Unavailable, client.topPreviewPng("J", "M", "P.pgm", 640, false))
+        }
+    }
+
+    @Test fun locateReadsTheServiceAnswerAndNormalizesProgramNames() = runTest {
+        MockWebServer().use { server ->
+            val client = XilogTopViewClient(CncMachines.scm.copy(baseUrl = server.url("/").toString()))
+            server.enqueue(MockResponse().setBody("""{"ok":true,"job":"J","matches":[{"material":"A","pgm":"R1.PGM"}]}"""))
+            assertEquals(listOf(XilogProgramLocation("A", "R1.PGM")), client.locate("J +", "R1"))
+            val request = server.takeRequest().requestUrl!!
+            assertEquals(listOf("jobs", "J +", "pgm-locate"), request.pathSegments)
+            assertEquals("R1.pgm", request.queryParameter("program"))
+        }
+    }
+
     private fun response(machine: String = "scm-new") = """
         {"ok":true,"machineId":"$machine","program":"part A.pgm","preview":{
           "panel":{"width":100,"height":80,"unit":"mm"},

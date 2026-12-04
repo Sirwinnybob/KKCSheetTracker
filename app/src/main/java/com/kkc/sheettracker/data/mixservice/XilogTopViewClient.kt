@@ -62,7 +62,24 @@ internal data class XilogTopView(
 
 internal class XilogPreviewException(message: String) : IOException(message)
 
+internal data class XilogProgramLocation(val material: String, val pgm: String)
+
+internal sealed interface XilogPng {
+    class Image(val bytes: ByteArray, val etag: String?) : XilogPng
+    data object NotModified : XilogPng
+    /** 404/405/501: the service predates `top-preview.png`, or the PGM is gone. */
+    data object Unavailable : XilogPng
+}
+
+/** `R82010BN` and `r82010bn.PgM` both name the PGM file `R82010BN.pgm` (the CNC file system ignores case). */
+internal fun xilogPgmFileName(name: String): String =
+    name.trim().let { if (it.endsWith(".pgm", ignoreCase = true)) it else "$it.pgm" }
+
+private fun xilogProgramStem(name: String): String = xilogPgmFileName(name).dropLast(4).lowercase()
+
 internal class XilogTopViewClient(private val machine: CncMachine) {
+    val machineId: String get() = machine.id
+
     suspend fun materials(job: String): List<String> = withContext(Dispatchers.IO) {
         get(materialUrl(job).build()).objects("materials")
             .filter { it["pgmCount"].number() > 0f }
@@ -95,15 +112,78 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
         view
     }
 
+    /**
+     * A small shaded PNG of the machined material (no toolpaths) rendered by the CNC. Send the previous
+     * [XilogPng.Image.etag] as [ifNoneMatch] to get [XilogPng.NotModified] when nothing changed.
+     */
+    suspend fun topPreviewPng(job: String, material: String, program: String, width: Int, dark: Boolean,
+        ifNoneMatch: String? = null): XilogPng = withContext(Dispatchers.IO) {
+        val url = materialUrl(job)
+            .addPathSegment(material)
+            .addPathSegment("pgms")
+            .addPathSegment(program)
+            .addPathSegment("top-preview.png")
+            .addQueryParameter("w", width.toString())
+            .addQueryParameter("theme", if (dark) "dark" else "light")
+            .build()
+        val request = Request.Builder().url(url).apply { ifNoneMatch?.let { header("If-None-Match", it) } }.build()
+        client.newCall(request).execute().use { response ->
+            when {
+                response.code == 304 -> XilogPng.NotModified
+                response.code in UNSUPPORTED_ROUTE -> XilogPng.Unavailable
+                !response.isSuccessful -> {
+                    val body = runCatching { JsonParser.parseString(response.body?.source()?.readUtf8()?.take(65_536)).objectValue() }
+                        .getOrNull()
+                    throw XilogPreviewException(body?.get("error").textValue() ?: "Could not preview the program.")
+                }
+                else -> {
+                    val body = response.body ?: invalidPreview()
+                    if (body.contentType()?.toString()?.startsWith("image/png") != true) invalidPreview()
+                    val source = body.source()
+                    if (source.request(MAX_PNG + 1)) throw XilogPreviewException("This program is too large to preview.")
+                    XilogPng.Image(source.readByteArray(), response.header("ETag"))
+                }
+            }
+        }
+    }
+
+    /** Materials of [job] holding [program] (extension and case ignored), via one call on current services. */
+    suspend fun locate(job: String, program: String): List<XilogProgramLocation> = withContext(Dispatchers.IO) {
+        val url = machine.baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("jobs")
+            .addPathSegment(job)
+            .addPathSegment("pgm-locate")
+            .addQueryParameter("program", xilogPgmFileName(program))
+            .build()
+        val root = fetch(url)
+        if (root != null) {
+            val matches = root["matches"]?.takeIf { it.isJsonArray }?.asJsonArray ?: invalidPreview()
+            matches.map { element ->
+                val match = element.objectValue()
+                XilogProgramLocation(match["material"].textValue() ?: invalidPreview(), match["pgm"].textValue() ?: invalidPreview())
+            }
+        } else {
+            // An older service (or no such program): scan the job's materials with the long-standing routes.
+            val stem = xilogProgramStem(program)
+            materials(job).take(MAX_LOCATE_MATERIALS).flatMap { material ->
+                programs(job, material).filter { xilogProgramStem(it) == stem }.map { XilogProgramLocation(material, it) }
+            }
+        }
+    }
+
     private fun materialUrl(job: String): HttpUrl.Builder = machine.baseUrl.toHttpUrl().newBuilder()
         .addPathSegment("jobs")
         .addPathSegment(job)
         .addPathSegment("materials")
 
-    private fun get(url: HttpUrl): JsonObject {
+    private fun get(url: HttpUrl): JsonObject =
+        fetch(url) ?: throw XilogPreviewException("Program preview is unavailable on ${machine.displayName}.")
+
+    /** The JSON body, or null for a 404. */
+    private fun fetch(url: HttpUrl): JsonObject? {
         val request = Request.Builder().url(url).build()
         return client.newCall(request).execute().use { response ->
-            if (response.code == 404) throw XilogPreviewException("Program preview is unavailable on ${machine.displayName}.")
+            if (response.code == 404) return@use null
             val source = response.body?.source() ?: invalidPreview()
             if (source.request(MAX_RESPONSE + 1)) throw XilogPreviewException("This program is too large to preview.")
             val root = runCatching { JsonParser.parseString(source.readUtf8()) }.getOrNull().objectValue()
@@ -117,6 +197,9 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
 
     private companion object {
         const val MAX_RESPONSE = 32L * 1024 * 1024
+        const val MAX_PNG = 4L * 1024 * 1024
+        const val MAX_LOCATE_MATERIALS = 60
+        val UNSUPPORTED_ROUTE = setOf(404, 405, 501)
         val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .callTimeout(18, TimeUnit.SECONDS)

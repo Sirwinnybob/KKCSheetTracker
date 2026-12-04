@@ -2,7 +2,8 @@ package com.kkc.sheettracker.data.cnc
 
 sealed interface CncLoadedMark {
     data class Matched(val sheet: CncSheetRef, val name: String, val running: Boolean) : CncLoadedMark
-    data class Unmatched(val name: String, val running: Boolean) : CncLoadedMark
+    /** [jobHints] are the CNC job folders the program may be in (see [cncJobHints]); empty when unknown. */
+    data class Unmatched(val name: String, val running: Boolean, val jobHints: List<String> = emptyList()) : CncLoadedMark
 }
 data class CncFinishedMark(val sheet: CncSheetRef, val endLabel: String)
 data class CncSheetMarks(val loaded: CncLoadedMark? = null, val lastFinished: CncFinishedMark? = null)
@@ -27,7 +28,8 @@ internal fun matchCncSheets(status: MachineStatus, index: CncProgramIndex): CncS
             program.candidates.distinctBy { it.path.orEmpty().cncKey() to it.jobFolder.orEmpty().cncKey() }
                 .mapNotNull { resolve(name, it) }.singleOrNull()
         } else resolve(name, ProgramCandidate(program.path, program.jobFolder))
-        if (sheet != null) CncLoadedMark.Matched(sheet, name, running) else CncLoadedMark.Unmatched(name, running)
+        if (sheet != null) CncLoadedMark.Matched(sheet, name, running)
+        else CncLoadedMark.Unmatched(name, running, cncJobHints(program))
     }
     val finished = status.lastFinished?.let { program ->
         val name = program.name ?: return@let null

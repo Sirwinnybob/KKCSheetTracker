@@ -87,7 +87,13 @@ internal fun cncPillsForMaterial(
 
 sealed interface CncDashboardRow {
     data class Material(val item: DashboardRecentMaterialItem, val openPage: Int, val pill: CncPill?) : CncDashboardRow
-    data class Unknown(val name: String, val running: Boolean, val machine: String? = null) : CncDashboardRow
+    /** [jobHints]: CNC job folders to look the program up in (preview only); empty when unknown. */
+    data class Unknown(
+        val name: String,
+        val running: Boolean,
+        val machine: String? = null,
+        val jobHints: List<String> = emptyList(),
+    ) : CncDashboardRow
 }
 data class CncDashboardProjection(val rows: List<CncDashboardRow>, val recentCount: Int)
 
@@ -102,7 +108,7 @@ internal fun projectCncDashboard(
             val ref = loaded.sheet
             val key = JobMaterialKey(ref.jobFolderName, ref.pdfFilename)
             val item = projection.materialRows[key]
-            if (item == null) rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running))
+            if (item == null) rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running, jobHints = listOf(ref.jobFolderName)))
             else {
                 rows.removeAll { row -> row is CncDashboardRow.Material &&
                     row.item.jobFolderName == ref.jobFolderName && row.item.pdfFilename == ref.pdfFilename }
@@ -110,7 +116,7 @@ internal fun projectCncDashboard(
                     thumbnailPath = projection.programIndex.thumbnailsBySheet[ref]), ref.page, loadedPill(loaded.running)))
             }
         }
-        is CncLoadedMark.Unmatched -> rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running))
+        is CncLoadedMark.Unmatched -> rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running, jobHints = loaded.jobHints))
         null -> Unit
     }
     return CncDashboardProjection(rows.toList(), recent.size)
@@ -129,7 +135,7 @@ internal fun projectCncDashboard(
             is CncLoadedMark.Matched -> {
                 val ref = loaded.sheet
                 val item = projection.materialRows[JobMaterialKey(ref.jobFolderName, ref.pdfFilename)]
-                if (item == null) rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running, machine))
+                if (item == null) rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running, machine, listOf(ref.jobFolderName)))
                 else {
                     rows.removeAll { row -> row is CncDashboardRow.Material && row.pill == null &&
                         row.item.jobFolderName.equals(ref.jobFolderName, true) && row.item.pdfFilename.equals(ref.pdfFilename, true) }
@@ -140,7 +146,7 @@ internal fun projectCncDashboard(
                         thumbnailPath = projection.programIndex.thumbnailsBySheet[ref]), ref.page, pill))
                 }
             }
-            is CncLoadedMark.Unmatched -> rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running, machine))
+            is CncLoadedMark.Unmatched -> rows.add(0, CncDashboardRow.Unknown(loaded.name, loaded.running, machine, loaded.jobHints))
             null -> Unit
         }
     }

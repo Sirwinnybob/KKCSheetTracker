@@ -24,6 +24,21 @@ internal fun cncActiveFoldersByNumber(activeJobs: List<UnifiedJobInfo>): Map<Str
 private val jobNumberPrefix = Regex("^(\\d+[A-Za-z]?)(?=$|[\\s-])")
 private val jobFolderSegment = Regex("^\\d+[A-Za-z]?\\s*-\\s*\\S.*")
 
+/**
+ * CNC-side job folder names a loaded program may live in, in order. Used to look a program up on the
+ * CNC when no sheet matched: the status `jobFolder`, else job-looking folders in the path (the last
+ * segment is the file). An ambiguous program contributes every candidate's hints.
+ */
+internal fun cncJobHints(program: LoadedProgram): List<String> {
+    fun hints(jobFolder: String?, path: String?): List<String> {
+        jobFolder?.trim()?.takeIf { it.isNotEmpty() }?.let { return listOf(it) }
+        return path?.split('/', '\\')?.dropLast(1)?.map { it.trim() }?.filter { jobFolderSegment.matches(it) }.orEmpty()
+    }
+    val sources = if (program.ambiguous) program.candidates.map { hints(it.jobFolder, it.path) }
+    else listOf(hints(program.jobFolder, program.path))
+    return sources.flatten().distinctBy { it.cncKey() }
+}
+
 /** Windows paths must be split explicitly: Android's File does not recognize backslashes. */
 internal fun resolveCncProgramFolders(
     jobFolder: String?,

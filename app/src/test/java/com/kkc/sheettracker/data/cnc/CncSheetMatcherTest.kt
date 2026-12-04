@@ -50,6 +50,18 @@ class CncSheetMatcherTest {
         assertNull(loaded(LoadedProgram("R82010BN", path = "C:/709 - BRAD TAYLOR/530 - OTHER/R82010BN.pgm"),
             index(roster = listOf(job.cncInfo(), cncTestJob("530 - OTHER").cncInfo()))))
     }
+    @Test fun unmatchedProgramKeepsCncJobHintsForPreview() {
+        fun hints(program: LoadedProgram) =
+            (match(program, index(emptyList())).loaded as CncLoadedMark.Unmatched).jobHints
+        assertEquals(listOf("999 - NEW"), hints(LoadedProgram("R1", jobFolder = " 999 - NEW ")))
+        assertEquals(listOf("999 - NEW"), hints(LoadedProgram("R1", path = "C:\\jobs\\999 - NEW\\19mm\\R1.pgm")))
+        assertEquals(emptyList<String>(), hints(LoadedProgram("R1", path = "C:\\jobs\\R1.pgm")))
+        assertEquals(emptyList<String>(), hints(LoadedProgram("R1")))
+        val ambiguous = LoadedProgram("R1", ambiguous = true, candidates = listOf(
+            ProgramCandidate(jobFolder = "1 - A"), ProgramCandidate(path = "C:\\x\\2 - B\\m\\R1.pgm"),
+            ProgramCandidate(jobFolder = "1 - a")))
+        assertEquals(listOf("1 - A", "2 - B"), hints(ambiguous))
+    }
     @Test fun ambiguousNeedsExactlyOneResolvingCandidateAndIgnoresTopLevelHint() {
         val one = ProgramCandidate(jobFolder = job.folderName)
         val unknown = ProgramCandidate(jobFolder = "999 - unknown")

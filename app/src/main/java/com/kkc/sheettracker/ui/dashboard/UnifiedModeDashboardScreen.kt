@@ -96,6 +96,7 @@ import com.kkc.sheettracker.ui.components.ProgressPill
 import com.kkc.sheettracker.ui.components.emptyProgressSegmentColor
 import com.kkc.sheettracker.ui.components.ProgressState
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
+import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -372,25 +373,35 @@ internal fun CncRecentMaterialsSection(
                     ) {
                         presentation.rows.forEach { row ->
                             if (row is CncDashboardRow.Unknown) {
-                                Column(Modifier.width(WorkingNowCardWidth).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(listOfNotNull(row.machine, row.name).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
-                                    Text(if (row.running) "Running" else "Loaded · idle",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                UnknownLoadedProgramCard(row)
                                 return@forEach
                             }
                             val materialRow = row as CncDashboardRow.Material
                             val item = materialRow.item
                             key(item.jobFolderName, item.pdfFilename, materialRow.openPage, materialRow.pill?.dashboardText) {
+                                // No sheet image to show for a file loaded on a CNC: use the CNC's Xilog top view.
+                                val dark = LocalKKCIsDarkTheme.current
+                                val loadedMachine = cncMachineForPill(materialRow.pill?.machine)
+                                val loadedProgram = loadedMachine?.let { machine ->
+                                    cncMarks.firstOrNull { cncMachineForRow(it.first).id == machine.id }
+                                        ?.second?.loaded.let { it as? CncLoadedMark.Matched }?.name
+                                }
                                 val thumbnail by produceState<Bitmap?>(
                                     initialValue = null,
                                     item.jobFolderName,
                                     item.pdfFilename,
                                     item.thumbnailPath,
-                                    item.nextIncompletePage
+                                    item.nextIncompletePage,
+                                    loadedMachine?.id,
+                                    loadedProgram,
+                                    dark
                                 ) {
                                     value = withContext(Dispatchers.IO) {
                                         loadRecentMaterialThumbnail(jobRepository, item)
+                                    }
+                                    if (value == null && loadedMachine != null && loadedProgram != null) {
+                                        value = loadLoadedProgramBitmap(loadedMachine, listOf(item.jobFolderName),
+                                            item.materialName, loadedProgram, dark)
                                     }
                                 }
                                 CncRecentMaterialCard(
@@ -447,6 +458,32 @@ internal fun CncRecentMaterialsSection(
 
 /** Three Working-now cards fit across a portrait tablet (~824dp) without scrolling. */
 private val WorkingNowCardWidth = 236.dp
+
+/** A file loaded on a CNC that matches no sheet: text, plus the CNC's own top view once it loads. */
+@Composable
+private fun UnknownLoadedProgramCard(row: CncDashboardRow.Unknown) {
+    val dark = LocalKKCIsDarkTheme.current
+    val machine = remember(row.machine) { cncMachineForRow(row.machine) }
+    val preview by produceState<Bitmap?>(null, machine.id, row.name, row.jobHints, dark) {
+        value = if (row.jobHints.isEmpty()) null else loadLoadedProgramBitmap(machine, row.jobHints, null, row.name, dark)
+    }
+    Column(Modifier.width(WorkingNowCardWidth).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        preview?.let { bitmap ->
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Loaded program preview",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+                contentScale = ContentScale.Fit
+            )
+        }
+        Text(listOfNotNull(row.machine, row.name).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
+        Text(if (row.running) "Running" else "Loaded · idle",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 internal fun workingNowSubtitle(machineRows: Int, remakes: Int, misc: Int): String? {
     val parts = buildList {

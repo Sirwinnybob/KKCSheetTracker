@@ -38,7 +38,18 @@ class CncStatusPresentationTest {
     @Test fun unknownAndMissingProjectionNeverFabricateProgress() {
         val unknown = CncSheetMarks(CncLoadedMark.Unmatched("UNKNOWN", false))
         assertEquals(listOf(CncDashboardRow.Unknown("UNKNOWN", false)), projectCncDashboard(emptyList(), projection, unknown).rows)
-        assertEquals(listOf(CncDashboardRow.Unknown("R82010BN", true)), projectCncDashboard(emptyList(), CncAppStateProjection(), marks()).rows)
+        assertEquals(listOf(CncDashboardRow.Unknown("R82010BN", true, jobHints = listOf(ref.jobFolderName))),
+            projectCncDashboard(emptyList(), CncAppStateProjection(), marks()).rows)
+    }
+    @Test fun unknownRowsKeepTheCncJobHintsForPreviewLookup() {
+        val hinted = CncSheetMarks(CncLoadedMark.Unmatched("R2", true, listOf("709 - BRAD TAYLOR")))
+        assertEquals(CncDashboardRow.Unknown("R2", true, "Blue SCM", listOf("709 - BRAD TAYLOR")),
+            projectCncDashboard(emptyList(), projection, listOf("Blue SCM" to hinted)).rows.single())
+        assertEquals(CncDashboardRow.Unknown("R2", true, jobHints = listOf("709 - BRAD TAYLOR")),
+            projectCncDashboard(emptyList(), projection, hinted).rows.single())
+        val noItem = listOf("Red SCM" to marks())
+        assertEquals(CncDashboardRow.Unknown("R82010BN", true, "Red SCM", listOf(ref.jobFolderName)),
+            projectCncDashboard(emptyList(), CncAppStateProjection(), noItem).rows.single())
     }
     @Test fun bothMachinesAppearOnRecentCardsWithTheirOwnPills() {
         val blueRef = ref.copy(pdfFilename = "other.pdf", page = 3)
