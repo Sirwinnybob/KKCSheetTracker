@@ -180,4 +180,10 @@ class UiPreferencesStore(context: Context) {
 
     fun setScrollPreviewLabelOnly(enabled: Boolean) =
         prefs.edit().putBoolean("scroll_preview_label_only", enabled).apply()
+
+    fun getOpenCncCodeByDefault(): Boolean =
+        prefs.getBoolean("open_cnc_code_by_default", false)
+
+    fun setOpenCncCodeByDefault(enabled: Boolean) =
+        prefs.edit().putBoolean("open_cnc_code_by_default", enabled).apply()
 }

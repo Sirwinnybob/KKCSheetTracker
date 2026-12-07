@@ -118,6 +118,18 @@ class UiPreferencesStoreTest {
     }
 
     @Test
+    fun openCncCodeByDefault_isOptInAndPersistsAcrossInstances() {
+        val store = UiPreferencesStore(context)
+        assertFalse(store.getOpenCncCodeByDefault())
+
+        store.setOpenCncCodeByDefault(true)
+        assertTrue(UiPreferencesStore(context).getOpenCncCodeByDefault())
+
+        store.setOpenCncCodeByDefault(false)
+        assertFalse(UiPreferencesStore(context).getOpenCncCodeByDefault())
+    }
+
+    @Test
     fun specialtyKanbanLayout_defaultsToFalse() {
         val store = UiPreferencesStore(context)
         assertFalse(store.getSpecialtyKanbanLayout())

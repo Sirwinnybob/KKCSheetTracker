@@ -26,6 +26,7 @@ internal fun ViewersPane(
     onOpenSpecialtyViewerDefaults: () -> Unit,
 ) {
     var scrollPreviewLabelOnly by remember { mutableStateOf(uiPreferencesStore.getScrollPreviewLabelOnly()) }
+    var openCncCodeByDefault by remember { mutableStateOf(uiPreferencesStore.getOpenCncCodeByDefault()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         GroupCard(caption = "Sheets") {
@@ -56,6 +57,16 @@ internal fun ViewersPane(
             )
         }
         GroupCard(caption = "Viewer defaults") {
+            SettingToggle(
+                label = "Open to Code by default",
+                checked = openCncCodeByDefault,
+                onCheckedChange = {
+                    openCncCodeByDefault = it
+                    uiPreferencesStore.setOpenCncCodeByDefault(it)
+                },
+                subtitle = "Open CNC materials in Code when a program is available."
+            )
+            GroupDivider()
             SettingNavRow("Assembly viewer defaults", "Layout, panes, fullscreen", onOpenAssemblyViewerDefaults)
             GroupDivider()
             SettingNavRow("Specialty viewer defaults", "Station order, expanded sections", onOpenSpecialtyViewerDefaults)

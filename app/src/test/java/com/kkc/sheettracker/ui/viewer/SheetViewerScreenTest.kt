@@ -24,6 +24,20 @@ import kotlin.math.abs
 
 class SheetViewerScreenTest {
 
+    @Test
+    fun codeDefaultUsesSheetUntilProgramIsAvailable() {
+        assertFalse(shouldShowCncCodePreview(defaultToCode = false, codeAvailable = true, manualSelection = null))
+        assertFalse(shouldShowCncCodePreview(defaultToCode = true, codeAvailable = false, manualSelection = null))
+        assertTrue(shouldShowCncCodePreview(defaultToCode = true, codeAvailable = true, manualSelection = null))
+    }
+
+    @Test
+    fun manualViewSelectionOverridesTheDefaultForTheOpenMaterial() {
+        assertFalse(shouldShowCncCodePreview(defaultToCode = true, codeAvailable = true, manualSelection = false))
+        assertTrue(shouldShowCncCodePreview(defaultToCode = false, codeAvailable = true, manualSelection = true))
+        assertTrue(shouldShowCncCodePreview(defaultToCode = false, codeAvailable = false, manualSelection = true))
+    }
+
     @Test fun nearStandardSheetImagesSnapToStandardAspectSoTheSplitDoesNotMove() {
         // CNC sheet diagrams (5100 x 2562) and slightly cropped variants all hold one height.
         assertEquals(STANDARD_SHEET_ASPECT_RATIO, sheetSplitAspectRatio(5100, 2562)!!, 0f)
@@ -101,6 +115,14 @@ class SheetViewerScreenTest {
         assertTrue(shouldInvertCncSheetBitmap(IdlePhase.ACTIVE, true, false))
         assertFalse(shouldInvertCncSheetBitmap(IdlePhase.ACTIVE, true, true))
         assertFalse(shouldInvertCncSheetBitmap(IdlePhase.ACTIVE, false, false))
+    }
+
+    @Test
+    fun standardSheetsUseLightColorsEvenWhenTheAppIsDark() {
+        assertFalse(shouldUseDarkCncSheetColors(isDarkTheme = true, useStandardSheets = true))
+        assertTrue(shouldUseDarkCncSheetColors(isDarkTheme = true, useStandardSheets = false))
+        assertFalse(shouldUseDarkCncSheetColors(isDarkTheme = false, useStandardSheets = true))
+        assertFalse(shouldUseDarkCncSheetColors(isDarkTheme = false, useStandardSheets = false))
     }
 
     @Test
