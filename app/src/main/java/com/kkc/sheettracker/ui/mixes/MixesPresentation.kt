@@ -91,7 +91,7 @@ data class MaterialMixesInput(
     val machine: CncMachine,
     val material: Material,
     val catalogState: CatalogState,
-    val pages: List<SheetPage> = physicalSheetPages(sheetPages(material.metadata?.pages.orEmpty())),
+    val pages: List<SheetPage> = physicalSheetPages(sheetPages(material.metadata?.pages.orEmpty(), material.hasPdf)),
     val statusByPage: Map<Int, SheetStatus> = emptyMap(),
     /** May be supplied from CNC PGM inventory when metadata has no matching pages. */
     val hasPgms: Boolean = pages.isNotEmpty(),

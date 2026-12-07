@@ -5,7 +5,8 @@ import java.io.File
 /**
  * Cheap Jobs-list staleness fingerprint: hashes only deployment-gate and cache-index mtimes
  * (one stat per file, no reads). Full cache data is intentionally excluded: it is loaded only
- * when an operator opens that job.
+ * on job-level reads. The unified engine checks CNC material sidecars on those reads, including
+ * S2M revisions that arrive ahead of a worker cache refresh.
  */
 internal fun computeLightStalenessSignature(baseDir: File): Long {
     if (!baseDir.exists() || !baseDir.isDirectory) return Long.MIN_VALUE

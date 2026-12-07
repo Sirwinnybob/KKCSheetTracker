@@ -1,5 +1,10 @@
 package com.kkc.sheettracker.ui.components
 
+import com.kkc.sheettracker.data.cnc.CncMaterialSidecars
+import com.kkc.sheettracker.data.cnc.cncMaterialStemKey
+import com.kkc.sheettracker.data.cnc.shadowedPdfStems
+import com.kkc.sheettracker.data.parseJobFolderName
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -267,9 +272,18 @@ fun PrintDocumentsModal(
     }
 }
 
-private fun scanJobDirectory(jobDir: File): List<FileTreeEntry> {
+internal fun scanJobDirectory(jobDir: File): List<FileTreeEntry> {
+    val cncDir = File(jobDir, "CNC")
+    val sidecars = parseJobFolderName(jobDir.name)?.let { CncMaterialSidecars().read(cncDir, it.jobNumber) }.orEmpty()
+    val shadowed = sidecars.shadowedPdfStems()
+    val isVisible: (File) -> Boolean = { file ->
+        !file.isHidden && !file.name.startsWith(".") && !(
+            file.parentFile == cncDir && file.extension.equals("pdf", ignoreCase = true) &&
+                cncMaterialStemKey(file.name) in shadowed
+            )
+    }
     val result = mutableListOf<FileTreeEntry>()
-    scanDirRecursive(jobDir, jobDir, 0, "", result)
+    scanDirRecursive(jobDir, jobDir, 0, "", result, isVisible)
     return result
 }
 
@@ -278,11 +292,12 @@ private fun scanDirRecursive(
     currentDir: File,
     depth: Int,
     parentRelativePath: String,
-    result: MutableList<FileTreeEntry>
+    result: MutableList<FileTreeEntry>,
+    isVisible: (File) -> Boolean
 ) {
     val files = currentDir.listFiles() ?: return
     files.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).forEach { file ->
-        if (file.isHidden || file.name.startsWith(".")) {
+        if (!isVisible(file)) {
             return@forEach
         }
         val relativePath = file.relativeTo(rootDir).path
@@ -294,7 +309,7 @@ private fun scanDirRecursive(
         )
 
         if (file.isDirectory) {
-            if (hasPrintableFiles(file)) {
+            if (hasPrintableFiles(file, isVisible)) {
                 result.add(
                     FileTreeEntry(
                         name = file.name,
@@ -305,7 +320,7 @@ private fun scanDirRecursive(
                         parentRelativePath = parentRelativePath
                     )
                 )
-                scanDirRecursive(rootDir, file, depth + 1, relativePath, result)
+                scanDirRecursive(rootDir, file, depth + 1, relativePath, result, isVisible)
             }
         } else if (isPrintable) {
             result.add(
@@ -322,14 +337,14 @@ private fun scanDirRecursive(
     }
 }
 
-private fun hasPrintableFiles(dir: File): Boolean {
+private fun hasPrintableFiles(dir: File, isVisible: (File) -> Boolean): Boolean {
     if (dir.isHidden || dir.name.startsWith(".")) return false
     val files = dir.listFiles() ?: return false
     return files.any {
-        if (it.isHidden || it.name.startsWith(".")) {
+        if (!isVisible(it)) {
             false
         } else {
-            (it.isDirectory && hasPrintableFiles(it)) ||
+            (it.isDirectory && hasPrintableFiles(it, isVisible)) ||
             (!it.isDirectory && (
                 it.name.lowercase().endsWith(".pdf") ||
                 it.name.lowercase().endsWith(".png") ||

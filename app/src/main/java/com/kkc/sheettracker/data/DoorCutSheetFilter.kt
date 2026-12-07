@@ -1,5 +1,9 @@
 package com.kkc.sheettracker.data
 
+import com.kkc.sheettracker.data.cnc.CncMaterialSidecars
+import com.kkc.sheettracker.data.cnc.cncMaterialStemKey
+import com.kkc.sheettracker.data.cnc.shadowedPdfStems
+
 import com.kkc.sheettracker.BuildConfig
 import com.kkc.sheettracker.data.unified.UnifiedMetadataEngineRegistry
 import com.google.gson.Gson
@@ -424,10 +428,14 @@ private fun loadDoorPanelCncJob(baseDir: File, jobFolderName: String): Job {
         return Job(folderName = jobFolderName, jobNumber = jobNumber, jobName = "")
     }
 
+    val sidecars = CncMaterialSidecars().read(cncDir, jobNumber)
+    val s2m = sidecars.map { it.toMaterial() }
+    val shadowed = sidecars.shadowedPdfStems()
     val materials = cncDir.listFiles()
         ?.filter { file ->
             file.isFile &&
                 file.extension.equals("pdf", ignoreCase = true) &&
+                cncMaterialStemKey(file.name) !in shadowed &&
                 "ALL SHEETS" !in file.name &&
                 file.name.startsWith("$jobNumber - ")
         }
@@ -446,7 +454,7 @@ private fun loadDoorPanelCncJob(baseDir: File, jobFolderName: String): Job {
         folderName = jobFolderName,
         jobNumber = jobNumber,
         jobName = jobFolderName.substringAfter(" - ", ""),
-        materials = materials
+        materials = materials + s2m
     )
 }
 

@@ -58,8 +58,9 @@ internal fun effectiveDiagramSource(
 internal fun <T> loadCncDrawingForDisplay(
     sidecar: () -> T?,
     embeddedPdfImage: () -> T?,
-    thumbnail: () -> T?
-): T? = sidecar() ?: embeddedPdfImage() ?: thumbnail()
+    thumbnail: () -> T?,
+    hasPdf: Boolean = true
+): T? = sidecar() ?: (if (hasPdf) embeddedPdfImage() else null) ?: thumbnail()
 
 /**
  * Longest edge a decoded sheet diagram may keep. CNC diagrams embed 5100 x ~2560 JPEGs

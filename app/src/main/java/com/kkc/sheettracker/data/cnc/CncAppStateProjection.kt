@@ -46,8 +46,9 @@ internal fun buildCncMaterialRow(
     val requested = touch?.page ?: pages.firstOrNull() ?: 1
     val clamped = pages.minByOrNull { kotlin.math.abs(it - requested) } ?: requested
     val next = nextIncompletePage(pages, pageStatuses, clamped)
+    val page = material.metadata?.pages?.firstOrNull { it.pageNumber == next }
     return DashboardRecentMaterialItem(job.folderName, job.jobNumber, material.materialName,
         material.pdfFilename, material.fileFingerprint, clamped, next, touch?.touchedAtMs ?: 0L,
         model.counts, model.completionFraction,
-        material.metadata?.pages?.firstOrNull { it.pageNumber == next }?.thumbnailPath)
+        page?.thumbnailPath, page?.thumbnailJxlPath, material.hasPdf)
 }

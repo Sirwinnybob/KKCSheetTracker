@@ -390,6 +390,9 @@ class SheetViewerScreenTest {
 
     private fun box(left: Int, top: Int, right: Int, bottom: Int) = OcrBoxMetadata(left, top, right, bottom)
 
+    private fun outline(left: Int, top: Int, right: Int, bottom: Int) =
+        DiagramPartOutline(box(left, top, right, bottom))
+
     private val labels = mapOf(
         1 to listOf(box(100, 100, 130, 120)),
         2 to listOf(box(400, 100, 430, 120))
@@ -404,7 +407,7 @@ class SheetViewerScreenTest {
         )
 
         assertEquals(listOf(box(10, 20, 300, 200), box(10, 220, 300, 400)), page.partBoxes?.get("7"))
-        assertEquals(mapOf(7 to listOf(box(10, 20, 300, 200), box(10, 220, 300, 400))), page.toSidecarPartOutlines())
+        assertEquals(mapOf(7 to listOf(outline(10, 20, 300, 200), outline(10, 220, 300, 400))), page.toSidecarPartOutlines())
     }
 
     @Test
@@ -430,14 +433,14 @@ class SheetViewerScreenTest {
             )
         )
 
-        assertEquals(mapOf(3 to listOf(box(0, 0, 50, 50), box(60, 60, 120, 120))), page.toSidecarPartOutlines())
+        assertEquals(mapOf(3 to listOf(outline(0, 0, 50, 50), outline(60, 60, 120, 120))), page.toSidecarPartOutlines())
     }
 
     @Test
     fun hitSidecarPart_tapAnywhereInsideOutlineSelectsPart() {
         val outlines = mapOf(
-            1 to listOf(box(100, 100, 400, 300)),
-            2 to listOf(box(500, 100, 800, 300), box(500, 400, 800, 600))
+            1 to listOf(outline(100, 100, 400, 300)),
+            2 to listOf(outline(500, 100, 800, 300), outline(500, 400, 800, 600))
         )
 
         // Far from the label, but inside the outline.
@@ -451,8 +454,8 @@ class SheetViewerScreenTest {
     @Test
     fun hitSidecarPart_overlappingOutlinesPreferSmallestArea() {
         val outlines = mapOf(
-            1 to listOf(box(0, 0, 1000, 1000)),
-            2 to listOf(box(200, 200, 300, 300))
+            1 to listOf(outline(0, 0, 1000, 1000)),
+            2 to listOf(outline(200, 200, 300, 300))
         )
 
         assertEquals(2, hitSidecarPart(250f, 250f, outlines, emptyMap(), zoom = 1f))
@@ -469,7 +472,7 @@ class SheetViewerScreenTest {
 
     @Test
     fun hitSidecarPart_fallsBackToLabelWhenTapIsOutsideEveryOutline() {
-        val outlines = mapOf(1 to listOf(box(0, 0, 90, 90)))
+        val outlines = mapOf(1 to listOf(outline(0, 0, 90, 90)))
 
         assertEquals(2, hitSidecarPart(440f, 150f, outlines, labels, zoom = 1f))
         assertNull(hitSidecarPart(900f, 900f, outlines, labels, zoom = 1f))
@@ -489,5 +492,47 @@ class SheetViewerScreenTest {
         // 60px from the label centre: inside 90px at 1x, outside 90/2 = 45px at 2x.
         assertEquals(2, hitSidecarPart(475f, 110f, emptyMap(), labels, zoom = 1f))
         assertNull(hitSidecarPart(475f, 110f, emptyMap(), labels, zoom = 2f))
+    }
+
+    @Test
+    fun truePartOutlinesExcludeCutoutsAndFallBackPerSheetView() {
+        val page = Gson().fromJson(
+            """{
+                "partOutlines": {
+                  "7": [[[0,0],[300,0],[300,140],[140,140],[140,300],[0,300],[0,0]], [[400,100],[550,100],[680,100]]],
+                  "8": [null, [[700,100],[900,100],[700,300]]]
+                },
+                "partBoxes": {
+                  "7": [{"left":0,"top":0,"right":300,"bottom":300},{"left":400,"top":100,"right":680,"bottom":300}],
+                  "8": [{"left":700,"top":0,"right":900,"bottom":90},{"left":700,"top":100,"right":900,"bottom":300}]
+                },
+                "ocrBoxes": {"7":[{"left":160,"top":115,"right":180,"bottom":135}]}
+            }""",
+            PageMetadata::class.java
+        )
+        val shapes = page.toSidecarPartOutlines()
+        val labels = page.toSidecarDiagramBounds()
+
+        assertEquals(6, shapes.getValue(7)[0].polygon.size)
+        assertEquals(outline(400, 100, 680, 300), shapes.getValue(7)[1])
+        assertEquals(outline(700, 0, 900, 90), shapes.getValue(8)[0])
+        assertEquals(3, shapes.getValue(8)[1].polygon.size)
+        assertEquals(7, hitSidecarPart(40f, 250f, shapes, labels, 1f))
+        assertEquals(7, hitSidecarPart(170f, 140f, shapes, labels, 1f))
+        assertNull(hitSidecarPart(170f, 170f, shapes, labels, 1f))
+        assertEquals(7, hitSidecarPart(670f, 290f, shapes, labels, 1f))
+        assertEquals(8, hitSidecarPart(750f, 150f, shapes, labels, 1f))
+        assertNull(hitSidecarPart(880f, 280f, shapes, labels, 1f))
+    }
+
+    @Test
+    fun overlappingPolygonsAreRankedByActualArea() {
+        val triangle = PageMetadata(
+            partOutlines = mapOf("2" to listOf(listOf(listOf(0, 0), listOf(200, 0), listOf(0, 200))))
+        ).toSidecarPartOutlines()
+        val shapes = mapOf(1 to listOf(outline(0, 0, 160, 160))) + triangle
+
+        assertEquals(2, hitSidecarPart(50f, 50f, shapes, emptyMap(), 1f))
+        assertEquals(1, hitSidecarPart(130f, 130f, shapes, emptyMap(), 1f))
     }
 }

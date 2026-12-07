@@ -97,6 +97,7 @@ class MaterialTransferClient(private val endpoint: String, http: OkHttpClient = 
                 addProperty("capturedAtMs", request.progress.capturedAtMs)
                 add("entries", JsonArray().apply { request.progress.entries.forEach { entry -> add(JsonObject().apply {
                     addProperty("jobFolderName", entry.jobFolderName)
+                    // Service wire name for the tracker key, including S2M trackingFile.
                     addProperty("pdfFilename", entry.pdfFilename)
                     addProperty("page", entry.page)
                     addProperty("fileFingerprint", entry.fileFingerprint)

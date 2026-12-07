@@ -1,5 +1,11 @@
 package com.kkc.sheettracker.data.unified
 
+import com.kkc.sheettracker.data.cnc.CncMaterialSidecars
+import com.kkc.sheettracker.data.cnc.S2mCncSidecar
+import com.kkc.sheettracker.data.cnc.cncMaterialName
+import com.kkc.sheettracker.data.cnc.cncMaterialStemKey
+import com.kkc.sheettracker.data.cnc.shadowedPdfStems
+
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonArray
@@ -70,6 +76,7 @@ class FileBackedUnifiedMetadataEngine(
     private val pdfPageCounter: (File) -> UnifiedPdfPageCountResult = { UnifiedPdfPageCountResult(0) }
 ) : UnifiedMetadataEngine {
     private val gson = Gson()
+    private val cncSidecars = CncMaterialSidecars()
     @Volatile
     private var baseDir: File = File(basePath)
 
@@ -125,6 +132,7 @@ class FileBackedUnifiedMetadataEngine(
     }
 
     override fun invalidateAll() {
+        cncSidecars.clear()
         staticByJob.clear()
         trackerByJob.clear()
         cncSearchByJob.clear()
@@ -417,9 +425,10 @@ class FileBackedUnifiedMetadataEngine(
         return try {
             val cacheMTime = cacheFile.lastModified()
             val rawData = gson.fromJson(cacheFile.readText(), StaticJobData::class.java) ?: return null
-            val data = sanitizeStaticJobData(rawData)
+            val sidecars = readS2mSidecars(jobDir)
+            val data = withS2mMaterials(sanitizeStaticJobData(rawData), sidecars)
             staticByJob[folderName] = CachedStaticEntry(
-                signature = cacheMTime,
+                signature = publishedSignature(cacheMTime, sidecars),
                 data = data,
                 origin = StaticEntryOrigin.PUBLISHED_CACHE
             )
@@ -677,7 +686,7 @@ class FileBackedUnifiedMetadataEngine(
         return UnifiedBoardStockRows(adjusted)
     }
 
-    private fun checkIsCacheStale(jobDir: File, cacheMTime: Long): Boolean {
+    private fun checkIsCacheStale(jobDir: File, cacheMTime: Long, shadowedPdfStems: Set<String>): Boolean {
         val deploymentGate = File(jobDir, ".metadata/deployment_gate.json")
         if (deploymentGate.isFile && deploymentGate.lastModified() > cacheMTime) return true
 
@@ -706,7 +715,8 @@ class FileBackedUnifiedMetadataEngine(
         val cncPdfs = cncDir.listFiles()
         if (cncPdfs != null) {
             for (file in cncPdfs) {
-                if (file.isFile && file.extension.equals("pdf", ignoreCase = true) && "ALL SHEETS" !in file.name && !file.name.contains(".sync-conflict-")) {
+                if (file.extension.equals("pdf", ignoreCase = true) && cncMaterialStemKey(file.name) !in shadowedPdfStems &&
+                    file.isFile && "ALL SHEETS" !in file.name && !file.name.contains(".sync-conflict-")) {
                     if (file.lastModified() > cacheMTime) return true
                 }
             }
@@ -719,7 +729,8 @@ class FileBackedUnifiedMetadataEngine(
                 // This is a derived remake-queue sidecar, not an input to cache_static.json.
                 // Its normal refresh must not discard an otherwise valid published cache.
                 if (file.isFile && file.extension.equals("json", ignoreCase = true) &&
-                    file.name != "remake_bad_parts_candidates.json" && !file.name.contains(".sync-conflict-")) {
+                    file.name !in setOf("remake_bad_parts_candidates.json", "misc_bad_parts_candidates.json") &&
+                    !file.name.contains(".sync-conflict-")) {
                     if (file.lastModified() > cacheMTime) return true
                 }
             }
@@ -732,15 +743,17 @@ class FileBackedUnifiedMetadataEngine(
         val jobDir = File(baseDir, jobFolderName)
         if (!jobDir.isDirectory) return UnifiedMetadataSignature(staticSignature = 0L, trackerSignature = 0L)
         val cacheFile = File(jobDir, ".metadata/cache_static.json")
+        val sidecars = readS2mSidecars(jobDir)
+        val shadowedPdfStems = sidecars.shadowedPdfStems()
         val staticSignature = if (cacheFile.isFile) {
             val cacheMTime = cacheFile.lastModified()
-            if (checkIsCacheStale(jobDir, cacheMTime)) {
-                computeStaticSignature(jobDir)
+            if (checkIsCacheStale(jobDir, cacheMTime, shadowedPdfStems)) {
+                computeStaticSignature(jobDir, shadowedPdfStems)
             } else {
-                cacheMTime
+                publishedSignature(cacheMTime, sidecars)
             }
         } else {
-            computeStaticSignature(jobDir)
+            computeStaticSignature(jobDir, shadowedPdfStems)
         }
         val trackerSignature = computeTrackerSignature(jobDir)
         trackerByJob[jobFolderName] = CachedTrackerEntry(signature = trackerSignature)
@@ -752,20 +765,21 @@ class FileBackedUnifiedMetadataEngine(
         if (!jobDir.isDirectory) return null
 
         val cacheFile = File(jobDir, ".metadata/cache_static.json")
+        val sidecars = readS2mSidecars(jobDir)
+        val shadowedPdfStems = sidecars.shadowedPdfStems()
         if (cacheFile.isFile) {
             val cacheMTime = cacheFile.lastModified()
-            // Fast path: if in-memory cache was already populated (e.g. by listJobsFromCacheOnly
-            // or a previous load) and the file hasn't changed, return immediately — no staleness check.
+            val signature = publishedSignature(cacheMTime, sidecars)
             val cached = staticByJob[jobFolderName]
-            if (cached != null && cached.signature == cacheMTime) return cached.data
+            if (cached != null && cached.signature == signature) return cached.data
 
-            if (!checkIsCacheStale(jobDir, cacheMTime)) {
+            if (!checkIsCacheStale(jobDir, cacheMTime, shadowedPdfStems)) {
                 try {
                     val rawData = gson.fromJson(cacheFile.readText(), StaticJobData::class.java)
                     if (rawData != null) {
-                        val data = sanitizeStaticJobData(rawData)
+                        val data = withS2mMaterials(sanitizeStaticJobData(rawData), sidecars)
                         staticByJob[jobFolderName] = CachedStaticEntry(
-                            signature = cacheMTime,
+                            signature = signature,
                             data = data,
                             origin = StaticEntryOrigin.PUBLISHED_CACHE
                         )
@@ -777,7 +791,7 @@ class FileBackedUnifiedMetadataEngine(
             }
         }
 
-        val currentSig = computeStaticSignature(jobDir)
+        val currentSig = computeStaticSignature(jobDir, shadowedPdfStems)
         val cached = staticByJob[jobFolderName]
         if (cached != null && cached.signature == currentSig) return cached.data
 
@@ -802,7 +816,7 @@ class FileBackedUnifiedMetadataEngine(
             boardSection = boardSection
         )
 
-        val cnc = buildCncJob(jobInfo)
+        val cnc = buildCncJob(jobInfo, sidecars)
         val cabinetSheetIndex = loadCabinetSheetIndex(jobFolderName)
         val hardwoodIndex = loadHardwoodIndex(jobFolderName)
         val hardwoodRevisionHistory = loadHardwoodRevisionHistory(jobFolderName)
@@ -864,10 +878,37 @@ class FileBackedUnifiedMetadataEngine(
         val issues: List<ScanIssue>
     )
 
-    private fun buildCncJob(job: UnifiedJobInfo): BuiltCncJob {
+    private fun readS2mSidecars(jobDir: File): List<S2mCncSidecar> {
+        val jobNumber = parseJobFolderName(jobDir.name)?.jobNumber ?: return emptyList()
+        return cncSidecars.read(File(jobDir, "CNC"), jobNumber)
+    }
+
+    private fun publishedSignature(cacheMTime: Long, sidecars: List<S2mCncSidecar>): Long =
+        sidecars.fold(cacheMTime) { signature, sidecar ->
+            (signature * 31 + sidecar.file.name.hashCode()) * 31 + sidecar.stamp
+        }
+
+    // Workers from the PDF era can publish a newer cache that omits S2M or still lists a stale PDF.
+    private fun withS2mMaterials(data: StaticJobData, sidecars: List<S2mCncSidecar>): StaticJobData {
+        val cached = data.cncJob
+        if (sidecars.isEmpty() && cached?.materials.orEmpty().all { it.hasPdf }) return data
+        if (cached == null) {
+            val cnc = buildCncJob(data.jobInfo, sidecars)
+            return data.copy(cncJob = withCvPartSizes(data.jobInfo.folderName, cnc.job), cncIssues = cnc.issues)
+        }
+        val s2m = sidecars.map { it.toMaterial(sanitizeMaterialMetadata(it.metadata)) }
+        val shadowed = sidecars.shadowedPdfStems()
+        val materials = cached.materials.filter { it.hasPdf && cncMaterialStemKey(it.pdfFilename) !in shadowed } + s2m
+        return data.copy(
+            cncJob = withCvPartSizes(data.jobInfo.folderName, cached.copy(materials = materials.sortedBy { it.materialName })),
+            cncIssues = data.cncIssues.filter { issue -> issue.pdfFilename?.let(::cncMaterialStemKey) !in shadowed }
+        )
+    }
+
+    private fun buildCncJob(job: UnifiedJobInfo, sidecars: List<S2mCncSidecar>): BuiltCncJob {
         val cncDir = File(baseDir, "${job.folderName}/CNC")
         val issues = mutableListOf<ScanIssue>()
-        val materials = scanCncMaterials(job.folderName, cncDir, job.jobNumber, issues)
+        val materials = scanCncMaterials(job.folderName, cncDir, job.jobNumber, issues, sidecars)
         return BuiltCncJob(
             job = Job(
                 folderName = job.folderName,
@@ -888,25 +929,20 @@ class FileBackedUnifiedMetadataEngine(
         jobFolderName: String,
         cncDir: File,
         jobNumber: String,
-        issues: MutableList<ScanIssue>
+        issues: MutableList<ScanIssue>,
+        sidecars: List<S2mCncSidecar>
     ): List<Material> {
         if (!cncDir.exists()) return emptyList()
-        // Split/lettered jobs (e.g. "530a") sometimes get CNC remake sheets exported
-        // under the base numeric job number ("530 - 001 REMAKE - ...") instead of the
-        // lettered folder number. Accept either prefix so those aren't silently dropped.
-        val jobBaseNumber = jobNumber.replace(Regex("[A-Za-z]+$"), "")
-        return cncDir.listFiles()
+        val s2m = sidecars.map { it.toMaterial(sanitizeMaterialMetadata(it.metadata)) }
+        val shadowed = sidecars.shadowedPdfStems()
+        val pdfMaterials = cncDir.listFiles()
             ?.mapNotNull { file ->
-                if (!file.extension.equals("pdf", ignoreCase = true) || "ALL SHEETS" in file.name) return@mapNotNull null
-                val matchedPrefix = when {
-                    file.name.startsWith("$jobNumber - ") -> jobNumber
-                    jobBaseNumber.isNotEmpty() && jobBaseNumber != jobNumber && file.name.startsWith("$jobBaseNumber - ") -> jobBaseNumber
-                    else -> null
-                }
-                if (matchedPrefix == null) null else file to matchedPrefix
+                if (!file.extension.equals("pdf", ignoreCase = true) ||
+                    cncMaterialStemKey(file.name) in shadowed || !file.isFile
+                ) return@mapNotNull null
+                cncMaterialName(file.nameWithoutExtension, jobNumber)?.let { file to it }
             }
-            ?.map { (pdfFile, matchedPrefix) ->
-                val materialName = pdfFile.nameWithoutExtension.removePrefix("$matchedPrefix - ")
+            ?.map { (pdfFile, materialName) ->
                 val metadata = loadCncMaterialMetadata(
                     jobFolderName = jobFolderName,
                     materialName = materialName,
@@ -941,8 +977,8 @@ class FileBackedUnifiedMetadataEngine(
                     metadata = metadata
                 )
             }
-            ?.sortedBy { it.materialName }
-            ?: emptyList()
+            .orEmpty()
+        return (pdfMaterials + s2m).sortedBy { it.materialName }
     }
 
     private fun loadCncMaterialMetadata(
@@ -1264,7 +1300,7 @@ class FileBackedUnifiedMetadataEngine(
         return index.documents.assembly.pageDetails
     }
 
-    private fun computeStaticSignature(jobDir: File): Long {
+    private fun computeStaticSignature(jobDir: File, shadowedPdfStems: Set<String>): Long {
         var hash = 1125899906842597L
         fun mix(value: Long) {
             hash = (hash * 31L) xor value
@@ -1292,7 +1328,10 @@ class FileBackedUnifiedMetadataEngine(
 
         val cncDir = File(jobDir, "CNC")
         val cncPdfs = cncDir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("pdf", ignoreCase = true) && "ALL SHEETS" !in it.name && !it.name.contains(".sync-conflict-") }
+            ?.filter {
+                it.extension.equals("pdf", ignoreCase = true) && cncMaterialStemKey(it.name) !in shadowedPdfStems &&
+                    it.isFile && "ALL SHEETS" !in it.name && !it.name.contains(".sync-conflict-")
+            }
             ?.sortedBy { it.name }
             .orEmpty()
         mix(cncPdfs.size.toLong())
@@ -1649,14 +1688,19 @@ class FileBackedUnifiedMetadataEngine(
 
     private fun sanitizeMaterialMetadata(metadata: MaterialMetadata?): MaterialMetadata {
         if (metadata == null) return MaterialMetadata()
+        val hasPdf = metadata.source != "s2m"
         return MaterialMetadata(
             jobNumber = gsonNullable(metadata.jobNumber) ?: "",
             jobName = gsonNullable(metadata.jobName) ?: "",
             material = gsonNullable(metadata.material) ?: "",
             pdfFilename = gsonNullable(metadata.pdfFilename) ?: "",
-            remakeLabel = metadata.remakeLabel,
+            remakeLabel = metadata.remakeLabel ?: "Remake".takeIf { !hasPdf && metadata.remake },
             miscLabel = metadata.miscLabel,
-            partGraphicsArchive = metadata.partGraphicsArchive,
+            partGraphicsArchive = metadata.partGraphicsArchive.takeIf { hasPdf },
+            source = metadata.source,
+            trackingFile = metadata.trackingFile,
+            fileFingerprint = metadata.fileFingerprint,
+            remake = metadata.remake,
             pages = (gsonNullable(metadata.pages) ?: emptyList()).map { page ->
                 PageMetadata(
                     pageNumber = page.pageNumber,
@@ -1669,10 +1713,10 @@ class FileBackedUnifiedMetadataEngine(
                     trackingExcluded = page.trackingExcluded,
                     hiddenInApp = page.hiddenInApp,
                     partListSpansPages = page.partListSpansPages,
-                    thumbnailPath = page.thumbnailPath,
-                    diagramPath = page.diagramPath,
-                    thumbnailJxlPath = page.thumbnailJxlPath,
-                    diagramJxlPath = page.diagramJxlPath,
+                    thumbnailPath = page.thumbnailPath.takeIf { hasPdf },
+                    diagramPath = page.diagramPath.takeIf { hasPdf },
+                    thumbnailJxlPath = page.thumbnailJxlPath?.takeIf { hasPdf || it.trim().endsWith(".jxl", ignoreCase = true) },
+                    diagramJxlPath = page.diagramJxlPath?.takeIf { hasPdf || it.trim().endsWith(".jxl", ignoreCase = true) },
                     parts = (gsonNullable(page.parts) ?: emptyList()).map { part ->
                         Part(
                             number = part.number,
@@ -1682,7 +1726,7 @@ class FileBackedUnifiedMetadataEngine(
                             cabNumber = part.cabNumber,
                             room = gsonNullable(part.room) ?: "",
                             rotated = part.rotated,
-                            graphicPath = part.graphicPath,
+                            graphicPath = part.graphicPath.takeIf { hasPdf },
                             banding = part.banding,
                             sheetPlacement = part.sheetPlacement
                         )
@@ -1698,6 +1742,10 @@ class FileBackedUnifiedMetadataEngine(
                         }
                     },
                     ocrImageWidth = page.ocrImageWidth,
+                    ocrImageHeight = page.ocrImageHeight,
+                    doubleSided = page.doubleSided,
+                    // CROSS-PROGRAM: Process Everything supplies one pixel-space ring per sheet view.
+                    partOutlines = page.partOutlines,
                     partBoxes = page.partBoxes?.mapValues { (_, list) ->
                         (gsonNullable(list) ?: emptyList()).map { box ->
                             OcrBoxMetadata(

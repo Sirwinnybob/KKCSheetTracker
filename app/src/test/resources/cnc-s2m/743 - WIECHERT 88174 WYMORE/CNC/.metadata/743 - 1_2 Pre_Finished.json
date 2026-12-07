@@ -1,0 +1,453 @@
+{
+  "jobNumber": "743",
+  "jobName": "743 - WIECHERT 88174 WYMORE",
+  "material": "1_2 Pre_Finished",
+  "schemaVersion": 3,
+  "source": "s2m",
+  "reportFormat": "s2m-v1",
+  "runTag": "R75",
+  "generatedAt": "2026-12-07T05:46:01Z",
+  "trackingFile": "743 - 1_2 Pre_Finished.pdf",
+  "fileFingerprint": "s2m-R75-7f4deedd3fbd2266",
+  "remake": false,
+  "materialDetails": {
+    "cvName": "1/2 Prefinished Ply",
+    "description": "Prefinished Ply",
+    "thickness": 0.465,
+    "grain": true,
+    "textureFace": "Pre Finished",
+    "textureBack": "Pre Finished"
+  },
+  "pages": [
+    {
+      "pageNumber": 1,
+      "sheetId": "R750401N",
+      "sheetFiles": [
+        "R750401N"
+      ],
+      "sheetDimensions": [
+        48.5,
+        96.5
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/2 Prefinished Ply - Sheet 1 of 1 (48.50 x 96.50)",
+        "program": "R750401N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750401N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750401N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_2 Pre_Finished_p001.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_2 Pre_Finished_p001.diagram.jxl",
+      "logicalSheetKey": "R750401N::48.500x96.500",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 1,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 29.3506,
+          "length": 21.538,
+          "name": "Roll Out Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 48.25,
+            "angle": 270.0
+          },
+          "cabNumber": 6,
+          "internalName": "ROBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 6,
+            "name": "Base Cabinet",
+            "width": 52.5,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 13.9129,
+          "length": 20.528,
+          "name": "Roll Out Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 18.5042,
+            "angle": 270.0
+          },
+          "cabNumber": 16,
+          "internalName": "ROBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 16,
+            "name": "Base Cabinet",
+            "width": 71.9999544388491,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 29.3506,
+          "length": 21.538,
+          "name": "Roll Out Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 22.1832,
+            "y": 48.25,
+            "angle": 270.0
+          },
+          "cabNumber": 6,
+          "internalName": "ROBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 6,
+            "name": "Base Cabinet",
+            "width": 52.5,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 21.9756,
+          "length": 19.538,
+          "name": "Roll Out Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 44.1164,
+            "y": 48.25,
+            "angle": 270.0
+          },
+          "cabNumber": 1,
+          "internalName": "ROBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 1,
+            "name": "Std Tall",
+            "width": 29.0,
+            "height": 95.5,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 21.9756,
+          "length": 19.538,
+          "name": "Roll Out Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 44.1164,
+            "y": 25.8792,
+            "angle": 270.0
+          },
+          "cabNumber": 1,
+          "internalName": "ROBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 1,
+            "name": "Std Tall",
+            "width": 29.0,
+            "height": 95.5,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 6,
+          "width": 21.9756,
+          "length": 19.538,
+          "name": "Roll Out Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 64.0496,
+            "y": 48.25,
+            "angle": 270.0
+          },
+          "cabNumber": 1,
+          "internalName": "ROBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 1,
+            "name": "Std Tall",
+            "width": 29.0,
+            "height": 95.5,
+            "depth": 24.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 576,
+            "bottom": 782
+          }
+        ],
+        "2": [
+          {
+            "left": 7,
+            "top": 793,
+            "right": 549,
+            "bottom": 1160
+          }
+        ],
+        "3": [
+          {
+            "left": 586,
+            "top": 7,
+            "right": 1155,
+            "bottom": 782
+          }
+        ],
+        "4": [
+          {
+            "left": 1166,
+            "top": 7,
+            "right": 1682,
+            "bottom": 587
+          }
+        ],
+        "5": [
+          {
+            "left": 1166,
+            "top": 598,
+            "right": 1682,
+            "bottom": 1178
+          }
+        ],
+        "6": [
+          {
+            "left": 1693,
+            "top": 7,
+            "right": 2209,
+            "bottom": 587
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 710,
+            "right": 53,
+            "bottom": 766
+          }
+        ],
+        "2": [
+          {
+            "left": 11,
+            "top": 1088,
+            "right": 53,
+            "bottom": 1144
+          }
+        ],
+        "3": [
+          {
+            "left": 590,
+            "top": 710,
+            "right": 632,
+            "bottom": 766
+          }
+        ],
+        "4": [
+          {
+            "left": 1170,
+            "top": 515,
+            "right": 1212,
+            "bottom": 571
+          }
+        ],
+        "5": [
+          {
+            "left": 1170,
+            "top": 1107,
+            "right": 1212,
+            "bottom": 1163
+          }
+        ],
+        "6": [
+          {
+            "left": 1696,
+            "top": 515,
+            "right": 1738,
+            "bottom": 571
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1281,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              782
+            ],
+            [
+              576,
+              782
+            ],
+            [
+              576,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              782
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              549,
+              793
+            ],
+            [
+              7,
+              793
+            ],
+            [
+              7,
+              1160
+            ],
+            [
+              549,
+              1160
+            ],
+            [
+              549,
+              793
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              586,
+              782
+            ],
+            [
+              1155,
+              782
+            ],
+            [
+              1155,
+              7
+            ],
+            [
+              586,
+              7
+            ],
+            [
+              586,
+              782
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              1166,
+              587
+            ],
+            [
+              1682,
+              587
+            ],
+            [
+              1682,
+              7
+            ],
+            [
+              1166,
+              7
+            ],
+            [
+              1166,
+              587
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              1682,
+              598
+            ],
+            [
+              1166,
+              598
+            ],
+            [
+              1166,
+              1178
+            ],
+            [
+              1682,
+              1178
+            ],
+            [
+              1682,
+              598
+            ]
+          ]
+        ],
+        "6": [
+          [
+            [
+              1693,
+              587
+            ],
+            [
+              2209,
+              587
+            ],
+            [
+              2209,
+              7
+            ],
+            [
+              1693,
+              7
+            ],
+            [
+              1693,
+              587
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

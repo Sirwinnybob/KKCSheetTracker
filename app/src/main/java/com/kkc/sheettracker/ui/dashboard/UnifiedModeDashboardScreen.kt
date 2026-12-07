@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.dashboard
 
+import com.kkc.sheettracker.ui.viewer.loadCncSidecarBitmap
+
 import com.kkc.sheettracker.data.cnc.*
 import com.kkc.sheettracker.ui.cnc.*
 
@@ -391,6 +393,8 @@ internal fun CncRecentMaterialsSection(
                                     item.jobFolderName,
                                     item.pdfFilename,
                                     item.thumbnailPath,
+                                    item.thumbnailJxlPath,
+                                    item.hasPdf,
                                     item.nextIncompletePage,
                                     loadedMachine?.id,
                                     loadedProgram,
@@ -508,6 +512,8 @@ private fun TaggedWorkingNowCard(
         item.jobFolderName,
         item.pdfFilename,
         item.thumbnailPath,
+        item.thumbnailJxlPath,
+        item.hasPdf,
         item.nextIncompletePage
     ) {
         value = withContext(Dispatchers.IO) {
@@ -774,6 +780,10 @@ private fun loadRecentMaterialThumbnail(
     jobRepository: JobRepository,
     item: DashboardRecentMaterialItem
 ): Bitmap? {
+    if (!item.hasPdf) {
+        val anchor = jobRepository.getPdfFile(item.jobFolderName, item.pdfFilename)
+        return loadCncSidecarBitmap(anchor, null, item.thumbnailJxlPath, maxWidth = 520, maxHeight = 420)
+    }
     val relativeOrAbsolute = item.thumbnailPath?.trim().orEmpty()
     if (relativeOrAbsolute.isNotBlank()) {
         val sidecarThumb = try {

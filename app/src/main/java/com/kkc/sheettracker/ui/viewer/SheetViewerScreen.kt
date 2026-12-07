@@ -93,6 +93,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment as UiAlignment
@@ -503,7 +505,7 @@ fun SheetViewerScreen(
     var cabColDp by rememberSaveable { mutableFloatStateOf(initialPrefs.cabDp) }
     var roomColDp by rememberSaveable { mutableFloatStateOf(initialPrefs.roomDp) }
     var diagramBboxes by remember { mutableStateOf<Map<Int, List<OcrBoxMetadata>>>(emptyMap()) }
-    var diagramOutlines by remember { mutableStateOf<Map<Int, List<OcrBoxMetadata>>>(emptyMap()) }
+    var diagramOutlines by remember { mutableStateOf<Map<Int, List<DiagramPartOutline>>>(emptyMap()) }
     var renderEffectCount by remember { mutableIntStateOf(0) }
     var statusEffectCount by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -635,7 +637,8 @@ fun SheetViewerScreen(
             ?.key
     }
 
-    val pdfFile = remember { jobRepository.getPdfFile(jobFolderName, pdfFilename) }
+    val pdfFile = remember(jobRepository, jobFolderName, pdfFilename) { jobRepository.getPdfFile(jobFolderName, pdfFilename) }
+    val hasPdf = currentMaterial?.hasPdf == true
     val fileFingerprint = currentMaterial?.fileFingerprint.orEmpty()
     val pendingBadPartCount by produceState(0, progressVersion, pdfFilename, fileFingerprint) {
         value = withContext(Dispatchers.IO) {
@@ -720,11 +723,16 @@ fun SheetViewerScreen(
             var outDiagramScale = 1f
             val pageIndex = pageNumber - 1
             val pageMeta = resolvePageMetadata(targetMaterial, pageNumber)
+            fun thumbnailScale(bitmap: Bitmap): Float = if (targetMaterial.hasPdf) 1f else
+                sidecarDiagramSourceScale(bitmap.width, pageMeta?.ocrImageWidth)
+
             fun useThumbnailDiagram() {
                 val thumbnail = loadCncSidecarBitmap(targetPdfFile, pageMeta?.thumbnailPath, pageMeta?.thumbnailJxlPath, 420, 280)
                 if (thumbnail != null) {
-                    outDiagram = resizeThumbnail(thumbnail)
-                    if (outDiagram !== thumbnail) thumbnail.recycle()
+                    val resized = resizeThumbnail(thumbnail)
+                    outDiagram = resized
+                    outDiagramScale = thumbnailScale(resized)
+                    if (resized !== thumbnail) thumbnail.recycle()
                 }
             }
             when (effectiveDiagramSource(quality, pageMeta?.diagramPath, pageMeta?.diagramJxlPath)) {
@@ -743,17 +751,20 @@ fun SheetViewerScreen(
                                 if (quality == SheetRenderQuality.CURRENT) extractLargestEmbeddedDiagram(targetPdfFile, pageIndex) else null
                             },
                             thumbnail = {
-                                loadCncSidecarBitmap(targetPdfFile, pageMeta?.thumbnailPath, pageMeta?.thumbnailJxlPath, 420, 280)?.let { PreparedDiagram(it) }
-                            }
+                                loadCncSidecarBitmap(targetPdfFile, pageMeta?.thumbnailPath, pageMeta?.thumbnailJxlPath, 420, 280)
+                                    ?.let { PreparedDiagram(it, thumbnailScale(it)) }
+                            },
+                            hasPdf = targetMaterial.hasPdf
                         )
                     }
                     outDiagram = prepared?.bitmap
                     outDiagramScale = prepared?.sourceScale ?: 1f
                 }
             }
+            if (!targetMaterial.hasPdf && outDiagram == null) return null
             // Diagram mode needs only metadata assets. Open/render the actual
             // PDF page on demand when the operator selects Show Full PDF.
-            if (includeFullPdfPage) {
+            if (includeFullPdfPage && targetMaterial.hasPdf) {
                 ParcelFileDescriptor.open(targetPdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                     PdfRenderer(fd).use { renderer ->
                         if (pageIndex !in 0 until renderer.pageCount) return null
@@ -862,6 +873,7 @@ fun SheetViewerScreen(
         val drawingMetadataChanged = cncDrawingMetadataIdentity(currentMaterial?.metadata) !=
             cncDrawingMetadataIdentity(nextMaterial?.metadata)
         currentMaterial = nextMaterial
+        if (nextMaterial?.hasPdf == false) showFullPdfPage = false
         val naturalOrder = nextMaterial?.visibleSheetPages().orEmpty()
         // Only a document change can choose a resume page. Live catalog updates retain it.
         val initialPages = naturalOrder
@@ -871,6 +883,7 @@ fun SheetViewerScreen(
             didRedirectForUnavailableMaterial = false
             val localTouchPage = progressStore
                 .getLocalMaterialLastTouches(jobFolderName)[pdfFilename]
+                ?.takeIf { it.appliesTo(nextMaterial) }
                 ?.page
             if (initialPages.isEmpty()) {
                 val resolved = (if (preferInitialPage) startPage else localTouchPage ?: startPage)
@@ -1615,7 +1628,7 @@ fun SheetViewerScreen(
                                     showViewerMenu = false
                                 }
                             )
-                            DropdownMenuItem(
+                            if (hasPdf) DropdownMenuItem(
                                 text = { Text(if (showFullPdfPage) "Show Diagram" else "Show Full PDF") },
                                 onClick = {
                                     showFullPdfPage = !showFullPdfPage
@@ -2381,6 +2394,7 @@ fun SheetViewerScreen(
             tocThumbCache = tocThumbCache,
             pdfFile = pdfFile,
             fileFingerprint = fileFingerprint,
+            hasPdf = hasPdf,
             onSelectPage = { page ->
                 currentPage = page
                 selectedPartNumber = null
@@ -2425,10 +2439,11 @@ internal fun SheetNavigatorSheet(
     cncPillsByPage: Map<Int, CncPill> = emptyMap(),
     unmatchedPgms: List<String> = emptyList(),
     orderNotice: String? = null,
+    hasPdf: Boolean = true,
 ) {
     val pageMetaByNumber = remember(metadataPages) { metadataPages.associateBy { it.pageNumber } }
 
-    LaunchedEffect(visiblePages, currentPage, fileFingerprint, metadataPages) {
+    LaunchedEffect(visiblePages, currentPage, fileFingerprint, metadataPages, hasPdf) {
         if (fileFingerprint.isBlank() || visiblePages.isEmpty()) return@LaunchedEffect
         val loadOrder = buildTocLoadOrder(visiblePages, currentPage)
         for (page in loadOrder) {
@@ -2441,7 +2456,7 @@ internal fun SheetNavigatorSheet(
 
             if (!tocThumbCache.containsKey(page)) {
                 val thumb = withContext(Dispatchers.IO) {
-                    loadSheetThumbnailForToc(pdfFile, page - 1, pageMeta?.thumbnailPath, pageMeta?.thumbnailJxlPath)
+                    loadSheetThumbnailForToc(pdfFile, page - 1, pageMeta?.thumbnailPath, pageMeta?.thumbnailJxlPath, hasPdf)
                 }
                 tocThumbCache[page] = thumb
             }
@@ -2786,7 +2801,8 @@ internal fun loadSheetThumbnailForToc(
     pdfFile: File,
     pageIndex: Int,
     thumbnailPath: String?,
-    thumbnailJxlPath: String? = null
+    thumbnailJxlPath: String? = null,
+    hasPdf: Boolean = true
 ): Bitmap? {
     // 1) Prefer sidecar thumbnail if splitter generated one.
     val sidecarBitmap = loadCncSidecarBitmap(pdfFile, thumbnailPath, thumbnailJxlPath, 420, 280)
@@ -2795,6 +2811,7 @@ internal fun loadSheetThumbnailForToc(
     }
 
     // 2) Fallback: generate thumbnail on tablet from embedded sheet image.
+    if (!hasPdf) return null
     val generated = extractLargestEmbeddedImage(pdfFile, pageIndex) ?: return null
     return resizeThumbnail(generated)
 }
@@ -3169,8 +3186,8 @@ internal fun DiagramView(
     /** Bad part numbers; drawn with a faint red fill whether or not they are selected. */
     badPartNumbers: Set<Int> = emptySet(),
     diagramBboxes: Map<Int, List<OcrBoxMetadata>>,
-    /** Full part outlines (sidecar `partBoxes`); empty falls back to the [diagramBboxes] label boxes. */
-    partOutlines: Map<Int, List<OcrBoxMetadata>> = emptyMap(),
+    /** Sheet-view contours or placement rectangles. Parts without either use [diagramBboxes]. */
+    partOutlines: Map<Int, List<DiagramPartOutline>> = emptyMap(),
     /** [bitmap] pixels per [diagramBboxes] unit (boxes are in source-image pixels). */
     bboxScale: Float = 1f,
     resetZoomTrigger: Int,
@@ -3231,6 +3248,14 @@ internal fun DiagramView(
         val offsetX = (vw - boxSpaceW * scale) / 2f
         val offsetY = (vh - boxSpaceH * scale) / 2f
         return (bx * scale + offsetX) to (by * scale + offsetY)
+    }
+
+    fun polygonPath(outline: DiagramPartOutline): Path = Path().apply {
+        for ((index, vertex) in outline.polygon.withIndex()) {
+            val (x, y) = bitmapToView(vertex.x, vertex.y)
+            if (index == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
     }
 
     fun viewToBitmap(vx: Float, vy: Float): Pair<Float, Float> {
@@ -3303,10 +3328,15 @@ internal fun DiagramView(
                         for (badNumber in badPartNumbers) {
                             if (badNumber == selectedPartNumber) continue
                             val outlines = partOutlines[badNumber]?.takeIf { it.isNotEmpty() }
-                                ?: diagramBboxes[badNumber]
+                                ?: diagramBboxes[badNumber]?.map { DiagramPartOutline(it) }
                                 ?: continue
                             val pad = if (partOutlines[badNumber].isNullOrEmpty()) 12f else 2f
-                            for (box in outlines) {
+                            for (outline in outlines) {
+                                if (outline.polygon.isNotEmpty()) {
+                                    drawPath(polygonPath(outline), color = badFill)
+                                    continue
+                                }
+                                val box = outline.bounds
                                 val (vLeft, vTop) = bitmapToView(box.left.toFloat(), box.top.toFloat())
                                 val (vRight, vBottom) = bitmapToView(box.right.toFloat(), box.bottom.toFloat())
                                 drawRect(
@@ -3322,14 +3352,22 @@ internal fun DiagramView(
                 // Highlight overlay for selected part; transformed together with image.
                 val statusColors = KKCThemeColors.statusColors
                 val selOutlines = selectedPartNumber?.let { partOutlines[it] }
-                val selBboxes = if (!selOutlines.isNullOrEmpty()) selOutlines else selectedPartNumber?.let { diagramBboxes[it] }
-                if (!selBboxes.isNullOrEmpty() && viewSize != IntSize.Zero) {
+                val selection = selOutlines?.takeIf { it.isNotEmpty() }
+                    ?: selectedPartNumber?.let { diagramBboxes[it]?.map { box -> DiagramPartOutline(box) } }
+                if (!selection.isNullOrEmpty() && viewSize != IntSize.Zero) {
                     // Outlines already span the whole part; only label boxes need breathing room.
                     val pad = if (!selOutlines.isNullOrEmpty()) 2f else 12f
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         // The graphics layer scales the canvas; keep the visible line 6px wide.
                         val outlineWidth = 6f / zoom
-                        for (selBbox in selBboxes) {
+                        for (outline in selection) {
+                            if (outline.polygon.isNotEmpty()) {
+                                val path = polygonPath(outline)
+                                drawPath(path, color = statusColors.skip.copy(alpha = 0.40f))
+                                drawPath(path, color = statusColors.bad, style = Stroke(width = outlineWidth, join = StrokeJoin.Round))
+                                continue
+                            }
+                            val selBbox = outline.bounds
                             val (vLeft, vTop) = bitmapToView(selBbox.left.toFloat(), selBbox.top.toFloat())
                             val (vRight, vBottom) = bitmapToView(selBbox.right.toFloat(), selBbox.bottom.toFloat())
                             val highlightBounds = Rect(vLeft - pad - 3f, vTop - pad - 3f,
@@ -3386,6 +3424,7 @@ internal fun DiagramView(
             }
             val bounds = (diagramBboxes.keys + partOutlines.keys).associateWith { number ->
                 partOutlines[number]?.takeIf { it.isNotEmpty() }.orEmpty()
+                    .map { it.bounds }
                     .ifEmpty { diagramBboxes[number].orEmpty() }.map { it.previewBounds() }
             }
             val viewport = Rect(0f, 0f, viewSize.width.toFloat(), viewSize.height.toFloat())

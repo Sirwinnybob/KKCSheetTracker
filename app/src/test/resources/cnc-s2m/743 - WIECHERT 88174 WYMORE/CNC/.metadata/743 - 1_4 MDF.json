@@ -1,0 +1,1101 @@
+{
+  "jobNumber": "743",
+  "jobName": "743 - WIECHERT 88174 WYMORE",
+  "material": "1_4 MDF",
+  "schemaVersion": 3,
+  "source": "s2m",
+  "reportFormat": "s2m-v1",
+  "runTag": "R75",
+  "generatedAt": "2026-12-07T05:46:01Z",
+  "trackingFile": "743 - 1_4 MDF.pdf",
+  "fileFingerprint": "s2m-R75-7873728230f26cb9",
+  "remake": false,
+  "materialDetails": {
+    "cvName": "1/4 MDF",
+    "description": "MDF",
+    "thickness": 0.25,
+    "grain": false,
+    "textureFace": "Paint Grade",
+    "textureBack": "Paint Grade"
+  },
+  "pages": [
+    {
+      "pageNumber": 1,
+      "sheetId": "R750101N",
+      "sheetFiles": [
+        "R750101N"
+      ],
+      "sheetDimensions": [
+        49.0,
+        97.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 MDF - Sheet 1 of 1 (49.00 x 97.00)",
+        "program": "R750101N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750101N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750101N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 MDF_p001.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 MDF_p001.diagram.jxl",
+      "logicalSheetKey": "R750101N::49.000x97.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 1,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 16.8775,
+          "length": 30.315,
+          "name": "Door Flat Panel 1A-L",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 48.75,
+            "angle": 270.0
+          },
+          "cabNumber": 18,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 18,
+            "name": "Std Upper",
+            "width": 41.375,
+            "height": 36.0,
+            "depth": 15.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 16.8775,
+          "length": 30.315,
+          "name": "Door Flat Panel 1A-R",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 30.9602,
+            "y": 48.75,
+            "angle": 270.0
+          },
+          "cabNumber": 18,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 18,
+            "name": "Std Upper",
+            "width": 41.375,
+            "height": 36.0,
+            "depth": 15.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 16.8775,
+          "length": 30.315,
+          "name": "Door Flat Panel 1A-L",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 61.6704,
+            "y": 48.75,
+            "angle": 270.0
+          },
+          "cabNumber": 19,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 19,
+            "name": "Std Upper",
+            "width": 41.375,
+            "height": 36.0,
+            "depth": 15.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 10.565,
+          "length": 8.94,
+          "name": "Door Flat Panel 1B",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 22.5373,
+            "angle": 0.0
+          },
+          "cabNumber": 20,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 10.565,
+          "length": 8.94,
+          "name": "Door Flat Panel 1C",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 13.2021,
+            "angle": 0.0
+          },
+          "cabNumber": 20,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 6,
+          "width": 9.565,
+          "length": 21.065,
+          "name": "Door Flat Panel 2B-L",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 11.2102,
+            "y": 31.4773,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 7,
+          "width": 9.565,
+          "length": 21.065,
+          "name": "Door Flat Panel 2B-R",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 32.6704,
+            "y": 31.4773,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 8,
+          "width": 9.565,
+          "length": 21.065,
+          "name": "Door Flat Panel 1B-L",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 54.1306,
+            "y": 31.4773,
+            "angle": 270.0
+          },
+          "cabNumber": 21,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 9,
+          "width": 9.565,
+          "length": 21.065,
+          "name": "Door Flat Panel 1B-R",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 75.5908,
+            "y": 31.4773,
+            "angle": 270.0
+          },
+          "cabNumber": 21,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 10,
+          "width": 16.8775,
+          "length": 30.315,
+          "name": "Door Flat Panel 1A-R",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 11.2102,
+            "y": 21.5171,
+            "angle": 270.0
+          },
+          "cabNumber": 19,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 19,
+            "name": "Std Upper",
+            "width": 41.375,
+            "height": 36.0,
+            "depth": 15.0
+          }
+        },
+        {
+          "number": 11,
+          "width": 9.565,
+          "length": 21.065,
+          "name": "Door Flat Panel 3B-L",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 41.9204,
+            "y": 0.4521,
+            "angle": 0.0
+          },
+          "cabNumber": 21,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 12,
+          "width": 9.565,
+          "length": 21.065,
+          "name": "Door Flat Panel 3B-R",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 51.8806,
+            "y": 0.4521,
+            "angle": 0.0
+          },
+          "cabNumber": 21,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 13,
+          "width": 17.815,
+          "length": 8.94,
+          "name": "Door Flat Panel 2B",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 61.8408,
+            "y": 12.5771,
+            "angle": 0.0
+          },
+          "cabNumber": 21,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 14,
+          "width": 17.815,
+          "length": 8.94,
+          "name": "Door Flat Panel 2C",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 61.8408,
+            "y": 3.2419,
+            "angle": 0.0
+          },
+          "cabNumber": 21,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 15,
+          "width": 10.565,
+          "length": 8.94,
+          "name": "Door Flat Panel 3B",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 80.051,
+            "y": 12.5771,
+            "angle": 0.0
+          },
+          "cabNumber": 20,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 16,
+          "width": 10.565,
+          "length": 8.94,
+          "name": "Door Flat Panel 3C",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "rotated": true,
+          "sheetPlacement": {
+            "x": 80.051,
+            "y": 3.2419,
+            "angle": 0.0
+          },
+          "cabNumber": 20,
+          "internalName": "DFP",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 804,
+            "bottom": 450
+          }
+        ],
+        "10": [
+          {
+            "left": 295,
+            "top": 722,
+            "right": 1092,
+            "bottom": 1166
+          }
+        ],
+        "11": [
+          {
+            "left": 1102,
+            "top": 722,
+            "right": 1353,
+            "bottom": 1276
+          }
+        ],
+        "12": [
+          {
+            "left": 1364,
+            "top": 722,
+            "right": 1615,
+            "bottom": 1276
+          }
+        ],
+        "13": [
+          {
+            "left": 1626,
+            "top": 722,
+            "right": 2094,
+            "bottom": 958
+          }
+        ],
+        "14": [
+          {
+            "left": 1626,
+            "top": 968,
+            "right": 2094,
+            "bottom": 1203
+          }
+        ],
+        "15": [
+          {
+            "left": 2104,
+            "top": 722,
+            "right": 2382,
+            "bottom": 958
+          }
+        ],
+        "16": [
+          {
+            "left": 2104,
+            "top": 968,
+            "right": 2382,
+            "bottom": 1203
+          }
+        ],
+        "2": [
+          {
+            "left": 814,
+            "top": 7,
+            "right": 1611,
+            "bottom": 450
+          }
+        ],
+        "3": [
+          {
+            "left": 1621,
+            "top": 7,
+            "right": 2418,
+            "bottom": 450
+          }
+        ],
+        "4": [
+          {
+            "left": 7,
+            "top": 461,
+            "right": 284,
+            "bottom": 696
+          }
+        ],
+        "5": [
+          {
+            "left": 7,
+            "top": 706,
+            "right": 284,
+            "bottom": 941
+          }
+        ],
+        "6": [
+          {
+            "left": 295,
+            "top": 461,
+            "right": 848,
+            "bottom": 712
+          }
+        ],
+        "7": [
+          {
+            "left": 859,
+            "top": 461,
+            "right": 1413,
+            "bottom": 712
+          }
+        ],
+        "8": [
+          {
+            "left": 1423,
+            "top": 461,
+            "right": 1977,
+            "bottom": 712
+          }
+        ],
+        "9": [
+          {
+            "left": 1987,
+            "top": 461,
+            "right": 2541,
+            "bottom": 712
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 378,
+            "right": 53,
+            "bottom": 434
+          }
+        ],
+        "10": [
+          {
+            "left": 299,
+            "top": 1094,
+            "right": 371,
+            "bottom": 1150
+          }
+        ],
+        "11": [
+          {
+            "left": 1106,
+            "top": 1204,
+            "right": 1178,
+            "bottom": 1260
+          }
+        ],
+        "12": [
+          {
+            "left": 1368,
+            "top": 1204,
+            "right": 1440,
+            "bottom": 1260
+          }
+        ],
+        "13": [
+          {
+            "left": 1630,
+            "top": 886,
+            "right": 1702,
+            "bottom": 942
+          }
+        ],
+        "14": [
+          {
+            "left": 1630,
+            "top": 1131,
+            "right": 1702,
+            "bottom": 1187
+          }
+        ],
+        "15": [
+          {
+            "left": 2108,
+            "top": 886,
+            "right": 2180,
+            "bottom": 942
+          }
+        ],
+        "16": [
+          {
+            "left": 2108,
+            "top": 1131,
+            "right": 2180,
+            "bottom": 1187
+          }
+        ],
+        "2": [
+          {
+            "left": 818,
+            "top": 378,
+            "right": 860,
+            "bottom": 434
+          }
+        ],
+        "3": [
+          {
+            "left": 1625,
+            "top": 378,
+            "right": 1667,
+            "bottom": 434
+          }
+        ],
+        "4": [
+          {
+            "left": 11,
+            "top": 624,
+            "right": 53,
+            "bottom": 680
+          }
+        ],
+        "5": [
+          {
+            "left": 11,
+            "top": 869,
+            "right": 53,
+            "bottom": 925
+          }
+        ],
+        "6": [
+          {
+            "left": 299,
+            "top": 640,
+            "right": 341,
+            "bottom": 696
+          }
+        ],
+        "7": [
+          {
+            "left": 863,
+            "top": 640,
+            "right": 905,
+            "bottom": 696
+          }
+        ],
+        "8": [
+          {
+            "left": 1427,
+            "top": 640,
+            "right": 1469,
+            "bottom": 696
+          }
+        ],
+        "9": [
+          {
+            "left": 1991,
+            "top": 640,
+            "right": 2033,
+            "bottom": 696
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1288,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              450
+            ],
+            [
+              804,
+              450
+            ],
+            [
+              804,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              450
+            ]
+          ]
+        ],
+        "10": [
+          [
+            [
+              1092,
+              722
+            ],
+            [
+              295,
+              722
+            ],
+            [
+              295,
+              1166
+            ],
+            [
+              1092,
+              1166
+            ],
+            [
+              1092,
+              722
+            ]
+          ]
+        ],
+        "11": [
+          [
+            [
+              1353,
+              1276
+            ],
+            [
+              1353,
+              722
+            ],
+            [
+              1102,
+              722
+            ],
+            [
+              1102,
+              1276
+            ],
+            [
+              1353,
+              1276
+            ]
+          ]
+        ],
+        "12": [
+          [
+            [
+              1364,
+              722
+            ],
+            [
+              1364,
+              1276
+            ],
+            [
+              1615,
+              1276
+            ],
+            [
+              1615,
+              722
+            ],
+            [
+              1364,
+              722
+            ]
+          ]
+        ],
+        "13": [
+          [
+            [
+              2094,
+              722
+            ],
+            [
+              1626,
+              722
+            ],
+            [
+              1626,
+              958
+            ],
+            [
+              2094,
+              958
+            ],
+            [
+              2094,
+              722
+            ]
+          ]
+        ],
+        "14": [
+          [
+            [
+              2094,
+              968
+            ],
+            [
+              1626,
+              968
+            ],
+            [
+              1626,
+              1203
+            ],
+            [
+              2094,
+              1203
+            ],
+            [
+              2094,
+              968
+            ]
+          ]
+        ],
+        "15": [
+          [
+            [
+              2382,
+              722
+            ],
+            [
+              2104,
+              722
+            ],
+            [
+              2104,
+              958
+            ],
+            [
+              2382,
+              958
+            ],
+            [
+              2382,
+              722
+            ]
+          ]
+        ],
+        "16": [
+          [
+            [
+              2382,
+              968
+            ],
+            [
+              2104,
+              968
+            ],
+            [
+              2104,
+              1203
+            ],
+            [
+              2382,
+              1203
+            ],
+            [
+              2382,
+              968
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              814,
+              450
+            ],
+            [
+              1611,
+              450
+            ],
+            [
+              1611,
+              7
+            ],
+            [
+              814,
+              7
+            ],
+            [
+              814,
+              450
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              1621,
+              450
+            ],
+            [
+              2418,
+              450
+            ],
+            [
+              2418,
+              7
+            ],
+            [
+              1621,
+              7
+            ],
+            [
+              1621,
+              450
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              7,
+              696
+            ],
+            [
+              284,
+              696
+            ],
+            [
+              284,
+              461
+            ],
+            [
+              7,
+              461
+            ],
+            [
+              7,
+              696
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              284,
+              706
+            ],
+            [
+              7,
+              706
+            ],
+            [
+              7,
+              941
+            ],
+            [
+              284,
+              941
+            ],
+            [
+              284,
+              706
+            ]
+          ]
+        ],
+        "6": [
+          [
+            [
+              295,
+              712
+            ],
+            [
+              848,
+              712
+            ],
+            [
+              848,
+              461
+            ],
+            [
+              295,
+              461
+            ],
+            [
+              295,
+              712
+            ]
+          ]
+        ],
+        "7": [
+          [
+            [
+              859,
+              712
+            ],
+            [
+              1413,
+              712
+            ],
+            [
+              1413,
+              461
+            ],
+            [
+              859,
+              461
+            ],
+            [
+              859,
+              712
+            ]
+          ]
+        ],
+        "8": [
+          [
+            [
+              1423,
+              712
+            ],
+            [
+              1977,
+              712
+            ],
+            [
+              1977,
+              461
+            ],
+            [
+              1423,
+              461
+            ],
+            [
+              1423,
+              712
+            ]
+          ]
+        ],
+        "9": [
+          [
+            [
+              1987,
+              712
+            ],
+            [
+              2541,
+              712
+            ],
+            [
+              2541,
+              461
+            ],
+            [
+              1987,
+              461
+            ],
+            [
+              1987,
+              712
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

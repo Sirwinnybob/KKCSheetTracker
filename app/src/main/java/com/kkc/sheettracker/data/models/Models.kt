@@ -17,12 +17,15 @@ data class Job(
 }
 
 data class Material(
+    /** Tracker and navigation key. S2M uses trackingFile even when no physical PDF exists. */
     val pdfFilename: String,
     val materialName: String,
     val pageCount: Int,
     val fileFingerprint: String = "",
     val metadata: MaterialMetadata? = null
-)
+) {
+    val hasPdf: Boolean get() = metadata?.source != "s2m"
+}
 
 data class MaterialMetadata(
     val jobNumber: String = "",
@@ -36,7 +39,11 @@ data class MaterialMetadata(
     // basename is the entry name inside this archive. Null for legacy jobs
     // whose part images are loose files.
     val partGraphicsArchive: String? = null,
-    val pages: List<PageMetadata> = emptyList()
+    val pages: List<PageMetadata> = emptyList(),
+    val source: String? = null,
+    val trackingFile: String? = null,
+    val fileFingerprint: String? = null,
+    val remake: Boolean = false
 )
 
 data class RemadePartMetadata(
@@ -51,6 +58,9 @@ data class RemakePageMetadata(
     val label: String = "",
     val remadeParts: List<RemadePartMetadata> = emptyList()
 )
+
+/** A polygon ring encoded as [x, y] pairs in the source drawing's pixel coordinates. */
+typealias PartOutlineRing = List<List<Int?>?>
 
 data class PageMetadata(
     val pageNumber: Int = 0,
@@ -71,7 +81,7 @@ data class PageMetadata(
     /** Width of the image [ocrBoxes] were measured on. */
     val ocrImageWidth: Int? = null,
     /**
-     * Full part outlines per part number, in the same pixel space as [ocrBoxes]. One box per sheet
+     * Part bounding rectangles per part number, in the same pixel space as [ocrBoxes]. One box per sheet
      * view (two on double-sided sheets). Only present when [ocrSource] is "cv_placement".
      */
     val partBoxes: Map<String, List<OcrBoxMetadata>>? = null,
@@ -80,7 +90,11 @@ data class PageMetadata(
     val ocrVersion: String? = null,
     val remake: RemakePageMetadata? = null,
     val thumbnailJxlPath: String? = null,
-    val diagramJxlPath: String? = null
+    val diagramJxlPath: String? = null,
+    val ocrImageHeight: Int? = null,
+    val doubleSided: Boolean = false,
+    /** One optional true-shape ring per part and sheet view, in the same space as [partBoxes]. */
+    val partOutlines: Map<String, List<PartOutlineRing?>?>? = null
 )
 
 data class OcrBoxMetadata(
@@ -800,7 +814,9 @@ data class DashboardRecentMaterialItem(
     val lastTouchedAtMs: Long,
     val counts: StatusCounts = StatusCounts(),
     val completionFraction: Float = 0f,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    val thumbnailJxlPath: String? = null,
+    val hasPdf: Boolean = true
 )
 
 data class DashboardUiModel(

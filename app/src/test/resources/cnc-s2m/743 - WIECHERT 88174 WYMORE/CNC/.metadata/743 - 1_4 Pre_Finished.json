@@ -1,0 +1,2667 @@
+{
+  "jobNumber": "743",
+  "jobName": "743 - WIECHERT 88174 WYMORE",
+  "material": "1_4 Pre_Finished",
+  "schemaVersion": 3,
+  "source": "s2m",
+  "reportFormat": "s2m-v1",
+  "runTag": "R75",
+  "generatedAt": "2026-12-07T05:46:01Z",
+  "trackingFile": "743 - 1_4 Pre_Finished.pdf",
+  "fileFingerprint": "s2m-R75-c9dc086f92c4a1aa",
+  "remake": false,
+  "materialDetails": {
+    "cvName": "1/4 Prefinished Import",
+    "description": "Prefinished 1 Side",
+    "thickness": 0.24,
+    "grain": true,
+    "textureFace": "Pre Finished",
+    "textureBack": "Pre Finished"
+  },
+  "pages": [
+    {
+      "pageNumber": 1,
+      "sheetId": "R750301N",
+      "sheetFiles": [
+        "R750301N"
+      ],
+      "sheetDimensions": [
+        48.0,
+        96.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 Prefinished Import - Sheet 1 of 6 (48.00 x 96.00)",
+        "program": "R750301N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750301N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750301N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p001.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p001.diagram.jxl",
+      "logicalSheetKey": "R750301N::48.000x96.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 1,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 14.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 3,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 3,
+            "name": "Base Cabinet",
+            "width": 61.75,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 16.1005,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 32.8168,
+            "angle": 270.0
+          },
+          "cabNumber": 5,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 5,
+            "name": "Base Cabinet",
+            "width": 59.4999999999905,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 16.1005,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 16.3211,
+            "angle": 270.0
+          },
+          "cabNumber": 5,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 5,
+            "name": "Base Cabinet",
+            "width": 59.4999999999905,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 40.875,
+          "length": 33.264,
+          "name": "Unfinished Back",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 21.1832,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 18,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 18,
+            "name": "Std Upper",
+            "width": 41.375,
+            "height": 36.0,
+            "depth": 15.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 40.875,
+          "length": 33.264,
+          "name": "Unfinished Back",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 54.8424,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 19,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 19,
+            "name": "Std Upper",
+            "width": 41.375,
+            "height": 36.0,
+            "depth": 15.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 552,
+            "bottom": 393
+          }
+        ],
+        "2": [
+          {
+            "left": 7,
+            "top": 403,
+            "right": 552,
+            "bottom": 831
+          }
+        ],
+        "3": [
+          {
+            "left": 7,
+            "top": 841,
+            "right": 552,
+            "bottom": 1269
+          }
+        ],
+        "4": [
+          {
+            "left": 563,
+            "top": 7,
+            "right": 1446,
+            "bottom": 1092
+          }
+        ],
+        "5": [
+          {
+            "left": 1457,
+            "top": 7,
+            "right": 2340,
+            "bottom": 1092
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 321,
+            "right": 53,
+            "bottom": 377
+          }
+        ],
+        "2": [
+          {
+            "left": 11,
+            "top": 759,
+            "right": 53,
+            "bottom": 815
+          }
+        ],
+        "3": [
+          {
+            "left": 11,
+            "top": 1197,
+            "right": 53,
+            "bottom": 1253
+          }
+        ],
+        "4": [
+          {
+            "left": 567,
+            "top": 1020,
+            "right": 609,
+            "bottom": 1076
+          }
+        ],
+        "5": [
+          {
+            "left": 1461,
+            "top": 1020,
+            "right": 1503,
+            "bottom": 1076
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1275,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              393
+            ],
+            [
+              552,
+              393
+            ],
+            [
+              552,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              393
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              7,
+              831
+            ],
+            [
+              552,
+              831
+            ],
+            [
+              552,
+              403
+            ],
+            [
+              7,
+              403
+            ],
+            [
+              7,
+              831
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              552,
+              841
+            ],
+            [
+              7,
+              841
+            ],
+            [
+              7,
+              1269
+            ],
+            [
+              552,
+              1269
+            ],
+            [
+              552,
+              841
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              563,
+              1092
+            ],
+            [
+              1446,
+              1092
+            ],
+            [
+              1446,
+              7
+            ],
+            [
+              563,
+              7
+            ],
+            [
+              563,
+              1092
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              1457,
+              1092
+            ],
+            [
+              2340,
+              1092
+            ],
+            [
+              2340,
+              7
+            ],
+            [
+              1457,
+              7
+            ],
+            [
+              1457,
+              1092
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "pageNumber": 2,
+      "sheetId": "R750302N",
+      "sheetFiles": [
+        "R750302N"
+      ],
+      "sheetDimensions": [
+        48.0,
+        96.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 Prefinished Import - Sheet 2 of 6 (48.00 x 96.00)",
+        "program": "R750302N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750302N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750302N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p002.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p002.diagram.jxl",
+      "logicalSheetKey": "R750302N::48.000x96.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 2,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 16.413,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 16,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 16,
+            "name": "Base Cabinet",
+            "width": 71.9999544388491,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 16.413,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 30.9418,
+            "angle": 270.0
+          },
+          "cabNumber": 16,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 16,
+            "name": "Base Cabinet",
+            "width": 71.9999544388491,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 13.913,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 14.1337,
+            "angle": 270.0
+          },
+          "cabNumber": 16,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 16,
+            "name": "Base Cabinet",
+            "width": 71.9999544388491,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 11.163,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 21.1832,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 11.163,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 39.1164,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 6,
+          "width": 11.163,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 57.0496,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 7,
+          "width": 11.163,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 74.9828,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 8,
+          "width": 35.0,
+          "length": 34.764,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 21.1832,
+            "y": 36.1918,
+            "angle": 270.0
+          },
+          "cabNumber": 7,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 7,
+            "name": "Std Upper",
+            "width": 69.5,
+            "height": 37.5,
+            "depth": 12.0
+          }
+        },
+        {
+          "number": 9,
+          "width": 33.78,
+          "length": 38.264,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 56.3424,
+            "y": 36.1918,
+            "angle": 270.0
+          },
+          "cabNumber": 9,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 9,
+            "name": "Std Upper",
+            "width": 34.5,
+            "height": 41.0,
+            "depth": 14.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 552,
+            "bottom": 443
+          }
+        ],
+        "2": [
+          {
+            "left": 7,
+            "top": 453,
+            "right": 552,
+            "bottom": 889
+          }
+        ],
+        "3": [
+          {
+            "left": 7,
+            "top": 900,
+            "right": 552,
+            "bottom": 1269
+          }
+        ],
+        "4": [
+          {
+            "left": 563,
+            "top": 7,
+            "right": 1029,
+            "bottom": 303
+          }
+        ],
+        "5": [
+          {
+            "left": 1039,
+            "top": 7,
+            "right": 1505,
+            "bottom": 303
+          }
+        ],
+        "6": [
+          {
+            "left": 1515,
+            "top": 7,
+            "right": 1981,
+            "bottom": 303
+          }
+        ],
+        "7": [
+          {
+            "left": 1992,
+            "top": 7,
+            "right": 2458,
+            "bottom": 303
+          }
+        ],
+        "8": [
+          {
+            "left": 563,
+            "top": 314,
+            "right": 1486,
+            "bottom": 1243
+          }
+        ],
+        "9": [
+          {
+            "left": 1497,
+            "top": 314,
+            "right": 2513,
+            "bottom": 1211
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 371,
+            "right": 53,
+            "bottom": 427
+          }
+        ],
+        "2": [
+          {
+            "left": 11,
+            "top": 817,
+            "right": 53,
+            "bottom": 873
+          }
+        ],
+        "3": [
+          {
+            "left": 11,
+            "top": 1197,
+            "right": 53,
+            "bottom": 1253
+          }
+        ],
+        "4": [
+          {
+            "left": 567,
+            "top": 231,
+            "right": 609,
+            "bottom": 287
+          }
+        ],
+        "5": [
+          {
+            "left": 1043,
+            "top": 231,
+            "right": 1085,
+            "bottom": 287
+          }
+        ],
+        "6": [
+          {
+            "left": 1519,
+            "top": 231,
+            "right": 1561,
+            "bottom": 287
+          }
+        ],
+        "7": [
+          {
+            "left": 1996,
+            "top": 231,
+            "right": 2038,
+            "bottom": 287
+          }
+        ],
+        "8": [
+          {
+            "left": 567,
+            "top": 1171,
+            "right": 609,
+            "bottom": 1227
+          }
+        ],
+        "9": [
+          {
+            "left": 1501,
+            "top": 1139,
+            "right": 1543,
+            "bottom": 1195
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1275,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              443
+            ],
+            [
+              552,
+              443
+            ],
+            [
+              552,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              443
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              552,
+              453
+            ],
+            [
+              7,
+              453
+            ],
+            [
+              7,
+              889
+            ],
+            [
+              552,
+              889
+            ],
+            [
+              552,
+              453
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              552,
+              900
+            ],
+            [
+              7,
+              900
+            ],
+            [
+              7,
+              1269
+            ],
+            [
+              552,
+              1269
+            ],
+            [
+              552,
+              900
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              563,
+              303
+            ],
+            [
+              1029,
+              303
+            ],
+            [
+              1029,
+              7
+            ],
+            [
+              563,
+              7
+            ],
+            [
+              563,
+              303
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              1039,
+              303
+            ],
+            [
+              1505,
+              303
+            ],
+            [
+              1505,
+              7
+            ],
+            [
+              1039,
+              7
+            ],
+            [
+              1039,
+              303
+            ]
+          ]
+        ],
+        "6": [
+          [
+            [
+              1515,
+              303
+            ],
+            [
+              1981,
+              303
+            ],
+            [
+              1981,
+              7
+            ],
+            [
+              1515,
+              7
+            ],
+            [
+              1515,
+              303
+            ]
+          ]
+        ],
+        "7": [
+          [
+            [
+              1992,
+              303
+            ],
+            [
+              2458,
+              303
+            ],
+            [
+              2458,
+              7
+            ],
+            [
+              1992,
+              7
+            ],
+            [
+              1992,
+              303
+            ]
+          ]
+        ],
+        "8": [
+          [
+            [
+              1486,
+              314
+            ],
+            [
+              563,
+              314
+            ],
+            [
+              563,
+              1243
+            ],
+            [
+              1486,
+              1243
+            ],
+            [
+              1486,
+              314
+            ]
+          ]
+        ],
+        "9": [
+          [
+            [
+              2513,
+              314
+            ],
+            [
+              1497,
+              314
+            ],
+            [
+              1497,
+              1211
+            ],
+            [
+              2513,
+              1211
+            ],
+            [
+              2513,
+              314
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "pageNumber": 3,
+      "sheetId": "R750303N",
+      "sheetFiles": [
+        "R750303N"
+      ],
+      "sheetDimensions": [
+        48.0,
+        96.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 Prefinished Import - Sheet 3 of 6 (48.00 x 96.00)",
+        "program": "R750303N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750303N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750303N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p003.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p003.diagram.jxl",
+      "logicalSheetKey": "R750303N::48.000x96.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 3,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 27.95,
+          "length": 42.6985,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 1,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 1,
+            "name": "Std Tall",
+            "width": 29.0,
+            "height": 95.5,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 27.95,
+          "length": 31.885,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 43.3437,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 1,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 1,
+            "name": "Std Tall",
+            "width": 29.0,
+            "height": 95.5,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 27.95,
+          "length": 16.0565,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 75.6239,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 1,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 1,
+            "name": "Std Tall",
+            "width": 29.0,
+            "height": 95.5,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 16.413,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 19.4048,
+            "angle": 270.0
+          },
+          "cabNumber": 16,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 16,
+            "name": "Base Cabinet",
+            "width": 71.9999544388491,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 16.038,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 21.1832,
+            "y": 19.4048,
+            "angle": 270.0
+          },
+          "cabNumber": 5,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 5,
+            "name": "Base Cabinet",
+            "width": 59.4999999999905,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 6,
+          "width": 18.413,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 42.1164,
+            "y": 19.4048,
+            "angle": 270.0
+          },
+          "cabNumber": 21,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 7,
+          "width": 18.413,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 60.0496,
+            "y": 19.4048,
+            "angle": 270.0
+          },
+          "cabNumber": 21,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        },
+        {
+          "number": 8,
+          "width": 18.413,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 77.9828,
+            "y": 19.4048,
+            "angle": 270.0
+          },
+          "cabNumber": 21,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 21,
+            "name": "Base Cabinet",
+            "width": 74.5,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 1141,
+            "bottom": 749
+          }
+        ],
+        "2": [
+          {
+            "left": 1151,
+            "top": 7,
+            "right": 1998,
+            "bottom": 749
+          }
+        ],
+        "3": [
+          {
+            "left": 2009,
+            "top": 7,
+            "right": 2435,
+            "bottom": 749
+          }
+        ],
+        "4": [
+          {
+            "left": 7,
+            "top": 760,
+            "right": 552,
+            "bottom": 1196
+          }
+        ],
+        "5": [
+          {
+            "left": 563,
+            "top": 760,
+            "right": 1108,
+            "bottom": 1186
+          }
+        ],
+        "6": [
+          {
+            "left": 1119,
+            "top": 760,
+            "right": 1585,
+            "bottom": 1249
+          }
+        ],
+        "7": [
+          {
+            "left": 1595,
+            "top": 760,
+            "right": 2061,
+            "bottom": 1249
+          }
+        ],
+        "8": [
+          {
+            "left": 2071,
+            "top": 760,
+            "right": 2537,
+            "bottom": 1249
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 677,
+            "right": 53,
+            "bottom": 733
+          }
+        ],
+        "2": [
+          {
+            "left": 1155,
+            "top": 677,
+            "right": 1197,
+            "bottom": 733
+          }
+        ],
+        "3": [
+          {
+            "left": 2013,
+            "top": 677,
+            "right": 2055,
+            "bottom": 733
+          }
+        ],
+        "4": [
+          {
+            "left": 11,
+            "top": 1124,
+            "right": 53,
+            "bottom": 1180
+          }
+        ],
+        "5": [
+          {
+            "left": 567,
+            "top": 1114,
+            "right": 609,
+            "bottom": 1170
+          }
+        ],
+        "6": [
+          {
+            "left": 1123,
+            "top": 1177,
+            "right": 1165,
+            "bottom": 1233
+          }
+        ],
+        "7": [
+          {
+            "left": 1599,
+            "top": 1177,
+            "right": 1641,
+            "bottom": 1233
+          }
+        ],
+        "8": [
+          {
+            "left": 2075,
+            "top": 1177,
+            "right": 2117,
+            "bottom": 1233
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1275,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              749
+            ],
+            [
+              1141,
+              749
+            ],
+            [
+              1141,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              749
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              1151,
+              749
+            ],
+            [
+              1998,
+              749
+            ],
+            [
+              1998,
+              7
+            ],
+            [
+              1151,
+              7
+            ],
+            [
+              1151,
+              749
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              2009,
+              749
+            ],
+            [
+              2435,
+              749
+            ],
+            [
+              2435,
+              7
+            ],
+            [
+              2009,
+              7
+            ],
+            [
+              2009,
+              749
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              552,
+              760
+            ],
+            [
+              7,
+              760
+            ],
+            [
+              7,
+              1196
+            ],
+            [
+              552,
+              1196
+            ],
+            [
+              552,
+              760
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              1108,
+              760
+            ],
+            [
+              563,
+              760
+            ],
+            [
+              563,
+              1186
+            ],
+            [
+              1108,
+              1186
+            ],
+            [
+              1108,
+              760
+            ]
+          ]
+        ],
+        "6": [
+          [
+            [
+              1585,
+              760
+            ],
+            [
+              1119,
+              760
+            ],
+            [
+              1119,
+              1249
+            ],
+            [
+              1585,
+              1249
+            ],
+            [
+              1585,
+              760
+            ]
+          ]
+        ],
+        "7": [
+          [
+            [
+              2061,
+              760
+            ],
+            [
+              1595,
+              760
+            ],
+            [
+              1595,
+              1249
+            ],
+            [
+              2061,
+              1249
+            ],
+            [
+              2061,
+              760
+            ]
+          ]
+        ],
+        "8": [
+          [
+            [
+              2537,
+              760
+            ],
+            [
+              2071,
+              760
+            ],
+            [
+              2071,
+              1249
+            ],
+            [
+              2537,
+              1249
+            ],
+            [
+              2537,
+              760
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "pageNumber": 4,
+      "sheetId": "R750304N",
+      "sheetFiles": [
+        "R750304N"
+      ],
+      "sheetDimensions": [
+        48.0,
+        96.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 Prefinished Import - Sheet 4 of 6 (48.00 x 96.00)",
+        "program": "R750304N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750304N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750304N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p004.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p004.diagram.jxl",
+      "logicalSheetKey": "R750304N::48.000x96.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 4,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 29.0,
+          "length": 34.764,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 4,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 4,
+            "name": "Std Upper",
+            "width": 61.75,
+            "height": 37.5,
+            "depth": 12.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 15.64,
+          "length": 34.764,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 18.3548,
+            "angle": 270.0
+          },
+          "cabNumber": 8,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 8,
+            "name": "Std Upper",
+            "width": 16.0,
+            "height": 37.5,
+            "depth": 12.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 31.75,
+          "length": 34.764,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 35.4092,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 4,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 4,
+            "name": "Std Upper",
+            "width": 61.75,
+            "height": 37.5,
+            "depth": 12.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 14.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 70.5684,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 3,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 3,
+            "name": "Base Cabinet",
+            "width": 61.75,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 14.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 70.5684,
+            "y": 32.8168,
+            "angle": 270.0
+          },
+          "cabNumber": 3,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 3,
+            "name": "Base Cabinet",
+            "width": 61.75,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 6,
+          "width": 14.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 35.4092,
+            "y": 15.6048,
+            "angle": 270.0
+          },
+          "cabNumber": 3,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 3,
+            "name": "Base Cabinet",
+            "width": 61.75,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 7,
+          "width": 14.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 56.3424,
+            "y": 15.6048,
+            "angle": 270.0
+          },
+          "cabNumber": 6,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 6,
+            "name": "Base Cabinet",
+            "width": 52.5,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 8,
+          "width": 11.163,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 77.2756,
+            "y": 15.6048,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 930,
+            "bottom": 777
+          }
+        ],
+        "2": [
+          {
+            "left": 7,
+            "top": 787,
+            "right": 930,
+            "bottom": 1203
+          }
+        ],
+        "3": [
+          {
+            "left": 941,
+            "top": 7,
+            "right": 1864,
+            "bottom": 850
+          }
+        ],
+        "4": [
+          {
+            "left": 1874,
+            "top": 7,
+            "right": 2420,
+            "bottom": 393
+          }
+        ],
+        "5": [
+          {
+            "left": 1874,
+            "top": 403,
+            "right": 2420,
+            "bottom": 789
+          }
+        ],
+        "6": [
+          {
+            "left": 941,
+            "top": 860,
+            "right": 1486,
+            "bottom": 1247
+          }
+        ],
+        "7": [
+          {
+            "left": 1497,
+            "top": 860,
+            "right": 2042,
+            "bottom": 1247
+          }
+        ],
+        "8": [
+          {
+            "left": 2053,
+            "top": 860,
+            "right": 2518,
+            "bottom": 1157
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 705,
+            "right": 53,
+            "bottom": 761
+          }
+        ],
+        "2": [
+          {
+            "left": 11,
+            "top": 1131,
+            "right": 53,
+            "bottom": 1187
+          }
+        ],
+        "3": [
+          {
+            "left": 945,
+            "top": 778,
+            "right": 987,
+            "bottom": 834
+          }
+        ],
+        "4": [
+          {
+            "left": 1878,
+            "top": 321,
+            "right": 1920,
+            "bottom": 377
+          }
+        ],
+        "5": [
+          {
+            "left": 1878,
+            "top": 718,
+            "right": 1920,
+            "bottom": 774
+          }
+        ],
+        "6": [
+          {
+            "left": 945,
+            "top": 1175,
+            "right": 987,
+            "bottom": 1231
+          }
+        ],
+        "7": [
+          {
+            "left": 1501,
+            "top": 1175,
+            "right": 1543,
+            "bottom": 1231
+          }
+        ],
+        "8": [
+          {
+            "left": 2057,
+            "top": 1085,
+            "right": 2099,
+            "bottom": 1141
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1275,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              777
+            ],
+            [
+              930,
+              777
+            ],
+            [
+              930,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              777
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              930,
+              787
+            ],
+            [
+              7,
+              787
+            ],
+            [
+              7,
+              1203
+            ],
+            [
+              930,
+              1203
+            ],
+            [
+              930,
+              787
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              941,
+              850
+            ],
+            [
+              1864,
+              850
+            ],
+            [
+              1864,
+              7
+            ],
+            [
+              941,
+              7
+            ],
+            [
+              941,
+              850
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              1874,
+              393
+            ],
+            [
+              2420,
+              393
+            ],
+            [
+              2420,
+              7
+            ],
+            [
+              1874,
+              7
+            ],
+            [
+              1874,
+              393
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              1874,
+              789
+            ],
+            [
+              2420,
+              789
+            ],
+            [
+              2420,
+              403
+            ],
+            [
+              1874,
+              403
+            ],
+            [
+              1874,
+              789
+            ]
+          ]
+        ],
+        "6": [
+          [
+            [
+              1486,
+              860
+            ],
+            [
+              941,
+              860
+            ],
+            [
+              941,
+              1247
+            ],
+            [
+              1486,
+              1247
+            ],
+            [
+              1486,
+              860
+            ]
+          ]
+        ],
+        "7": [
+          [
+            [
+              2042,
+              860
+            ],
+            [
+              1497,
+              860
+            ],
+            [
+              1497,
+              1247
+            ],
+            [
+              2042,
+              1247
+            ],
+            [
+              2042,
+              860
+            ]
+          ]
+        ],
+        "8": [
+          [
+            [
+              2518,
+              860
+            ],
+            [
+              2053,
+              860
+            ],
+            [
+              2053,
+              1157
+            ],
+            [
+              2518,
+              1157
+            ],
+            [
+              2518,
+              860
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "pageNumber": 5,
+      "sheetId": "R750305N",
+      "sheetFiles": [
+        "R750305N"
+      ],
+      "sheetDimensions": [
+        48.0,
+        96.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 Prefinished Import - Sheet 5 of 6 (48.00 x 96.00)",
+        "program": "R750305N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750305N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750305N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p005.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p005.diagram.jxl",
+      "logicalSheetKey": "R750305N::48.000x96.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 5,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 25.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 11,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 11,
+            "name": "Base Cabinet",
+            "width": 58.75,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 14.6005,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 21.8168,
+            "angle": 270.0
+          },
+          "cabNumber": 6,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 6,
+            "name": "Base Cabinet",
+            "width": 52.5,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 3,
+          "width": 39.28,
+          "length": 21.514,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 21.1832,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 2,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 2,
+            "name": "Refrigerator",
+            "width": 40.0,
+            "height": 95.5,
+            "depth": 26.0
+          }
+        },
+        {
+          "number": 4,
+          "width": 33.64,
+          "length": 34.764,
+          "name": "Unfinished Back",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 43.0924,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 7,
+          "internalName": "UB",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 7,
+            "name": "Std Upper",
+            "width": 69.5,
+            "height": 37.5,
+            "depth": 12.0
+          }
+        },
+        {
+          "number": 5,
+          "width": 11.163,
+          "length": 17.538,
+          "name": "DWR Bottom",
+          "room": "VANITIES AND UTILITY",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 78.2516,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 20,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 20,
+            "name": "Base Cabinet",
+            "width": 55.0,
+            "height": 35.25,
+            "depth": 21.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 552,
+            "bottom": 685
+          }
+        ],
+        "2": [
+          {
+            "left": 7,
+            "top": 695,
+            "right": 552,
+            "bottom": 1083
+          }
+        ],
+        "3": [
+          {
+            "left": 563,
+            "top": 7,
+            "right": 1134,
+            "bottom": 1050
+          }
+        ],
+        "4": [
+          {
+            "left": 1145,
+            "top": 7,
+            "right": 2068,
+            "bottom": 900
+          }
+        ],
+        "5": [
+          {
+            "left": 2079,
+            "top": 7,
+            "right": 2544,
+            "bottom": 303
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 613,
+            "right": 53,
+            "bottom": 669
+          }
+        ],
+        "2": [
+          {
+            "left": 11,
+            "top": 1011,
+            "right": 53,
+            "bottom": 1067
+          }
+        ],
+        "3": [
+          {
+            "left": 567,
+            "top": 978,
+            "right": 609,
+            "bottom": 1034
+          }
+        ],
+        "4": [
+          {
+            "left": 1149,
+            "top": 828,
+            "right": 1191,
+            "bottom": 884
+          }
+        ],
+        "5": [
+          {
+            "left": 2083,
+            "top": 231,
+            "right": 2125,
+            "bottom": 287
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1275,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              685
+            ],
+            [
+              552,
+              685
+            ],
+            [
+              552,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              685
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              552,
+              695
+            ],
+            [
+              7,
+              695
+            ],
+            [
+              7,
+              1083
+            ],
+            [
+              552,
+              1083
+            ],
+            [
+              552,
+              695
+            ]
+          ]
+        ],
+        "3": [
+          [
+            [
+              563,
+              1050
+            ],
+            [
+              1134,
+              1050
+            ],
+            [
+              1134,
+              7
+            ],
+            [
+              563,
+              7
+            ],
+            [
+              563,
+              1050
+            ]
+          ]
+        ],
+        "4": [
+          [
+            [
+              1145,
+              900
+            ],
+            [
+              2068,
+              900
+            ],
+            [
+              2068,
+              7
+            ],
+            [
+              1145,
+              7
+            ],
+            [
+              1145,
+              900
+            ]
+          ]
+        ],
+        "5": [
+          [
+            [
+              2079,
+              303
+            ],
+            [
+              2544,
+              303
+            ],
+            [
+              2544,
+              7
+            ],
+            [
+              2079,
+              7
+            ],
+            [
+              2079,
+              303
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "pageNumber": 6,
+      "sheetId": "R750306N",
+      "sheetFiles": [
+        "R750306N"
+      ],
+      "sheetDimensions": [
+        48.0,
+        96.0
+      ],
+      "doubleSided": false,
+      "sheetSummary": {
+        "job": "743 - WIECHERT 88174 WYMORE",
+        "material": "1/4 Prefinished Import - Sheet 6 of 6 (48.00 x 96.00)",
+        "program": "R750306N",
+        "date": null
+      },
+      "programs": {
+        "front": "R750306N",
+        "back": null
+      },
+      "barcodes": {
+        "front": "*R750306N*",
+        "back": null
+      },
+      "thumbnailJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p006.jxl",
+      "diagramJxlPath": ".metadata/.thumbs/743 - 1_4 Pre_Finished_p006.diagram.jxl",
+      "logicalSheetKey": "R750306N::48.000x96.000",
+      "isPartListContinuation": false,
+      "continuationHeadPage": 6,
+      "trackingExcluded": false,
+      "hiddenInApp": false,
+      "parts": [
+        {
+          "number": 1,
+          "width": 25.538,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 47.75,
+            "angle": 270.0
+          },
+          "cabNumber": 11,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 11,
+            "name": "Base Cabinet",
+            "width": 58.75,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        },
+        {
+          "number": 2,
+          "width": 14.6005,
+          "length": 20.538,
+          "name": "DWR Bottom",
+          "room": "KITCHEN",
+          "banding": null,
+          "sheetPlacement": {
+            "x": 0.25,
+            "y": 21.8168,
+            "angle": 270.0
+          },
+          "cabNumber": 6,
+          "internalName": "BBT",
+          "faceUp": true,
+          "shaped": false,
+          "cabinet": {
+            "number": 6,
+            "name": "Base Cabinet",
+            "width": 52.5,
+            "height": 35.25,
+            "depth": 24.0
+          }
+        }
+      ],
+      "partBoxes": {
+        "1": [
+          {
+            "left": 7,
+            "top": 7,
+            "right": 552,
+            "bottom": 685
+          }
+        ],
+        "2": [
+          {
+            "left": 7,
+            "top": 695,
+            "right": 552,
+            "bottom": 1083
+          }
+        ]
+      },
+      "ocrBoxes": {
+        "1": [
+          {
+            "left": 11,
+            "top": 613,
+            "right": 53,
+            "bottom": 669
+          }
+        ],
+        "2": [
+          {
+            "left": 11,
+            "top": 1011,
+            "right": 53,
+            "bottom": 1067
+          }
+        ]
+      },
+      "ocrSource": "cv_placement",
+      "ocrGeneratedAt": "2026-12-07T05:46:01Z",
+      "ocrVersion": "v1",
+      "ocrImageWidth": 2550,
+      "ocrImageHeight": 1275,
+      "partOutlines": {
+        "1": [
+          [
+            [
+              7,
+              685
+            ],
+            [
+              552,
+              685
+            ],
+            [
+              552,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              685
+            ]
+          ]
+        ],
+        "2": [
+          [
+            [
+              552,
+              695
+            ],
+            [
+              7,
+              695
+            ],
+            [
+              7,
+              1083
+            ],
+            [
+              552,
+              1083
+            ],
+            [
+              552,
+              695
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

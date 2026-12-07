@@ -218,9 +218,14 @@ private fun MixesSheetRow(row: RowModel, secondPass: SecondPassDraft?, revertSup
  */
 @Composable
 private fun SheetThumbnail(pdf: File?, page: SheetPage?, title: String) {
-    val bitmap by produceState<ImageBitmap?>(null, pdf, page?.pageNumber, page?.thumbnailPath) {
+    val bitmap by produceState<ImageBitmap?>(null, pdf, page) {
         value = if (pdf != null && page != null) withContext(Dispatchers.IO) {
-            runCatching { com.kkc.sheettracker.ui.viewer.loadSheetThumbnailForToc(pdf, page.pageNumber - 1, page.thumbnailPath)?.asImageBitmap() }.getOrNull()
+            runCatching {
+                com.kkc.sheettracker.ui.viewer.loadSheetThumbnailForToc(
+                    pdf, page.pageNumber - 1, page.thumbnailPath,
+                    page.thumbnailJxlPath.takeUnless { page.hasPdf }, page.hasPdf
+                )?.asImageBitmap()
+            }.getOrNull()
         } else null
     }
     var expanded by remember(page?.pageNumber) { mutableStateOf(false) }
@@ -239,11 +244,18 @@ private fun SheetThumbnail(pdf: File?, page: SheetPage?, title: String) {
 /** Full-size sheet diagram: the splitter's sidecar at full resolution, else the PDF's embedded diagram. Pinch to zoom. */
 @Composable
 private fun SheetPreviewDialog(pdf: File, page: SheetPage, title: String, placeholder: ImageBitmap?, onDismiss: () -> Unit) {
-    val full by produceState(placeholder, pdf, page.pageNumber, page.thumbnailPath) {
+    val full by produceState(placeholder, pdf, page) {
         withContext(Dispatchers.IO) {
             runCatching {
-                (com.kkc.sheettracker.ui.viewer.loadCncSidecarBitmap(pdf, page.thumbnailPath)
-                    ?: com.kkc.sheettracker.ui.viewer.extractLargestEmbeddedImage(pdf, page.pageNumber - 1))?.asImageBitmap()
+                val sidecar = com.kkc.sheettracker.ui.viewer.loadCncSidecarBitmap(
+                    pdf, page.thumbnailPath, page.diagramJxlPath.takeUnless { page.hasPdf }
+                )
+                val bitmap = sidecar ?: if (page.hasPdf) {
+                    com.kkc.sheettracker.ui.viewer.extractLargestEmbeddedImage(pdf, page.pageNumber - 1)
+                } else {
+                    com.kkc.sheettracker.ui.viewer.loadCncSidecarBitmap(pdf, null, page.thumbnailJxlPath)
+                }
+                bitmap?.asImageBitmap()
             }.getOrNull()
         }?.let { value = it }
     }

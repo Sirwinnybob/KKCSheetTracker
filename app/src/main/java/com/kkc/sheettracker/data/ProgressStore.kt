@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
+import com.kkc.sheettracker.data.cnc.CncMaterialSidecars
 import com.kkc.sheettracker.data.models.Material
 import com.kkc.sheettracker.data.models.SheetStatus
 import com.kkc.sheettracker.data.models.StatusCounts
@@ -48,6 +49,8 @@ internal fun cncActionForOp(op: String): String = when (op) {
 
 internal fun cncTrackerActionToEvent(action: TrackerAction): TrackerEvent {
     val payload = JsonObject()
+    // CROSS-PROGRAM: Hours Tracker merges the per-tablet event stream by file, page and
+    // fileFingerprint. These carry S2M trackingFile and the exact source revision for S2M.
     payload.addProperty("file", action.file)
     payload.addProperty("page", action.page)
     action.part?.let { payload.addProperty("part", it) }
@@ -106,6 +109,7 @@ private data class SheetKey(
 )
 
 private data class SheetIndexEntry(
+    val usesS2mTrackingKey: () -> Boolean,
     val completeByFingerprint: MutableMap<String, Boolean> = mutableMapOf(),
     var completeLegacy: Boolean = false,
     var completeHasFingerprint: Boolean = false,
@@ -124,7 +128,8 @@ private data class SheetIndexEntry(
 private data class MaterialTouchEntry(
     var lastTouchedPage: Int = 1,
     var lastTouchedAtMs: Long = 0L,
-    var lastTouchedTimestamp: String = ""
+    var lastTouchedTimestamp: String = "",
+    var fileFingerprint: String? = null
 )
 
 private data class JobProgressIndex(
@@ -170,8 +175,11 @@ enum class PreparedStateInvalidationReason {
 data class MaterialLastTouch(
     val page: Int,
     val touchedAtMs: Long,
-    val timestamp: String
-)
+    val timestamp: String,
+    val fileFingerprint: String? = null
+) {
+    fun appliesTo(material: Material): Boolean = material.hasPdf || fileFingerprint == material.fileFingerprint
+}
 
 class ProgressStore(
     private val baseDir: File,
@@ -187,6 +195,7 @@ class ProgressStore(
     private val archiveFingerprintCompatibility = archiveFingerprintCompatibility && readOnly
 
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
+    private val cncSidecars = CncMaterialSidecars()
     private val preparedPageCache = mutableMapOf<PreparedPageKey, PreparedPageEntry>()
     private val preparedPageOrder = ArrayDeque<PreparedPageKey>()
     private val preparedPageInFlight = mutableMapOf<PreparedPageKey, CompletableDeferred<PreparedDiagram?>>()
@@ -428,7 +437,7 @@ class ProgressStore(
             part = action.part,
             action = safeAction,
             timestamp = safeTimestamp,
-            fileFingerprint = action.fileFingerprint?.trim(),
+            fileFingerprint = action.fileFingerprint,
             reNested = action.reNested,
             lamport = action.lamport,
             // Pre-AUD-08 legacy JSON (consolidated.json, older per-tablet snapshots) has no
@@ -470,7 +479,7 @@ class ProgressStore(
 
         val sheets = mutableMapOf<SheetKey, SheetIndexEntry>()
         val materialTouches = mutableMapOf<String, MaterialTouchEntry>()
-        allActions.forEach { action -> applyActionToSheets(sheets, materialTouches, action) }
+        allActions.forEach { action -> applyActionToSheets(jobFolderName, sheets, materialTouches, action) }
 
         AppLog.i(
             "KKC_PROGRESS",
@@ -488,7 +497,7 @@ class ProgressStore(
     private fun applyActionToIndex(jobFolderName: String, action: TrackerAction) {
         synchronized(indexLock) {
             val index = jobIndexes[jobFolderName] ?: return
-            applyActionToSheets(index.sheets, index.materialTouches, action)
+            applyActionToSheets(jobFolderName, index.sheets, index.materialTouches, action)
             index.actionCount += 1
             index.allActions += action
         }
@@ -504,11 +513,15 @@ class ProgressStore(
     }
 
     private fun applyActionToSheets(
+        jobFolderName: String,
         sheets: MutableMap<SheetKey, SheetIndexEntry>,
         materialTouches: MutableMap<String, MaterialTouchEntry>,
         action: TrackerAction
     ) {
-        val entry = sheets.getOrPut(SheetKey(action.file, action.page)) { SheetIndexEntry() }
+        val entry = sheets.getOrPut(SheetKey(action.file, action.page)) {
+            val file = action.file
+            SheetIndexEntry(usesS2mTrackingKey = { usesS2mTrackingKey(jobFolderName, file) })
+        }
         val fp = action.fileFingerprint?.takeIf { it.isNotBlank() }
         if (archiveFingerprintCompatibility && fp != null) {
             entry.observedFingerprints += fp
@@ -519,6 +532,7 @@ class ProgressStore(
             touchEntry.lastTouchedAtMs = touchedAtMs
             touchEntry.lastTouchedPage = action.page.coerceAtLeast(1)
             touchEntry.lastTouchedTimestamp = action.timestamp
+            touchEntry.fileFingerprint = fp
         }
 
         when (action.action) {
@@ -597,7 +611,7 @@ class ProgressStore(
             val resolvedFingerprint = resolveFingerprint(entry, fileFingerprint, entry.completeByFingerprint)
             resolvedFingerprint?.let { entry.completeByFingerprint[it] ?: false } ?: false
         } else {
-            entry.completeLegacy
+            entry.completeLegacy && !entry.usesS2mTrackingKey()
         }
     }
 
@@ -607,7 +621,7 @@ class ProgressStore(
             val resolvedFingerprint = resolveFingerprint(entry, fileFingerprint, entry.skippedByFingerprint)
             resolvedFingerprint?.let { entry.skippedByFingerprint[it] ?: false } ?: false
         } else {
-            entry.skippedLegacy
+            entry.skippedLegacy && !entry.usesS2mTrackingKey()
         }
     }
 
@@ -617,7 +631,7 @@ class ProgressStore(
             val resolvedFingerprint = resolveFingerprint(entry, fileFingerprint, entry.renestedByFingerprint)
             resolvedFingerprint?.let { entry.renestedByFingerprint[it] ?: false } ?: false
         } else {
-            entry.renestedLegacy
+            entry.renestedLegacy && !entry.usesS2mTrackingKey()
         }
     }
 
@@ -627,7 +641,7 @@ class ProgressStore(
             val resolvedFingerprint = resolveFingerprint(entry, fileFingerprint, entry.badPartsByFingerprint)
             resolvedFingerprint?.let { entry.badPartsByFingerprint[it] ?: emptyMap() } ?: emptyMap()
         } else {
-            entry.badPartsLegacy
+            entry.badPartsLegacy.takeUnless { it.isNotEmpty() && entry.usesS2mTrackingKey() }.orEmpty()
         }
         return raw.filterValues { it }.keys
     }
@@ -641,9 +655,16 @@ class ProgressStore(
         if (!archiveFingerprintCompatibility) return null
 
         val requestedSize = fingerprintByteLength(requestedFingerprint) ?: return null
+        if (entry.usesS2mTrackingKey()) return null
         return entry.observedFingerprints.asReversed().firstOrNull { historicalFingerprint ->
             fingerprintByteLength(historicalFingerprint) == requestedSize
         }
+    }
+
+    private fun usesS2mTrackingKey(jobFolderName: String, file: String): Boolean {
+        val jobNumber = parseJobFolderName(jobFolderName)?.jobNumber ?: return false
+        return cncSidecars.read(File(baseDir, "$jobFolderName/CNC"), jobNumber)
+            .any { it.metadata.trackingFile == file }
     }
 
     private fun fingerprintByteLength(fileFingerprint: String): Long? {
@@ -879,7 +900,7 @@ class ProgressStore(
                         fileFingerprint,
                         entry.badPartsByFingerprint,
                     )
-                    action.fileFingerprint == resolvedFingerprint
+                    resolvedFingerprint != null && action.fileFingerprint == resolvedFingerprint
                 } else {
                     (action.fileFingerprint ?: "") == fileFingerprint
                 }
@@ -1126,7 +1147,8 @@ class ProgressStore(
             MaterialLastTouch(
                 page = touch.lastTouchedPage.coerceAtLeast(1),
                 touchedAtMs = touch.lastTouchedAtMs,
-                timestamp = touch.lastTouchedTimestamp
+                timestamp = touch.lastTouchedTimestamp,
+                fileFingerprint = touch.fileFingerprint
             )
         }
     }
@@ -1145,13 +1167,15 @@ class ProgressStore(
                 entry.lastTouchedAtMs = ms
                 entry.lastTouchedPage = action.page.coerceAtLeast(1)
                 entry.lastTouchedTimestamp = action.timestamp
+                entry.fileFingerprint = action.fileFingerprint
             }
         }
         return touches.mapValues { (_, touch) ->
             MaterialLastTouch(
                 page = touch.lastTouchedPage.coerceAtLeast(1),
                 touchedAtMs = touch.lastTouchedAtMs,
-                timestamp = touch.lastTouchedTimestamp
+                timestamp = touch.lastTouchedTimestamp,
+                fileFingerprint = touch.fileFingerprint
             )
         }
     }

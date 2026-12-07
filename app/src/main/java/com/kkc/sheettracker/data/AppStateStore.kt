@@ -326,7 +326,7 @@ class AppStateStore(
                 jobReNested += materialUiModel.counts.reNested
                 jobTotal += materialUiModel.counts.total
 
-                val touch = lastTouchesByPdf[material.pdfFilename]
+                val touch = lastTouchesByPdf[material.pdfFilename]?.takeIf { it.appliesTo(material) }
                 val materialKey = JobMaterialKey(job.folderName, material.pdfFilename)
                 if (machineStatusEnabled && materialKey in machineIndex.headPagesByMaterial) {
                     cncRows[materialKey] = buildCncMaterialRow(job, material, materialUiModel,
@@ -356,7 +356,9 @@ class AppStateStore(
                             lastTouchedAtMs = touch.touchedAtMs,
                             counts = counts,
                             completionFraction = materialUiModel.completionFraction,
-                            thumbnailPath = pageMeta?.thumbnailPath
+                            thumbnailPath = pageMeta?.thumbnailPath,
+                            thumbnailJxlPath = pageMeta?.thumbnailJxlPath,
+                            hasPdf = material.hasPdf
                         )
                     }
                 }

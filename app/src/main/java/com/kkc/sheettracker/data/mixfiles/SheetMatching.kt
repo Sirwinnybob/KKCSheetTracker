@@ -16,11 +16,17 @@ data class SheetPage(
     val hidden: Boolean,
     val continuation: Boolean,
     val thumbnailPath: String?,
+    val thumbnailJxlPath: String? = null,
+    val diagramJxlPath: String? = null,
+    val hasPdf: Boolean = true,
 )
 
-fun sheetPages(pages: List<PageMetadata>): List<SheetPage> = pages.sortedBy { it.pageNumber }.mapNotNull { page ->
+fun sheetPages(pages: List<PageMetadata>, hasPdf: Boolean = true): List<SheetPage> = pages.sortedBy { it.pageNumber }.mapNotNull { page ->
     val files = orderedPgmFiles(inferSheetFiles(page))
-    if (files.isEmpty()) null else SheetPage(page.pageNumber, files, page.hiddenInApp || page.trackingExcluded, page.isPartListContinuation, page.thumbnailPath)
+    if (files.isEmpty()) null else SheetPage(
+        page.pageNumber, files, page.hiddenInApp || page.trackingExcluded,
+        page.isPartListContinuation, page.thumbnailPath, page.thumbnailJxlPath, page.diagramJxlPath, hasPdf
+    )
 }
 
 /** Continuation PDFs repeat the head's programs; offer one physical sheet, preferring its visible head. */

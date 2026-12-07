@@ -72,7 +72,8 @@ class SheetPartInfoPopupUiTest {
                 Column {
                     DiagramView(bitmap = bitmap, parts = listOf(marked, plain),
                         selectedPartNumber = selected.value, diagramBboxes = emptyMap(),
-                        partOutlines = if (withGeometry) boxes else emptyMap(), resetZoomTrigger = 0,
+                        partOutlines = if (withGeometry) boxes.mapValues { (_, views) -> views.map { DiagramPartOutline(it) } }
+                            else emptyMap(), resetZoomTrigger = 0,
                         onTapPart = { selected.value = if (selected.value == it) null else it },
                         onLongPressPart = { longPressed.value = it },
                         modifier = Modifier.fillMaxWidth().height(440.dp).testTag("Sheet preview"))

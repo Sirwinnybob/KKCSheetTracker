@@ -78,6 +78,8 @@ internal fun buildIncompleteTaggedMaterialItem(
         lastTouchedAtMs = 0L,
         counts = materialUiModel.counts,
         completionFraction = materialUiModel.completionFraction,
-        thumbnailPath = pageMeta?.thumbnailPath
+        thumbnailPath = pageMeta?.thumbnailPath,
+        thumbnailJxlPath = pageMeta?.thumbnailJxlPath,
+        hasPdf = material.hasPdf
     )
 }
