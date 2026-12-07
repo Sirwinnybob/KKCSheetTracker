@@ -250,6 +250,22 @@ internal fun XilogTopViewCanvas(
                     drawText(text, color = numberInk, topLeft = bounds.topLeft, drawStyle = Fill)
                 }
             }
+            view.partOverlaps.forEach { warning ->
+                val red = Color(0xFFFF2020)
+                warning.spans.forEach { (from, to) ->
+                    val start = corner + Offset(from.x, from.y) * scale
+                    val end = corner + Offset(to.x, to.y) * scale
+                    if ((end - start).getDistanceSquared() < 4.dp.toPx()) {
+                        drawCircle(red, 2.5.dp.toPx(), start)
+                    } else {
+                        drawLine(Color.White, start, end, strokeWidth = 6.dp.toPx())
+                        drawLine(red, start, end, strokeWidth = 3.5.dp.toPx())
+                    }
+                }
+                val hit = corner + Offset(warning.at.x, warning.at.y) * scale
+                drawCircle(Color.White, 7.dp.toPx(), hit, style = Stroke(4.dp.toPx()))
+                drawCircle(red, 7.dp.toPx(), hit, style = Stroke(2.dp.toPx()))
+            }
         }
         if (selectedPart != null && viewport != IntSize.Zero) {
             val frame = frame()

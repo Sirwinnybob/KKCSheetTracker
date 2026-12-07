@@ -66,6 +66,22 @@ class XilogTopViewClientTest {
             assertEquals(100f, view.width)
             assertEquals("mm", view.unit)
             assertTrue(view.geometry.single() is XilogShape.Bore)
+            assertTrue(view.partOverlaps.isEmpty())
+        }
+    }
+
+    @Test fun decodesPartOverlapMarkersFromTheProgramPreview() = runTest {
+        MockWebServer().use { server ->
+            val body = response().replace(
+                "\"warningCount\":0",
+                "\"warningCount\":0,\"partOverlaps\":[{\"at\":[26.68,2.97],\"line\":389,\"tool\":104," +
+                    "\"spans\":[[[26.68,2.97],[26.8,3.09]]]}]",
+            )
+            server.enqueue(MockResponse().setBody(body))
+            val machine = CncMachines.scmNew.copy(baseUrl = server.url("/").toString())
+            val view = XilogTopViewClient(machine).load("Job", "Material", "part A.pgm")
+            val span = XilogPoint(26.68f, 2.97f) to XilogPoint(26.8f, 3.09f)
+            assertEquals(listOf(XilogPartOverlap(XilogPoint(26.68f, 2.97f), 389, 104, listOf(span))), view.partOverlaps)
         }
     }
 

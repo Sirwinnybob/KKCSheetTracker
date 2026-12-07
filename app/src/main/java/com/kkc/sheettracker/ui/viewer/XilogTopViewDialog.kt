@@ -224,8 +224,16 @@ internal fun XilogPreviewPane(
             "Material view is missing cuts for ${names.joinToString(" and ")}."
         } else null
         val warning = materialFailure?.message ?: missing ?: "Some operations could not be drawn.".takeIf { (view?.warningCount ?: 0) > 0 }
-        if (warning != null) {
-            Surface(Modifier.align(Alignment.BottomStart).padding(6.dp).wrapContentSize(), shape = MaterialTheme.shapes.small) {
+        val overlapCount = view?.partOverlaps?.size ?: 0
+        Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (overlapCount > 0) {
+                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
+                    val text = if (overlapCount == 1) "1 part overlap warning" else "$overlapCount part overlap warnings"
+                    Text(text, Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (warning != null) Surface(Modifier.wrapContentSize(), shape = MaterialTheme.shapes.small) {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(warning, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.bodySmall)
                     if (materialFailure != null) TextButton(onClick = { materialRetry++ }) { Text("Retry") }
@@ -236,7 +244,7 @@ internal fun XilogPreviewPane(
 }
 
 internal fun XilogTopView.withoutMachining(): XilogTopView =
-    copy(geometry = emptyList(), warningCount = 0, stock = null)
+    copy(geometry = emptyList(), warningCount = 0, stock = null, partOverlaps = emptyList())
 
 @Composable
 private fun rememberSheetSurface(basePath: String, material: String, texture: CvMaterialTexture?): XilogSurfaceImage? =

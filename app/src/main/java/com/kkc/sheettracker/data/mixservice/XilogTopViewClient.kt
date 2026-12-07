@@ -29,6 +29,12 @@ internal sealed interface XilogShape {
 
 internal data class XilogStockPalette(val board: Int, val edge: Int, val through: Int)
 internal data class XilogBackFace(val shiftX: Float, val mirrorY: Float)
+internal data class XilogPartOverlap(
+    val at: XilogPoint,
+    val line: Int,
+    val tool: Int?,
+    val spans: List<Pair<XilogPoint, XilogPoint>> = emptyList(),
+)
 internal data class XilogMaterialWindow(val left: Float, val top: Float, val right: Float, val bottom: Float, val cellSize: Float) {
     fun query() = listOf(left, top, right, bottom, cellSize).joinToString(",")
 }
@@ -58,6 +64,7 @@ internal data class XilogTopView(
     val warningCount: Int,
     val stock: XilogStock? = null,
     val backFace: XilogBackFace? = null,
+    val partOverlaps: List<XilogPartOverlap> = emptyList(),
 )
 
 internal class XilogPreviewException(message: String) : IOException(message)
@@ -224,6 +231,14 @@ private fun decodePreview(preview: JsonObject): XilogTopView {
     val backFace = preview["backFace"]?.objectValue()?.let { mapping ->
         XilogBackFace(mapping["shiftX"].number(), mapping["mirrorY"].number())
     }
+    val overlaps = if (preview.has("partOverlaps")) preview.objects("partOverlaps").map { warning ->
+        val spans = warning["spans"]?.takeIf { it.isJsonArray }?.asJsonArray?.map { span ->
+            val ends = span.arrayOfSize(2)
+            ends[0].point() to ends[1].point()
+        }.orEmpty()
+        XilogPartOverlap(warning["at"].point(), warning["line"].unsignedInt(Int.MAX_VALUE.toLong()),
+            warning["tool"]?.takeUnless { tool -> tool.isJsonNull }?.unsignedInt(65535), spans)
+    } else emptyList()
     return XilogTopView(width, height, unit, geometry.map { element ->
         val shape = element.objectValue()
         val style = if (shape.has("colors")) {
@@ -238,7 +253,7 @@ private fun decodePreview(preview: JsonObject): XilogTopView {
             "bore" -> XilogShape.Bore(shape["at"].point(), shape["diameter"].number().also { if (it < 0f) invalidPreview() }, style)
             else -> invalidPreview()
         }
-    }, warnings.toInt(), preview["stock"]?.let { decodeStock(it.objectValue()) }, backFace)
+    }, warnings.toInt(), preview["stock"]?.let { decodeStock(it.objectValue()) }, backFace, overlaps)
 }
 
 private fun decodeStock(stock: JsonObject): XilogStock {
