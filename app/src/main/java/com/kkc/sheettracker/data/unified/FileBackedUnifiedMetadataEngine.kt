@@ -1701,6 +1701,9 @@ class FileBackedUnifiedMetadataEngine(
             trackingFile = metadata.trackingFile,
             fileFingerprint = metadata.fileFingerprint,
             remake = metadata.remake,
+            materialDetails = metadata.materialDetails?.let { details ->
+                com.kkc.sheettracker.data.models.MaterialDetailsMetadata(cvName = gsonNullable(details.cvName))
+            },
             pages = (gsonNullable(metadata.pages) ?: emptyList()).map { page ->
                 PageMetadata(
                     pageNumber = page.pageNumber,

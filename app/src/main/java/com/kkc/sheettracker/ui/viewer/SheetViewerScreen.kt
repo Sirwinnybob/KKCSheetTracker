@@ -954,7 +954,15 @@ fun SheetViewerScreen(
         it in mixHolders && materialOwnershipSettled(mixStatesByMachine)
     }
     val codePreviewTarget = if (previewMachine != null && previewPrograms.isNotEmpty()) {
-        currentMaterial?.let { XilogPreviewTarget(previewMachine, jobFolderName, it.materialName, previewPrograms) }
+        currentMaterial?.let {
+            XilogPreviewTarget(
+                previewMachine,
+                jobFolderName,
+                it.materialName,
+                previewPrograms,
+                cvMaterialName = it.metadata?.materialDetails?.cvName?.takeIf(String::isNotBlank),
+            )
+        }
     } else {
         null
     }

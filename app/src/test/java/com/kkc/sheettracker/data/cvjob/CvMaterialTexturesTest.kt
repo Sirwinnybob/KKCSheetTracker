@@ -51,6 +51,37 @@ class CvMaterialTexturesTest {
         assertEquals(archive.canonicalFile, texture.archive)
         assertNull(catalog.sheetTexture("Oak Board", back = true))
         assertNull(catalog.sheetTexture("Other Board", back = false))
+        assertEquals(texture, catalog.sheetTexture("TEST - Oak CNC", back = false))
+        assertEquals(texture, catalog.sheetTexture("001 REMAKE - Oak CNC", back = false))
+        assertEquals(texture, catalog.sheetTexture("TEST - Unmapped Name", back = false, cvMaterialName = "Oak Board"))
+    }
+
+    @Test fun taggedPrefixStrippingPreservesMaterialNamesWithHyphens() {
+        val readyJobs = temporary.root
+        val root = File(readyJobs, ".metadata/material_texture_library").apply { mkdirs() }
+        File(readyJobs, ".metadata/material_mappings.json").writeText(
+            """{"3/4 2s Mirlux - Mid Century Walnut":"3_4 Mirlux - Mid Century Walnut"}"""
+        )
+        val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        val file = "$digest.jxl"
+        val archive = File(root, "archives/panels.zip")
+        archive.parentFile!!.mkdirs()
+        java.util.zip.ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry(file))
+            zip.write("abc".toByteArray())
+        }
+        File(root, "manifest.json").writeText("""
+            {"schemaVersion":2, "textures":[{"id":10,"name":"Walnut","file":"$file","sha256":"$digest"}],
+             "materials":[
+                {"id":1,"name":"3/4 2s Mirlux - Mid Century Walnut","typeId":1,"archive":"archives/panels.zip",
+                    "layers":[{"typeId":1,"textureId":10}]}
+             ]}
+        """.trimIndent())
+        val catalog = loadReadyJobsMaterialTextures(readyJobs)
+        val texture = catalog.sheetTexture("3_4 Mirlux - Mid Century Walnut", back = false)!!
+        assertEquals(texture, catalog.sheetTexture("TEST - 3_4 Mirlux - Mid Century Walnut", back = false))
+        assertEquals(texture, catalog.sheetTexture("001 REMAKE - TEST - 3_4 Mirlux - Mid Century Walnut", back = false))
+        assertNull(catalog.sheetTexture("TEST - Mid Century Walnut", back = false))
     }
 
     @Test fun materialIdWinsOverNamesAndOnlyTheFaceLayerSuppliesThePhysicalRepeat() {

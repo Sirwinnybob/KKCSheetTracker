@@ -42,9 +42,9 @@ class CvMaterialTextureLibrary internal constructor(
         return materials[matches.singleOrNull()]?.face?.available()
     }
 
-    fun sheetTexture(materialName: String, back: Boolean): CvMaterialTexture? {
-        val matches = sheetNames[materialName.trim().lowercase(Locale.ROOT)].orEmpty()
-        if (matches.isEmpty()) return legacy?.sheetTexture(materialName, back)
+    fun sheetTexture(materialName: String, back: Boolean, cvMaterialName: String? = null): CvMaterialTexture? {
+        val matches = matchingSheetIds(materialName, cvMaterialName)
+        if (matches.isEmpty()) return legacy?.sheetTexture(materialName, back, cvMaterialName)
         val panelStock = matches.filter { materials[it]?.typeId == "1" }
         return panelStock.ifEmpty { matches }.map { id ->
             materials[id]?.let { if (back) it.back else it.face }
@@ -54,6 +54,24 @@ class CvMaterialTextureLibrary internal constructor(
     }
 
     private fun matchingIds(name: String) = names[name.trim().lowercase(Locale.ROOT)].orEmpty()
+
+    private fun matchingSheetIds(materialName: String, cvMaterialName: String?): List<String> {
+        val normalized = materialName.trim().lowercase(Locale.ROOT)
+        sheetNames[normalized]?.takeIf { it.isNotEmpty() }?.let { return it }
+        val cvNormalized = cvMaterialName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (cvNormalized.isNotEmpty()) {
+            sheetNames[cvNormalized]?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        // Tagged runs (e.g. "TEST - ...", "001 REMAKE - ...") prepend labels onto the CNC name.
+        var candidate = normalized
+        while (true) {
+            val separator = candidate.indexOf(" - ")
+            if (separator < 0) return emptyList()
+            candidate = candidate.substring(separator + 3).trimStart()
+            if (candidate.isEmpty()) return emptyList()
+            sheetNames[candidate]?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+    }
 
     private fun CvMaterialTexture.available() = takeIf { it.archive != null || it.file.isFile }
 

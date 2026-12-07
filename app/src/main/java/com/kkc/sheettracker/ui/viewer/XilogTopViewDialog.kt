@@ -66,6 +66,7 @@ internal data class XilogPreviewTarget(
     val job: String,
     val material: String,
     val programs: List<String>,
+    val cvMaterialName: String? = null,
 )
 
 internal data class XilogSheetSelection(
@@ -120,8 +121,8 @@ internal fun XilogPreviewPane(
     val stock = materialView?.stock
     val dark = LocalKKCIsDarkTheme.current
     val library = rememberCvMaterialTextures(readyJobsBasePath.takeIf { showMaterial }.orEmpty(), includeLegacy = false)
-    val frontTexture = library.sheetTexture(target.material, back = false)
-    val backTexture = library.sheetTexture(target.material, back = true)
+    val frontTexture = library.sheetTexture(target.material, back = false, cvMaterialName = target.cvMaterialName)
+    val backTexture = library.sheetTexture(target.material, back = true, cvMaterialName = target.cvMaterialName)
     val frontImage = rememberSheetSurface(readyJobsBasePath, target.material, frontTexture)
     val backImage = if (backTexture == frontTexture) frontImage
         else rememberSheetSurface(readyJobsBasePath, target.material, backTexture)

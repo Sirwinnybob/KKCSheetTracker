@@ -27,6 +27,10 @@ data class Material(
     val hasPdf: Boolean get() = metadata?.source != "s2m"
 }
 
+data class MaterialDetailsMetadata(
+    val cvName: String? = null
+)
+
 data class MaterialMetadata(
     val jobNumber: String = "",
     val jobName: String = "",
@@ -43,7 +47,8 @@ data class MaterialMetadata(
     val source: String? = null,
     val trackingFile: String? = null,
     val fileFingerprint: String? = null,
-    val remake: Boolean = false
+    val remake: Boolean = false,
+    val materialDetails: MaterialDetailsMetadata? = null
 )
 
 data class RemadePartMetadata(
