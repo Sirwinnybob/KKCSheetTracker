@@ -23,14 +23,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -46,11 +43,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.IntOffset
 import com.kkc.sheettracker.data.mixservice.XilogMaterialWindow
 import com.kkc.sheettracker.data.mixservice.XilogPoint
 import com.kkc.sheettracker.data.mixservice.XilogShape
-import com.kkc.sheettracker.data.mixservice.XilogStock
 import com.kkc.sheettracker.data.mixservice.XilogTopView
 import com.kkc.sheettracker.data.models.Part
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
@@ -65,28 +60,30 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-internal data class XilogStockImage(val stock: XilogStock, val image: ImageBitmap)
 
 @Composable
 internal fun XilogTopViewCanvas(
     view: XilogTopView,
     program: String,
     fit: Int,
-    texture: ImageBitmap?,
+    material: XilogStockImage?,
     detail: XilogStockImage?,
     showPaths: Boolean,
     parts: List<XilogPartArea>,
     selectedPart: Part?,
     onPartTap: ((Int) -> Unit)?,
+    surface: XilogSurfaceImage? = null,
     onDetail: (XilogMaterialWindow?) -> Unit,
 ) {
-    var zoom by remember(program, fit) { mutableFloatStateOf(1f) }
-    var pan by remember(program, fit) { mutableStateOf(Offset.Zero) }
+    var zoom by remember(view.width, view.height, view.unit, fit) { mutableFloatStateOf(1f) }
+    var pan by remember(view.width, view.height, view.unit, fit) { mutableStateOf(Offset.Zero) }
+    val surfacePaint = remember(surface, view.width, view.height, view.unit) {
+        surface?.paint(view.width, view.height, view.unit)
+    }
+    val layerPaint = remember { Paint() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val partTap by rememberUpdatedState(onPartTap)
     val partInfoHazeState = remember { HazeState() }
@@ -106,8 +103,8 @@ internal fun XilogTopViewCanvas(
         interacting = false
         pan = clamp(pan, zoom)
     }
-    LaunchedEffect(program, viewport, zoom, pan, texture, interacting) {
-        if (texture == null || zoom <= 1f) {
+    LaunchedEffect(program, viewport, zoom, pan, material, interacting) {
+        if (material == null || zoom <= 1f) {
             detailRequest(null)
         } else if (!interacting) {
             delay(180)
@@ -126,8 +123,9 @@ internal fun XilogTopViewCanvas(
     }
     val numberInk = if (dark) Color.White else Color.Black
     val numberHalo = if (dark) Color.Black else Color.White
-    val drawing = remember(view.geometry, dark, fallbackCut, fallbackBore) {
-        TopViewPaths(view.geometry, dark, fallbackCut, fallbackBore)
+    val showThroughBoreFill = material == null
+    val drawing = remember(view.geometry, dark, fallbackCut, fallbackBore, showThroughBoreFill) {
+        TopViewPaths(view.geometry, dark, fallbackCut, fallbackBore, showThroughBoreFill)
     }
     val selectedArea = remember(parts, selectedPart?.number) {
         parts.firstOrNull { it.number == selectedPart?.number }
@@ -148,7 +146,7 @@ internal fun XilogTopViewCanvas(
                 .hazeSource(partInfoHazeState)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .semantics {
-                    contentDescription = if (texture != null) "Machined material top view" else "Top view of CNC toolpaths"
+                    contentDescription = if (material != null) "Machined material top view" else "Top view of CNC toolpaths"
                     if (detail != null) stateDescription = "High-resolution material detail"
                 }
                 .pointerInput(program, view.width, view.height, parts, fit) {
@@ -218,30 +216,7 @@ internal fun XilogTopViewCanvas(
             val panelBounds = frame.panelOnScreen
             val corner = panelBounds.topLeft
             val panelSize = panelBounds.size
-            val stock = view.stock
-            if (texture != null && stock != null) {
-                clipRect(corner.x, corner.y, corner.x + panelSize.width, corner.y + panelSize.height) {
-                    fun stockBounds(layer: XilogStock) = frame.cropOnScreen(layer.origin.x, layer.origin.y,
-                        layer.columns * layer.cellSize, layer.rows * layer.cellSize)
-                    fun drawStock(bounds: Rect, bitmap: ImageBitmap, quality: FilterQuality) {
-                        val left = bounds.left.roundToInt()
-                        val top = bounds.top.roundToInt()
-                        drawImage(bitmap, dstOffset = IntOffset(left, top),
-                            dstSize = IntSize((bounds.right.roundToInt() - left).coerceAtLeast(1),
-                                (bounds.bottom.roundToInt() - top).coerceAtLeast(1)), filterQuality = quality)
-                    }
-                    val baseBounds = stockBounds(stock)
-                    if (detail != null) {
-                        val bounds = stockBounds(detail.stock)
-                        clipRect(bounds.left.roundToInt().toFloat(), bounds.top.roundToInt().toFloat(),
-                            bounds.right.roundToInt().toFloat(), bounds.bottom.roundToInt().toFloat(),
-                            clipOp = ClipOp.Difference) { drawStock(baseBounds, texture, FilterQuality.Low) }
-                        drawStock(bounds, detail.image, FilterQuality.None)
-                    } else drawStock(baseBounds, texture, FilterQuality.Low)
-                }
-            } else {
-                drawRect(panel, corner, panelSize)
-            }
+            drawXilogStock(frame, view, surfacePaint, material, detail, panel, layerPaint)
             drawRect(outline, corner, panelSize, style = Stroke(width = 1.dp.toPx()))
             withTransform({
                 translate(corner.x, corner.y)
@@ -288,7 +263,7 @@ internal fun XilogTopViewCanvas(
     }
 }
 
-private class TopViewPaths(geometry: List<XilogShape>, dark: Boolean, cut: Color, bore: Color) {
+private class TopViewPaths(geometry: List<XilogShape>, dark: Boolean, cut: Color, bore: Color, showThroughBoreFill: Boolean) {
     val strokes = mutableMapOf<Color, Path>()
     val fills = mutableMapOf<Color, Path>()
     val centers = mutableListOf<Pair<Offset, Color>>()
@@ -313,13 +288,16 @@ private class TopViewPaths(geometry: List<XilogShape>, dark: Boolean, cut: Color
                     else path.arcTo(rect, start, sweep, forceMoveTo = true)
                 }
                 is XilogShape.Bore -> {
-                    centers.add(shape.at.offset() to color)
+                    val through = style?.through == true
+                    if (!through || showThroughBoreFill) centers.add(shape.at.offset() to color)
                     if (shape.diameter > 0f) {
                         val rect = Rect(shape.at.offset(), shape.diameter / 2f)
-                        val fill = if (style?.through == true) {
-                            (if (dark) Color(0xff120e08) else Color(0xff5c3205)).copy(alpha = .85f)
-                        } else color.copy(alpha = .22f)
-                        fills.getOrPut(fill) { Path() }.addOval(rect)
+                        if (!through || showThroughBoreFill) {
+                            val fill = if (through) {
+                                (if (dark) Color(0xff120e08) else Color(0xff5c3205)).copy(alpha = .85f)
+                            } else color.copy(alpha = .22f)
+                            fills.getOrPut(fill) { Path() }.addOval(rect)
+                        }
                         path.addOval(rect)
                     }
                 }

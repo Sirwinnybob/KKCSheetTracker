@@ -1,12 +1,39 @@
-# Cabinet Vision door textures
+# Cabinet Vision material textures
 
-Door thumbnails, expanded previews, and fullscreen cabinet/door views read the shared library at
-`<Ready Jobs>/.metadata/material_textures/manifest.json` (schema version 1). This is a global
-library, independent of each job's `.metadata/cv_job/job_data.json`. The Android app only reads it.
-The initial library was exported from CVData and the Cabinet Vision Graphics folder on 2026-10-16.
-CV Cutlist Query now owns automatic updates on Load / Refresh and Export: new material references,
-new/changed image conversion, physical sizes, mapping and finish data. Unchanged verified JXLs are
-reused; no scheduled service is required. See that repository's `docs/material-textures.md`.
+The sheet Code viewer, door previews, and Wing viewer use the global library at
+`<Ready Jobs>/.metadata/material_texture_library/manifest.json` (schema version 2).
+`tools/cv-material-sync` publishes it from CVData and the Cabinet Vision Graphics directory.
+Windows Task Scheduler runs **KKC CV Material Sync** at logon and every 15 minutes on the
+Cabinet Vision PC. The app reads Ready Jobs through its existing local Syncthing folder.
+Door and Wing previews can also read the original CV Cutlist Query library for older material
+references during the transition.
+
+Each top-level Material Manager folder with images gets a ZIP of JPEG XL images. The manifest
+includes the full folder path, material ID, and layer assignments. Images shared by materials
+in one category occupy one entry. ZIP paths are versioned by their contents, so an update
+publishes the affected ZIPs before replacing the manifest. Prior ZIPs remain available during
+delivery. The encoder reuses verified local images when source bytes are unchanged.
+
+The Code viewer uses `.metadata/material_mappings.json` to match CNC stock names to Cabinet Vision
+names. It uses the front or back face as shown in the viewer, aligns the grain with the long edge
+of the sheet, and samples in sheet coordinates so the texture stays aligned while zooming. The
+viewer keeps the texture at the same scale while paging through the same material. Recesses show
+solid plywood in a light or dark tone chosen for contrast with the material. Through-cuts open
+to the canvas behind the sheet. Ambiguous names and
+stock without an available texture use the shaded preview.
+
+## Windows task
+
+From the repository root, run `powershell -File tools/cv-material-sync/install-task.ps1` on the
+Cabinet Vision PC. The installer defaults to the CV price sync's connection configuration and the
+CV 2026 Graphics directory. Use `-Config` and `-Graphics` to select other paths. The connection
+configuration remains on the PC. `Start-ScheduledTask -TaskName 'KKC CV Material Sync'` requests an
+immediate refresh. Check `%LOCALAPPDATA%\KKC\CV Material Sync\sync.log` for the result.
+
+Each run also mirrors `C:\Scripts\PGM_Sorting\material_mappings.json` to the Ready Jobs
+`.metadata` directory. Use `-Mappings` to specify another PGM Sorting file. The task
+publishes a changed mapping atomically and keeps the shared copy if the source is missing
+or invalid. Mapping refresh can succeed even when Cabinet Vision is unavailable.
 
 Published `parts[].materialId` joins a door component to `materials[].id`, then its face layer
 (`typeId: 1`) to `textures[].id`. Legacy exports without an ID may use a unique exact material

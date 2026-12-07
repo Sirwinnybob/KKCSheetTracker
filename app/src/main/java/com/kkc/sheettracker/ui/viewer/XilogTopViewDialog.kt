@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentSize
@@ -43,14 +43,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kkc.sheettracker.data.cnc.CncMachine
+import com.kkc.sheettracker.data.cvjob.CvMaterialTexture
+import com.kkc.sheettracker.data.cvjob.loadCvTextureBitmap
 import com.kkc.sheettracker.data.mixservice.XilogPreviewException
 import com.kkc.sheettracker.data.mixservice.XilogMaterialWindow
 import com.kkc.sheettracker.data.mixservice.XilogTopView
 import com.kkc.sheettracker.data.mixservice.XilogTopViewClient
 import com.kkc.sheettracker.data.models.Part
+import com.kkc.sheettracker.ui.components.rememberCvMaterialTextures
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -69,10 +74,10 @@ internal data class XilogSheetSelection(
 )
 
 @Composable
-internal fun XilogTopViewDialog(target: XilogPreviewTarget, onDismiss: () -> Unit) {
+internal fun XilogTopViewDialog(target: XilogPreviewTarget, readyJobsBasePath: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f), shape = MaterialTheme.shapes.large) {
-            XilogPreviewPane(target, Modifier.fillMaxSize().padding(16.dp), onDismiss = onDismiss)
+            XilogPreviewPane(target, Modifier.fillMaxSize().padding(16.dp), readyJobsBasePath, onDismiss = onDismiss)
         }
     }
 }
@@ -81,6 +86,7 @@ internal fun XilogTopViewDialog(target: XilogPreviewTarget, onDismiss: () -> Uni
 internal fun XilogPreviewPane(
     target: XilogPreviewTarget,
     modifier: Modifier = Modifier,
+    readyJobsBasePath: String = "",
     sheet: XilogSheetSelection? = null,
     onDismiss: (() -> Unit)? = null,
     selectedProgram: String? = null,
@@ -108,15 +114,31 @@ internal fun XilogPreviewPane(
     val view = if (showMaterial) materialView ?: baseView else baseView
     val stock = materialView?.stock
     val dark = LocalKKCIsDarkTheme.current
-    val texture by key(stock, dark) {
-        produceState<ImageBitmap?>(null) {
-            if (stock != null) value = withContext(Dispatchers.Default) { stock.materialTexture(dark) }
+    val library = rememberCvMaterialTextures(readyJobsBasePath.takeIf { showMaterial }.orEmpty(), includeLegacy = false)
+    val frontTexture = library.sheetTexture(target.material, back = false)
+    val backTexture = library.sheetTexture(target.material, back = true)
+    val frontImage = rememberSheetSurface(readyJobsBasePath, target.material, frontTexture)
+    val backImage = if (backTexture == frontTexture) frontImage
+        else rememberSheetSurface(readyJobsBasePath, target.material, backTexture)
+    var retainedFrame by remember(target.machine, target.job, target.material) {
+        mutableStateOf<XilogTopView?>(null)
+    }
+    val currentFrame = remember(view) { view?.withoutMachining() }
+    SideEffect { if (currentFrame != null) retainedFrame = currentFrame }
+    val surface = (if ((view ?: retainedFrame)?.backFace != null) backImage else frontImage)
+        .takeIf { showMaterial }
+    val loadingFrame = retainedFrame.takeIf { base == null && surface != null }
+    val displayedView = view ?: loadingFrame
+    val cutFloor = surface?.cutFloor
+    val stockImage by key(stock, dark, cutFloor) {
+        produceState<XilogStockImage?>(null) {
+            if (stock != null) value = withContext(Dispatchers.Default) { stock.materialLayer(dark, cutFloor) }
         }
     }
-    val activeTexture = texture.takeIf { showMaterial }
+    val activeTexture = stockImage.takeIf { showMaterial }
     var window by remember(target, program, showMaterial) { mutableStateOf<XilogMaterialWindow?>(null) }
-    var detail by remember(target, program, stock, dark, showMaterial) { mutableStateOf<XilogStockImage?>(null) }
-    androidx.compose.runtime.LaunchedEffect(target, program, stock, dark, window, showMaterial) {
+    var detail by remember(target, program, stock, dark, cutFloor, showMaterial) { mutableStateOf<XilogStockImage?>(null) }
+    androidx.compose.runtime.LaunchedEffect(target, program, stock, dark, window, cutFloor, showMaterial) {
         val request = window
         if (request == null || !showMaterial || materialView == null || stock == null) {
             detail = null
@@ -129,7 +151,7 @@ internal fun XilogPreviewPane(
                 abs(newStock.origin.y - request.top) < newStock.cellSize &&
                 result.width == materialView.width && result.height == materialView.height &&
                 result.unit == materialView.unit && result.geometry == materialView.geometry) {
-                detail = XilogStockImage(newStock, withContext(Dispatchers.Default) { newStock.materialTexture(dark) })
+                detail = withContext(Dispatchers.Default) { newStock.materialLayer(dark, cutFloor) }
             }
         }
     }
@@ -141,18 +163,24 @@ internal fun XilogPreviewPane(
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         val failure = base?.exceptionOrNull()
         when {
-            view != null -> XilogTopViewCanvas(
-                view, program, fit, activeTexture, detail.takeIf { activeTexture != null },
-                showPaths || activeTexture == null, areas,
-                sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
-            ) { window = it }
+            displayedView != null -> key(target.machine, target.job, target.material) {
+                XilogTopViewCanvas(
+                    displayedView, program, fit, activeTexture, detail.takeIf { activeTexture != null },
+                    showPaths || (activeTexture == null && surface == null), areas,
+                    sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
+                    surface = surface,
+                ) { window = it }
+            }
             failure != null -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(failure.message.orEmpty())
                 TextButton(onClick = { retry++ }) { Text("Retry") }
             }
             else -> CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
         }
-        if (view != null && showMaterial && activeTexture == null && material?.isFailure != true) {
+        if (loadingFrame != null && view == null) {
+            CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
+        }
+        if (view != null && showMaterial && activeTexture == null && surface == null && material?.isFailure != true) {
             CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading material preview" })
         }
         Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -199,6 +227,25 @@ internal fun XilogPreviewPane(
         }
     }
 }
+
+internal fun XilogTopView.withoutMachining(): XilogTopView =
+    copy(geometry = emptyList(), warningCount = 0, stock = null)
+
+@Composable
+private fun rememberSheetSurface(basePath: String, material: String, texture: CvMaterialTexture?): XilogSurfaceImage? =
+    key(basePath, material, texture != null) {
+        produceState<XilogSurfaceImage?>(null, texture) {
+            if (texture == null) return@produceState
+            while (isActive) {
+                val bitmap = withContext(Dispatchers.IO) { loadCvTextureBitmap(texture) }
+                if (bitmap != null) {
+                    value = withContext(Dispatchers.Default) { XilogSurfaceImage(bitmap, texture) }
+                    return@produceState
+                }
+                delay(3_000)
+            }
+        }.value
+    }
 
 private suspend fun loadPreview(
     client: XilogTopViewClient,

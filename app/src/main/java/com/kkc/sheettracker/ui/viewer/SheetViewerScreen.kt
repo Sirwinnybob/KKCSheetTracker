@@ -301,8 +301,8 @@ internal fun resolveSheetDisplayBitmap(
     diagramBitmap: Bitmap?
 ): Bitmap? = if (showFullPdfPage) pageBitmap else diagramBitmap
 
-/** CNC status pill / notices / remade parts / both-machines choice (FilterChip is 32 dp). */
-private val SHEET_VIEWER_STATUS_ROW_HEIGHT = 36.dp
+/** Mix notices and the both-machines choice (FilterChip is 32 dp). */
+private val SHEET_VIEWER_NOTICE_ROW_HEIGHT = 36.dp
 /** Sheet file chips + second pass + Sheet/Plans/Assembly pill (tallest: the 44 dp pill track). */
 private val SHEET_VIEWER_CHIPS_ROW_HEIGHT = 44.dp
 
@@ -328,6 +328,9 @@ internal fun sheetSplitAspectRatio(width: Int, height: Int): Float? {
     val relativeDiff = kotlin.math.abs(ratio - STANDARD_SHEET_ASPECT_RATIO) / STANDARD_SHEET_ASPECT_RATIO
     return if (relativeDiff <= STANDARD_SHEET_ASPECT_TOLERANCE) STANDARD_SHEET_ASPECT_RATIO else ratio
 }
+
+internal fun sheetViewerHeaderProgressStatus(status: SheetStatus): SheetStatus? =
+    status.takeUnless { it == SheetStatus.NOT_STARTED }
 
 internal fun resolveSheetViewerMarkupStoreConfig(
     basePath: String?,
@@ -1518,6 +1521,12 @@ fun SheetViewerScreen(
         navBarDeco.extendedControls = if (showUi && penMarkupOverlayActive) markupToolbarContent else null
     }
 
+    val headerStatus: @Composable () -> Unit = {
+        cncHeaderPill?.let { CncStatusPill(it) }
+        sheetViewerHeaderProgressStatus(sheetStatus)?.let {
+            SheetStatusBadge(it, modifier = Modifier.padding(vertical = 2.dp))
+        }
+    }
     AppContentScaffold(
         navBarVisible = showUi,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -1543,10 +1552,7 @@ fun SheetViewerScreen(
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
-                        SheetStatusBadge(
-                            status = sheetStatus,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        )
+                        headerStatus()
                     }
             }
             val viewerActions: @Composable RowScope.() -> Unit = {
@@ -1705,26 +1711,9 @@ fun SheetViewerScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Everything above the sheet sits in fixed-height rows that are always laid out — before
-            // the CNC status, mix catalog and sheet metadata arrive, and on sheets that aren't on a
-            // CNC — so the sheet and line items never drop when something loads, and stay in the
-            // same spot while paging or switching CNCs.
-            val remadePartNames = currentPageRemake?.remadeParts
-                ?.map { part ->
-                    val numberText = part.partNumber.takeIf { it > 0 }?.let { "#$it " }.orEmpty()
-                    "$numberText${part.partName}".trim()
-                }
-                ?.distinct()
-                .orEmpty()
-            // No bare machine name here: the Red / Blue switch in the action bar already shows it.
-            // Only real notices (offline, natural order) appear under the header.
-            val noticeText = mixNoticeDetail
-            val headerDetail = listOfNotNull(
-                remadePartNames.takeIf { it.isNotEmpty() }?.let { "Remade parts: ${it.joinToString(", ")}" },
-                noticeText
-            ).joinToString(" · ").ifBlank { null }
-            val statusContent: @Composable RowScope.() -> Unit = {
-                if (loadMixCatalog && mixHolders.size > 1) {
+            val showMachineChoice = loadMixCatalog && mixHolders.size > 1
+            val noticeContent: @Composable RowScope.() -> Unit = {
+                if (showMachineChoice) {
                     // Folder on both machines: an explicit choice, never a merged order.
                     Text("${machineChoiceLabel(mixHolders)}:", style = MaterialTheme.typography.bodySmall)
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
@@ -1738,8 +1727,7 @@ fun SheetViewerScreen(
                         }
                     }
                 }
-                cncHeaderPill?.let { CncStatusPill(it) }
-                headerDetail?.let {
+                mixNoticeDetail?.let {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodySmall,
@@ -1749,17 +1737,17 @@ fun SheetViewerScreen(
                     )
                 }
             }
-            // Landscape: no reserved notice row above the chips (it left an empty band at the top);
-            // the notices sit after the title in the chip row instead.
-            if (!com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current) {
+            if (!com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current &&
+                (showMachineChoice || mixNoticeDetail != null)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(SHEET_VIEWER_STATUS_ROW_HEIGHT)
+                        .height(SHEET_VIEWER_NOTICE_ROW_HEIGHT)
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    content = statusContent
+                    content = noticeContent
                 )
             }
             run {
@@ -1863,8 +1851,8 @@ fun SheetViewerScreen(
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 }
-                                SheetStatusBadge(status = sheetStatus)
-                                statusContent()
+                                headerStatus()
+                                noticeContent()
                             }
                         }
                         // Only for a material folder that's actually on the resolved CNC; both-machines waits for the operator's pick.
@@ -1900,6 +1888,13 @@ fun SheetViewerScreen(
                                 icon = ViewerSheetNestedIcon
                             ),
                             KKCPillOption(
+                                label = "Code",
+                                isSelected = showCodePreview && !isRenested,
+                                enabled = canShowCodePreview,
+                                onClick = { codePreviewOverride = true; mainViewRef.setMode(null) },
+                                icon = ViewerCodePreviewIcon
+                            ),
+                            KKCPillOption(
                                 label = "Plans & Elev.",
                                 isSelected = mainViewReferenceMode == ReferenceDocType.PLANS_ELEVATIONS,
                                 enabled = !isRenested && hasPlansReference,
@@ -1912,13 +1907,6 @@ fun SheetViewerScreen(
                                 enabled = !isRenested && hasAssemblyReference,
                                 onClick = { codePreviewOverride = false; mainViewRef.setMode(ReferenceDocType.ASSEMBLY) },
                                 icon = ReferenceAssemblyIcon
-                            ),
-                            KKCPillOption(
-                                label = "Code",
-                                isSelected = showCodePreview && !isRenested,
-                                enabled = canShowCodePreview,
-                                onClick = { codePreviewOverride = true; mainViewRef.setMode(null) },
-                                icon = ViewerCodePreviewIcon
                             ),
                         )
                         KKCSlidingPillRow(options = viewModeOptions)
@@ -1982,7 +1970,8 @@ fun SheetViewerScreen(
             // image is shown first, then the line items move to its height in one quick step.
             val landscapeViewer = com.kkc.sheettracker.ui.components.LocalLandscapeChrome.current
             var splitAspectRatio by remember { mutableFloatStateOf(STANDARD_SHEET_ASPECT_RATIO) }
-            LaunchedEffect(bitmap) {
+            LaunchedEffect(bitmap, showCodePreview) {
+                if (showCodePreview) return@LaunchedEffect
                 val bmp = bitmap ?: return@LaunchedEffect
                 val target = sheetSplitAspectRatio(bmp.width, bmp.height) ?: return@LaunchedEffect
                 if (target != splitAspectRatio) {
@@ -2004,6 +1993,7 @@ fun SheetViewerScreen(
                                     XilogPreviewPane(
                                         codePreviewTarget,
                                         topModifier.fillMaxWidth().padding(4.dp),
+                                        readyJobsBasePath = scanState.snapshot.basePath,
                                         sheet = XilogSheetSelection(currentPageMetadata?.sheetDimensions, parts, selectedPartNumber) {
                                             selectPreviewPart(it, "code_preview")
                                         },
@@ -2235,7 +2225,7 @@ fun SheetViewerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    aspectRatio = splitAspectRatio,
+                    aspectRatio = if (showCodePreview) STANDARD_SHEET_ASPECT_RATIO else splitAspectRatio,
                     aspectRatioAnimationMillis = SHEET_SPLIT_RESIZE_ANIMATION_MS,
                     topContent = sheetPane,
                     bottomContent = partsPane

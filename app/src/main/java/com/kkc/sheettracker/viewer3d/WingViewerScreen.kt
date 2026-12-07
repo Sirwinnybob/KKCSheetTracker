@@ -35,7 +35,7 @@ import com.google.gson.Gson
 import com.kkc.sheettracker.data.cvjob.CV_MATERIAL_TEXTURES_RELATIVE_PATH
 import com.kkc.sheettracker.data.cvjob.CvWingGeometry
 import com.kkc.sheettracker.data.cvjob.DoorPreviewData
-import com.kkc.sheettracker.data.cvjob.loadCvMaterialTextures
+import com.kkc.sheettracker.data.cvjob.loadReadyJobsMaterialTextures
 import com.kkc.sheettracker.logging.AppLog
 import com.kkc.sheettracker.data.ViewerInteractionSignal
 import com.kkc.sheettracker.ui.components.WebViewBlurGate
@@ -118,7 +118,7 @@ private suspend fun prepareWingScene(
     wing: CvWingGeometry,
     doorsById: Map<String, DoorPreviewData>
 ): WingPreparedScene {
-    val library = loadCvMaterialTextures(wingMaterialTextureRoot(basePath))
+    val library = loadReadyJobsMaterialTextures(File(basePath))
     val textureDir = File(cacheDir, "wing-textures")
     val source = buildWingScenePayload(wing, doorsById)
     val files = linkedSetOf<File>()

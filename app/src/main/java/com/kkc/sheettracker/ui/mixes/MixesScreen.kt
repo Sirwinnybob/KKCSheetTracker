@@ -587,7 +587,7 @@ fun MixesScreen(scanCoordinator: ScanCoordinator, progressStore: ProgressStore, 
     if (browsePrograms) {
         XilogProgramBrowser(jobFolderName, machine, onOpen = { xilogPreview = it }, onDismiss = { browsePrograms = false })
     }
-    xilogPreview?.let { XilogTopViewDialog(it, onDismiss = { xilogPreview = null }) }
+    xilogPreview?.let { XilogTopViewDialog(it, scan.snapshot.basePath, onDismiss = { xilogPreview = null }) }
     mismatches?.let { list -> FrzMismatchDialog(list, statusOf = { pgm ->
         val page = selected?.pages?.firstOrNull { p -> p.pgmFiles.any { it.equals(pgm, true) } }
         page?.let { selected.statusOf(it.pageNumber).toString().replace('_', ' ') } ?: if (locks().any { it.equals(pgm, true) }) "Complete" else "Not complete"

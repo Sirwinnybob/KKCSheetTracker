@@ -5,7 +5,8 @@ import com.kkc.sheettracker.data.cvjob.CvMaterialTexture
 import com.kkc.sheettracker.data.cvjob.CvMaterialTextureLibrary
 import com.kkc.sheettracker.data.cvjob.DoorPreviewData
 import com.kkc.sheettracker.data.cvjob.isDoorHardwareRole
-import com.kkc.sheettracker.ui.doorpreview.loadDoorTextureBitmap
+import com.kkc.sheettracker.data.cvjob.cacheKey
+import com.kkc.sheettracker.data.cvjob.loadCvTextureBitmap
 import java.io.File
 import java.security.MessageDigest
 
@@ -24,10 +25,10 @@ object WingTextureBridge {
         }
 
     suspend fun materialize(cacheDirectory: File, descriptor: WingTextureDescriptor): File? {
-        val bitmap = loadDoorTextureBitmap(descriptor.texture) ?: return null
+        val bitmap = loadCvTextureBitmap(descriptor.texture) ?: return null
         cacheDirectory.mkdirs()
         val key = MessageDigest.getInstance("SHA-256")
-            .digest((descriptor.texture.file.absolutePath + descriptor.texture.file.lastModified()).toByteArray())
+            .digest(descriptor.texture.cacheKey.toByteArray())
             .joinToString("") { "%02x".format(it) }
         val target = File(cacheDirectory, "$key.png")
         if (target.isFile && target.length() > 0) return target

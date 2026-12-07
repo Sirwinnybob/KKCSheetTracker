@@ -11,6 +11,7 @@ import com.kkc.sheettracker.data.models.Material
 import com.kkc.sheettracker.data.models.MaterialMetadata
 import com.kkc.sheettracker.data.models.OcrBoxMetadata
 import com.kkc.sheettracker.data.models.PageMetadata
+import com.kkc.sheettracker.data.models.SheetStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,6 +24,14 @@ import java.io.File
 import kotlin.math.abs
 
 class SheetViewerScreenTest {
+
+    @Test
+    fun sheetHeaderOmitsNotStartedAndKeepsOtherProgressBadges() {
+        assertNull(sheetViewerHeaderProgressStatus(SheetStatus.NOT_STARTED))
+        for (status in SheetStatus.entries.filter { it != SheetStatus.NOT_STARTED }) {
+            assertEquals(status, sheetViewerHeaderProgressStatus(status))
+        }
+    }
 
     @Test
     fun codeDefaultUsesSheetUntilProgramIsAvailable() {
