@@ -133,8 +133,9 @@ internal fun XilogTopViewCanvas(
     val selection = remember(selectedArea) {
         selectedArea?.let { part ->
             Path().apply {
-                moveTo(part.corners.first().x, part.corners.first().y)
-                part.corners.drop(1).forEach { lineTo(it.x, it.y) }
+                val shape = part.highlight
+                moveTo(shape.first().x, shape.first().y)
+                shape.drop(1).forEach { lineTo(it.x, it.y) }
                 close()
             }
         }

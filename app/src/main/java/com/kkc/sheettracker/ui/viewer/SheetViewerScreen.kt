@@ -1994,7 +1994,11 @@ fun SheetViewerScreen(
                                         codePreviewTarget,
                                         topModifier.fillMaxWidth().padding(4.dp),
                                         readyJobsBasePath = scanState.snapshot.basePath,
-                                        sheet = XilogSheetSelection(currentPageMetadata?.sheetDimensions, parts, selectedPartNumber) {
+                                        sheet = XilogSheetSelection(
+                                            currentPageMetadata?.sheetDimensions, parts, selectedPartNumber,
+                                            partBoxes = currentPageMetadata?.partBoxes,
+                                            partOutlines = currentPageMetadata?.partOutlines,
+                                        ) {
                                             selectPreviewPart(it, "code_preview")
                                         },
                                         selectedProgram = previewProgram,

@@ -49,7 +49,9 @@ import com.kkc.sheettracker.data.mixservice.XilogPreviewException
 import com.kkc.sheettracker.data.mixservice.XilogMaterialWindow
 import com.kkc.sheettracker.data.mixservice.XilogTopView
 import com.kkc.sheettracker.data.mixservice.XilogTopViewClient
+import com.kkc.sheettracker.data.models.OcrBoxMetadata
 import com.kkc.sheettracker.data.models.Part
+import com.kkc.sheettracker.data.models.PartOutlineRing
 import com.kkc.sheettracker.ui.components.rememberCvMaterialTextures
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import java.io.IOException
@@ -70,6 +72,9 @@ internal data class XilogSheetSelection(
     val dimensions: List<Double>?,
     val parts: List<Part>,
     val selected: Int?,
+    /** Sidecar placement rectangles and true outlines in diagram pixels; give the highlight its real shape. */
+    val partBoxes: Map<String, List<OcrBoxMetadata>>? = null,
+    val partOutlines: Map<String, List<PartOutlineRing?>?>? = null,
     val onTap: (Int) -> Unit,
 )
 
@@ -156,9 +161,10 @@ internal fun XilogPreviewPane(
         }
     }
     val canUsePlacements = view?.backFace != null || target.programs.size < 2 || !program.substringBeforeLast('.').endsWith("A", true)
-    val areas = remember(view?.width, view?.height, view?.unit, view?.backFace, sheet?.dimensions, sheet?.parts, canUsePlacements) {
+    val areas = remember(view?.width, view?.height, view?.unit, view?.backFace, sheet?.dimensions, sheet?.parts,
+        sheet?.partBoxes, sheet?.partOutlines, canUsePlacements) {
         if (view == null || sheet == null || !canUsePlacements) emptyList()
-        else xilogPartAreas(view, sheet.dimensions, sheet.parts)
+        else xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         val failure = base?.exceptionOrNull()
