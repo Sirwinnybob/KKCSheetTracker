@@ -280,7 +280,7 @@ internal fun XilogTopViewCanvas(
     }
 }
 
-private class TopViewPaths(geometry: List<XilogShape>, dark: Boolean, cut: Color, bore: Color, showThroughBoreFill: Boolean) {
+internal class TopViewPaths(geometry: List<XilogShape>, dark: Boolean, cut: Color, bore: Color, showThroughBoreFill: Boolean) {
     val strokes = mutableMapOf<Color, Path>()
     val fills = mutableMapOf<Color, Path>()
     val centers = mutableListOf<Pair<Offset, Color>>()

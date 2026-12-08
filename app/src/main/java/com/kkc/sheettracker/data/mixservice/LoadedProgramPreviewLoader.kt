@@ -4,12 +4,18 @@ import java.io.IOException
 
 /** What the dashboard can show for a program loaded on a CNC. */
 internal sealed interface LoadedPreview {
+    /** Where the program was found on the CNC. */
+    val source: LoadedSource
+
     /** Rendered by the CNC: a small shaded PNG of the machined material, no toolpaths. */
-    class Png(val bytes: ByteArray, val etag: String?) : LoadedPreview
+    class Png(val bytes: ByteArray, val etag: String?, override val source: LoadedSource) : LoadedPreview
 
     /** Service predates the PNG route: the material grid, which the tablet shades itself (lines hidden). */
-    class Material(val view: XilogTopView) : LoadedPreview
+    class Material(val view: XilogTopView, override val source: LoadedSource) : LoadedPreview
 }
+
+/** The CNC job folder, material and PGM file name a preview was made from. */
+internal data class LoadedSource(val job: String, val material: String, val file: String)
 
 /** Remembers the last few PNGs so a revisit sends `If-None-Match` and reuses the bytes on a 304. */
 internal class LoadedPreviewCache(private val capacity: Int = 6) {
@@ -83,13 +89,14 @@ internal class LoadedProgramPreviewLoader(
     private suspend fun attempt(job: String, material: String, file: String, dark: Boolean, width: Int): Attempt {
         val key = listOf(client.machineId, job, material, file, dark, width).joinToString("|").lowercase()
         val cached = cache[key]
+        val source = LoadedSource(job, material, file)
         return try {
             when (val png = client.topPreviewPng(job, material, file, width, dark, cached?.etag)) {
-                is XilogPng.Image -> return Attempt.Done(LoadedPreview.Png(png.bytes, png.etag).also { cache[key] = it })
+                is XilogPng.Image -> return Attempt.Done(LoadedPreview.Png(png.bytes, png.etag, source).also { cache[key] = it })
                 XilogPng.NotModified -> if (cached != null) return Attempt.Done(cached)
                 XilogPng.Unavailable -> Unit
             }
-            Attempt.Done(LoadedPreview.Material(client.load(job, material, file, materialLayer = true)))
+            Attempt.Done(LoadedPreview.Material(client.load(job, material, file, materialLayer = true), source))
         } catch (_: XilogPreviewException) {
             Attempt.Failed
         } catch (_: IOException) {

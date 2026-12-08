@@ -6,6 +6,7 @@ import com.kkc.sheettracker.data.cnc.*
 import com.kkc.sheettracker.ui.cnc.*
 
 import android.graphics.Bitmap
+import com.kkc.sheettracker.ui.viewer.XilogPreviewTarget
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -284,6 +285,7 @@ private fun CncDashboardContent(
             onOpenLoadedSheet = onOpenLoadedSheet,
             remakeItems = dashboard.incompleteRemakeMaterials,
             miscItems = dashboard.incompleteMiscMaterials,
+            readyJobsBasePath = scanState.snapshot.basePath,
         )
         JobsInProgressSection(
             rows = jobsInProgress,
@@ -335,9 +337,13 @@ internal fun CncRecentMaterialsSection(
         { job, pdf, page, _ -> onOpenSheet(job, pdf, page) },
     remakeItems: List<DashboardRecentMaterialItem> = emptyList(),
     miscItems: List<DashboardRecentMaterialItem> = emptyList(),
+    readyJobsBasePath: String = "",
 ) {
     val presentation = remember(items, cncProjection, cncMarks) { projectCncDashboard(items, cncProjection, cncMarks) }
     val hasTagged = remakeItems.isNotEmpty() || miscItems.isNotEmpty()
+    // A card drawn from the program's code opens that same code preview full screen when tapped.
+    var codePreview by remember { mutableStateOf<XilogPreviewTarget?>(null) }
+    codePreview?.let { LoadedProgramFullScreen(it, readyJobsBasePath, onDismiss = { codePreview = null }) }
     DashboardSurfaceCard {
         DashboardSectionHeader(
             title = "Working now",
@@ -375,7 +381,7 @@ internal fun CncRecentMaterialsSection(
                     ) {
                         presentation.rows.forEach { row ->
                             if (row is CncDashboardRow.Unknown) {
-                                UnknownLoadedProgramCard(row)
+                                UnknownLoadedProgramCard(row, onOpenCode = { codePreview = it })
                                 return@forEach
                             }
                             val materialRow = row as CncDashboardRow.Material
@@ -388,8 +394,8 @@ internal fun CncRecentMaterialsSection(
                                     cncMarks.firstOrNull { cncMachineForRow(it.first).id == machine.id }
                                         ?.second?.loaded.let { it as? CncLoadedMark.Matched }?.name
                                 }
-                                val thumbnail by produceState<Bitmap?>(
-                                    initialValue = null,
+                                val picture by produceState<Pair<Bitmap?, LoadedProgramImage?>>(
+                                    initialValue = null to null,
                                     item.jobFolderName,
                                     item.pdfFilename,
                                     item.thumbnailPath,
@@ -400,21 +406,26 @@ internal fun CncRecentMaterialsSection(
                                     loadedProgram,
                                     dark
                                 ) {
-                                    value = withContext(Dispatchers.IO) {
+                                    val sheetImage = withContext(Dispatchers.IO) {
                                         loadRecentMaterialThumbnail(jobRepository, item)
                                     }
-                                    if (value == null && loadedMachine != null && loadedProgram != null) {
-                                        value = loadLoadedProgramBitmap(loadedMachine, listOf(item.jobFolderName),
+                                    value = sheetImage to null
+                                    if (sheetImage == null && loadedMachine != null && loadedProgram != null) {
+                                        val code = loadLoadedProgramImage(loadedMachine, listOf(item.jobFolderName),
                                             item.materialName, loadedProgram, dark)
+                                        value = code?.bitmap to code
                                     }
                                 }
+                                val codeImage = picture.second
                                 CncRecentMaterialCard(
                                     item = item,
-                                    thumbnail = thumbnail,
+                                    thumbnail = picture.first,
                                     pill = materialRow.pill,
                                     onClick = {
                                         val pill = materialRow.pill
-                                        if (pill != null) {
+                                        if (codeImage != null) {
+                                            codePreview = codeImage.target
+                                        } else if (pill != null) {
                                             val machineId = when (pill.machine) {
                                                 CncPillMachine.RED -> CncMachines.scm.id
                                                 CncPillMachine.BLUE -> CncMachines.scmNew.id
@@ -465,21 +476,22 @@ private val WorkingNowCardWidth = 236.dp
 
 /** A file loaded on a CNC that matches no sheet: text, plus the CNC's own top view once it loads. */
 @Composable
-private fun UnknownLoadedProgramCard(row: CncDashboardRow.Unknown) {
+private fun UnknownLoadedProgramCard(row: CncDashboardRow.Unknown, onOpenCode: (XilogPreviewTarget) -> Unit) {
     val dark = LocalKKCIsDarkTheme.current
     val machine = remember(row.machine) { cncMachineForRow(row.machine) }
-    val preview by produceState<Bitmap?>(null, machine.id, row.name, row.jobHints, dark) {
-        value = if (row.jobHints.isEmpty()) null else loadLoadedProgramBitmap(machine, row.jobHints, null, row.name, dark)
+    val preview by produceState<LoadedProgramImage?>(null, machine.id, row.name, row.jobHints, dark) {
+        value = if (row.jobHints.isEmpty()) null else loadLoadedProgramImage(machine, row.jobHints, null, row.name, dark)
     }
     Column(Modifier.width(WorkingNowCardWidth).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        preview?.let { bitmap ->
+        preview?.let { loaded ->
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = loaded.bitmap.asImageBitmap(),
                 contentDescription = "Loaded program preview",
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(120.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
+                    .clickable { onOpenCode(loaded.target) },
                 contentScale = ContentScale.Fit
             )
         }
