@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,10 +33,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentSize
@@ -43,17 +46,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kkc.sheettracker.data.cnc.CncMachine
+import com.kkc.sheettracker.data.AdminSyncConfig
 import com.kkc.sheettracker.data.cvjob.CvMaterialTexture
 import com.kkc.sheettracker.data.cvjob.loadCvTextureBitmap
 import com.kkc.sheettracker.data.mixservice.XilogPreviewException
 import com.kkc.sheettracker.data.mixservice.XilogMaterialWindow
+import com.kkc.sheettracker.data.mixservice.XilogRepairClient
+import com.kkc.sheettracker.data.mixservice.XilogRenestClient
 import com.kkc.sheettracker.data.mixservice.XilogTopView
 import com.kkc.sheettracker.data.mixservice.XilogTopViewClient
+import com.kkc.sheettracker.data.mixorder.placedCorners
 import com.kkc.sheettracker.data.models.OcrBoxMetadata
 import com.kkc.sheettracker.data.models.Part
 import com.kkc.sheettracker.data.models.PartOutlineRing
 import com.kkc.sheettracker.ui.components.rememberCvMaterialTextures
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,6 +85,10 @@ internal data class XilogSheetSelection(
     /** Sidecar placement rectangles and true outlines in diagram pixels; give the highlight its real shape. */
     val partBoxes: Map<String, List<OcrBoxMetadata>>? = null,
     val partOutlines: Map<String, List<PartOutlineRing?>?>? = null,
+    val trackingFile: String = "",
+    val page: Int = 0,
+    val hasCncPlacement: Boolean = false,
+    val badParts: List<Int> = emptyList(),
     val onTap: (Int) -> Unit,
 )
 
@@ -96,6 +109,9 @@ internal fun XilogPreviewPane(
     sheet: XilogSheetSelection? = null,
     onDismiss: (() -> Unit)? = null,
     selectedProgram: String? = null,
+    queuedBadParts: List<Int>? = null,
+    onRenestStarted: () -> Unit = {},
+    renestPanel: XilogRenestPanelState? = null,
 ) {
     var dialogProgram by remember(target) { mutableStateOf(target.programs.first()) }
     val program = selectedProgram ?: dialogProgram
@@ -107,18 +123,49 @@ internal fun XilogPreviewPane(
     var controlsExpanded by remember(target.job, target.material) { mutableStateOf(false) }
     var requestedMaterial by remember(target, program) { mutableStateOf(showMaterial) }
     val client = remember(target.machine) { XilogTopViewClient(target.machine) }
+    val repair = key(target, program) {
+        val scope = rememberCoroutineScope()
+        remember { XilogRepairReview(XilogRepairClient(target.machine, target.job, target.material, program), scope) }
+    }
+    val repairView = repair.view
+    val canRenest = sheet?.hasCncPlacement == true && sheet.badParts.isNotEmpty()
+    val counterpart = target.programs.singleOrNull { !it.equals(program, ignoreCase = true) }
+    val placedNumbers = remember(sheet?.parts) {
+        sheet?.parts.orEmpty().groupBy { it.number }.values.mapNotNull { choices ->
+            choices.singleOrNull()?.takeIf { it.number > 0 && it.width > 0 && it.length > 0 && it.placedCorners() != null }?.number
+        }.toSet()
+    }
     val base by key(target, program, retry) {
-        produceState<Result<XilogTopView>?>(null) { value = loadPreview(client, target, program, false) }
+        produceState<Result<XilogTopView>?>(null) {
+            value = loadPreview(client, target, program, false, revision = sheet?.hasCncPlacement == true)
+        }
     }
     val baseView = base?.getOrNull()
+    val context = LocalContext.current
+    val serverResult by produceState<Result<String?>?>(null, sheet?.hasCncPlacement, context) {
+        if (sheet?.hasCncPlacement == true) value = Result.success(AdminSyncConfig.create(context).getServerUrl())
+    }
+    val server = serverResult?.getOrNull()
+    val renest = key(target, program, sheet?.trackingFile, sheet?.page, server, baseView?.unit) {
+        val scope = rememberCoroutineScope()
+        val url = server
+        val unit = baseView?.unit
+        if (sheet?.hasCncPlacement == true && url != null && unit != null) {
+            remember {
+                XilogRenestReview(XilogRenestClient(url, target.machine.id, target.job, sheet.trackingFile,
+                    sheet.page, program, unit, counterpart), scope, program)
+            }
+        } else null
+    }
+    val reviewView = repairView ?: renest?.view
     val material by key(target, program, materialRetry, baseView, requestedMaterial) {
         produceState<Result<XilogTopView>?>(null) {
             if (baseView != null && requestedMaterial) value = loadPreview(client, target, program, true)
         }
     }
     val materialView = material?.getOrNull()
-    val view = if (showMaterial) materialView ?: baseView else baseView
-    val stock = materialView?.stock
+    val view = reviewView ?: if (showMaterial) materialView ?: baseView else baseView
+    val stock = materialView?.stock.takeIf { reviewView == null }
     val dark = LocalKKCIsDarkTheme.current
     val library = rememberCvMaterialTextures(readyJobsBasePath.takeIf { showMaterial }.orEmpty(), includeLegacy = false)
     val frontTexture = library.sheetTexture(target.material, back = false, cvMaterialName = target.cvMaterialName)
@@ -167,28 +214,58 @@ internal fun XilogPreviewPane(
         if (view == null || sheet == null || !canUsePlacements) emptyList()
         else xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
     }
+    val canvasHaze = remember { HazeState() }
+    fun requestRenest(numbers: List<Int>) {
+        val revision = baseView?.sourceSha256
+        val message = when {
+            sheet?.hasCncPlacement != true -> "This sheet needs Cabinet Vision CNC part placement data."
+            numbers.size > 24 -> "Select up to 24 marked parts per remake."
+            !placedNumbers.containsAll(numbers) -> "A marked part is missing usable CNC placement data."
+            repair.busy || repair.proposal != null -> "Close the overlap repair review before re-nesting."
+            base?.isFailure == true -> "The CNC preview failed to load. Tap Retry in the preview."
+            baseView == null -> "Wait for the CNC preview to finish loading."
+            revision == null -> "The CNC did not return a revision. Check the Mix Service update."
+            renest == null -> "Connect this tablet to the Hours Tracker server."
+            else -> null
+        }
+        if (message == null && renest != null && revision != null) {
+            renestPanel?.show(renest)
+            renest.preview(numbers, revision)
+        } else {
+            renestPanel?.show(message = message)
+        }
+    }
+    LaunchedEffect(queuedBadParts, base, serverResult, canRenest) {
+        if (queuedBadParts != null && (base != null && serverResult != null || !canRenest)) {
+            onRenestStarted()
+            requestRenest(queuedBadParts)
+        }
+    }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         val failure = base?.exceptionOrNull()
-        when {
-            displayedView != null -> key(target.machine, target.job, target.material) {
-                XilogTopViewCanvas(
-                    displayedView, program, fit, activeTexture, detail.takeIf { activeTexture != null },
-                    showPaths || (activeTexture == null && surface == null), areas,
-                    sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
-                    surface = surface,
-                ) { window = it }
+        Box(Modifier.fillMaxSize().hazeSource(canvasHaze), contentAlignment = Alignment.Center) {
+            when {
+                displayedView != null -> key(target.machine, target.job, target.material) {
+                    XilogTopViewCanvas(
+                        displayedView, renest?.displayedProgram ?: program, fit, activeTexture, detail.takeIf { activeTexture != null },
+                        reviewView != null || showPaths || (activeTexture == null && surface == null),
+                        areas.takeUnless { renest?.proposal != null }.orEmpty(),
+                        sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
+                        surface = surface,
+                    ) { window = it }
+                }
+                failure != null -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(failure.message.orEmpty())
+                    TextButton(onClick = { retry++ }) { Text("Retry") }
+                }
+                else -> CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
             }
-            failure != null -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(failure.message.orEmpty())
-                TextButton(onClick = { retry++ }) { Text("Retry") }
+            if (loadingFrame != null && view == null) {
+                CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
             }
-            else -> CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
-        }
-        if (loadingFrame != null && view == null) {
-            CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
-        }
-        if (view != null && showMaterial && activeTexture == null && surface == null && material?.isFailure != true) {
-            CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading material preview" })
+            if (view != null && reviewView == null && showMaterial && activeTexture == null && surface == null && material?.isFailure != true) {
+                CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading material preview" })
+            }
         }
         Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -196,14 +273,18 @@ internal fun XilogPreviewPane(
                 Icon(Icons.Default.ChevronRight, if (controlsExpanded) "Hide preview controls" else "Show preview controls",
                     Modifier.size(18.dp).rotate(if (controlsExpanded) 180f else 0f))
             })
+            if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && renest?.proposal == null &&
+                renest?.busy != true && renest?.question == null) {
+                RenestBadPartsButton(canvasHaze, onClick = { requestRenest(sheet.badParts) })
+            }
             AnimatedVisibility(controlsExpanded, enter = expandHorizontally(expandFrom = Alignment.Start),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = showMaterial, enabled = baseView != null, onClick = {
+                    FilterChip(selected = showMaterial, enabled = baseView != null && reviewView == null, onClick = {
                         showMaterial = !showMaterial
                         if (showMaterial) requestedMaterial = true else showPaths = true
                     }, label = { Text("Material") })
-                    FilterChip(selected = showPaths, enabled = baseView != null && showMaterial,
+                    FilterChip(selected = showPaths, enabled = baseView != null && showMaterial && reviewView == null,
                         onClick = { showPaths = !showPaths }, label = { Text("Toolpaths") })
                     FilterChip(selected = false, onClick = { fit++ }, enabled = view != null, label = { Text("Fit") })
                     if (onDismiss != null && target.programs.size > 1) target.programs.forEach { name ->
@@ -217,7 +298,7 @@ internal fun XilogPreviewPane(
                 TextButton(onClick = onDismiss) { Text("Close") }
             }
         }
-        val materialFailure = material?.exceptionOrNull().takeIf { showMaterial }
+        val materialFailure = material?.exceptionOrNull().takeIf { showMaterial && reviewView == null }
         val missing = if (showMaterial && stock != null && (stock.unknownTools.isNotEmpty() || stock.untooled > 0)) {
             val tools = stock.unknownTools.joinToString { "T$it" }
             val names = listOfNotNull(tools.ifBlank { null }, "paths without a tool".takeIf { stock.untooled > 0 })
@@ -226,6 +307,11 @@ internal fun XilogPreviewPane(
         val warning = materialFailure?.message ?: missing ?: "Some operations could not be drawn.".takeIf { (view?.warningCount ?: 0) > 0 }
         val overlapCount = view?.partOverlaps?.size ?: 0
         Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val canReviewRepair = target.programs.size == 1 && !program.endsWith("a.pgm", ignoreCase = true) &&
+                baseView?.partOverlaps?.isNotEmpty() == true
+            if (renest?.proposal == null && renest?.busy != true && renest?.question == null) {
+                XilogRepairControls(repair, canReviewRepair, onApplied = { retry++ })
+            }
             if (overlapCount > 0) {
                 Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
                     val text = if (overlapCount == 1) "1 part overlap warning" else "$overlapCount part overlap warnings"
@@ -268,8 +354,9 @@ private suspend fun loadPreview(
     program: String,
     material: Boolean,
     window: XilogMaterialWindow? = null,
+    revision: Boolean = false,
 ): Result<XilogTopView> = try {
-    Result.success(client.load(target.job, target.material, program, material, window))
+    Result.success(client.load(target.job, target.material, program, material, window, revision))
 } catch (error: XilogPreviewException) {
     Result.failure(error)
 } catch (_: IOException) {

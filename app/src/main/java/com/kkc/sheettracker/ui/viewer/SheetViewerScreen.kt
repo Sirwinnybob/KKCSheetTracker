@@ -967,7 +967,12 @@ fun SheetViewerScreen(
         null
     }
     val canShowCodePreview = !isRenested && codePreviewTarget != null
+    var queuedBadParts by remember(pdfFilename, currentPage, jobFolderName) { mutableStateOf<List<Int>?>(null) }
+    val markedForRemake = if (pdfMarkupReadOnly) emptyList() else badParts.sorted()
     val showCodePreview = shouldShowCncCodePreview(openCodeByDefault, canShowCodePreview, codePreviewOverride)
+    val renestPanel = remember(codePreviewTarget, previewProgram, pdfFilename, currentPage, showCodePreview) {
+        XilogRenestPanelState()
+    }
     // A fresh Code-default session uses Sheet while its program and machine are unavailable.
     val mainViewReferenceMode = mainViewRef.snapshot.mode.takeUnless {
         showCodePreview || (openCodeByDefault && codePreviewOverride == null)
@@ -2006,10 +2011,18 @@ fun SheetViewerScreen(
                                             currentPageMetadata?.sheetDimensions, parts, selectedPartNumber,
                                             partBoxes = currentPageMetadata?.partBoxes,
                                             partOutlines = currentPageMetadata?.partOutlines,
+                                            trackingFile = pdfFilename,
+                                            page = currentPage,
+                                            hasCncPlacement = currentMaterial?.metadata?.source == "s2m" ||
+                                                currentPageMetadata?.ocrSource == "cv_placement",
+                                            badParts = markedForRemake,
                                         ) {
                                             selectPreviewPart(it, "code_preview")
                                         },
                                         selectedProgram = previewProgram,
+                                        queuedBadParts = queuedBadParts,
+                                        onRenestStarted = { queuedBadParts = null },
+                                        renestPanel = renestPanel,
                                     )
                                 } else {
                                     Box(
@@ -2079,6 +2092,17 @@ fun SheetViewerScreen(
                                     parts = parts,
                                     selectedPartNumber = selectedPartNumber,
                                     badPartNumbers = badParts,
+                                    onRenestBadParts = if (markedForRemake.isNotEmpty() && !isRenested) {
+                                        {
+                                            if (canShowCodePreview) {
+                                                queuedBadParts = markedForRemake
+                                                codePreviewOverride = true
+                                                mainViewRef.setMode(null)
+                                            } else {
+                                                scope.launch { snackbarHostState.showSnackbar("Open this sheet from its CNC to re-nest marked parts.") }
+                                            }
+                                        }
+                                    } else null,
                                     diagramBboxes = diagramBboxes,
                                     partOutlines = diagramOutlines,
                                     bboxScale = diagramScale,
@@ -2109,7 +2133,7 @@ fun SheetViewerScreen(
                     }
                     }
             }
-            val partsPane: @Composable (Modifier) -> Unit = { bottomModifier ->
+            val partList: @Composable (Modifier) -> Unit = { bottomModifier ->
                     if (parts.isEmpty()) {
                         Box(
                             modifier = bottomModifier.fillMaxWidth(),
@@ -2219,6 +2243,9 @@ fun SheetViewerScreen(
                     }
                 )
                     }
+            }
+            val partsPane: @Composable (Modifier) -> Unit = { bottomModifier ->
+                XilogRenestPartsPane(renestPanel, bottomModifier, partList)
             }
 
             // Landscape: parts on the left, sheet preview on the right (same arrangement as the
@@ -3212,6 +3239,7 @@ internal fun DiagramView(
     selectedPartNumber: Int?,
     /** Bad part numbers; drawn with a faint red fill whether or not they are selected. */
     badPartNumbers: Set<Int> = emptySet(),
+    onRenestBadParts: (() -> Unit)? = null,
     diagramBboxes: Map<Int, List<OcrBoxMetadata>>,
     /** Sheet-view contours or placement rectangles. Parts without either use [diagramBboxes]. */
     partOutlines: Map<Int, List<DiagramPartOutline>> = emptyMap(),
@@ -3466,6 +3494,9 @@ internal fun DiagramView(
             }
             val anchor = anchorIndex?.let { selectedBounds.getOrNull(it) }
             SheetPartInfoPopup(selectedPart, anchor, bounds.values.flatten(), viewSize, partInfoHazeState)
+        }
+        if (onRenestBadParts != null) {
+            RenestBadPartsButton(partInfoHazeState, onRenestBadParts, Modifier.align(Alignment.TopStart).padding(6.dp))
         }
     }
 }

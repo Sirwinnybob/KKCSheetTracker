@@ -65,6 +65,7 @@ internal data class XilogTopView(
     val stock: XilogStock? = null,
     val backFace: XilogBackFace? = null,
     val partOverlaps: List<XilogPartOverlap> = emptyList(),
+    val sourceSha256: String? = null,
 )
 
 internal class XilogPreviewException(message: String) : IOException(message)
@@ -99,7 +100,7 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
     }
 
     suspend fun load(job: String, material: String, program: String, materialLayer: Boolean = false,
-        window: XilogMaterialWindow? = null): XilogTopView = withContext(Dispatchers.IO) {
+        window: XilogMaterialWindow? = null, revision: Boolean = false): XilogTopView = withContext(Dispatchers.IO) {
         val url = materialUrl(job)
             .addPathSegment(material)
             .addPathSegment("pgms")
@@ -107,6 +108,7 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
             .addPathSegment("top-preview")
             .apply { if (materialLayer) addQueryParameter("material", "true") }
             .apply { if (window != null) addQueryParameter("window", window.query()) }
+            .apply { if (revision) addQueryParameter("revision", "true") }
             .build()
         val root = get(url)
         if (root["machineId"].textValue() != machine.id || !program.equals(root["program"].textValue(), true)) {
@@ -116,7 +118,7 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
         if ((materialLayer || window != null) && view.stock == null) {
             throw XilogPreviewException("Update Xilog Viewer and the Mix Service on ${machine.displayName} for the material view.")
         }
-        view
+        view.copy(sourceSha256 = root["sourceSha256"].textValue()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) })
     }
 
     /**
@@ -218,7 +220,7 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
 private fun JsonObject.objects(key: String): List<JsonObject> =
     get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.objectValue() } ?: invalidPreview()
 
-private fun decodePreview(preview: JsonObject): XilogTopView {
+internal fun decodePreview(preview: JsonObject): XilogTopView {
     val panel = preview["panel"].objectValue()
     val width = panel["width"].number()
     val height = panel["height"].number()
