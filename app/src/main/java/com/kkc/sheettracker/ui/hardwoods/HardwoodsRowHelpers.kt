@@ -17,10 +17,10 @@ enum class HardwoodsRowSortMode {
 }
 
 /** Groups for the Door Cut List view only. */
-enum class DoorPanelGroupMode {
-    ByMaterial,
-    ByCabinet,
-    ByRoom
+enum class DoorPanelGroupMode(val label: String) {
+    ByMaterial("Material"),
+    ByCabinet("Cabinet #"),
+    ByRoom("Room")
 }
 
 /** Door Cut List material filter: Plywood = SHEET unit-type rows (door panels), Hardwood = everything else. */

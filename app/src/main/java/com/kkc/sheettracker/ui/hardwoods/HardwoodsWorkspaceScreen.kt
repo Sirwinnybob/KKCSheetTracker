@@ -1728,11 +1728,7 @@ fun HardwoodsWorkspaceScreen(
                         KKCSlidingPillRow(
                             options = DoorPanelGroupMode.entries.map { mode ->
                                 KKCPillOption(
-                                    label = when (mode) {
-                                        DoorPanelGroupMode.ByMaterial -> "Material"
-                                        DoorPanelGroupMode.ByCabinet -> "Cabinet #"
-                                        DoorPanelGroupMode.ByRoom -> "Room"
-                                    },
+                                    label = mode.label,
                                     isSelected = doorPanelGroupMode == mode,
                                     onClick = { doorPanelGroupMode = mode }
                                 )
