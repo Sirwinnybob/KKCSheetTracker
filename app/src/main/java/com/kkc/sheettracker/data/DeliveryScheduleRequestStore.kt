@@ -255,7 +255,7 @@ class DeliveryScheduleRequestStore(
         locks.getOrPut(requestFile(tabletId).absolutePath) { Mutex() }
 
     private fun DeliveryJob.identity(): String =
-        if (folderName.isNotBlank()) "f:${folderName.lowercase()}" else "n:$jobNumber"
+        if (folderName.isNotBlank()) "f:${folderName.lowercase()}" else "n:${jobNumber.lowercase()}"
 
     private companion object {
         const val TAG = "DeliveryRequestStore"

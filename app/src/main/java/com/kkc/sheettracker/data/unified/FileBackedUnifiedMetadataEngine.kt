@@ -11,7 +11,6 @@ import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.kkc.sheettracker.data.DeploymentGateRules
-import com.kkc.sheettracker.data.compareJobNumbersDesc
 import com.kkc.sheettracker.data.cvjob.fillMissingCncPartSizes
 import com.kkc.sheettracker.data.cvjob.loadCvPartSizeIndex
 import com.kkc.sheettracker.data.models.CacheIndexProgressSummary
@@ -220,11 +219,7 @@ class FileBackedUnifiedMetadataEngine(
         }
 
         // 2. Add the remaining jobs sorted in standard fallback descending order
-        val fallbackComparator = Comparator<UnifiedJobInfo> { a, b ->
-            val numberCmp = compareJobNumbersDesc(a.jobNumber, b.jobNumber)
-            if (numberCmp != 0) numberCmp else a.folderName.compareTo(b.folderName, ignoreCase = true)
-        }
-        val remainingJobs = activeJobsMap.values.sortedWith(fallbackComparator)
+        val remainingJobs = activeJobsMap.values.sortedWith(jobNumberOrder)
         computedJobs.addAll(remainingJobs)
 
         // 3. Assign 1-based index (lineupPosition) and attach labels from job_board.json
@@ -342,11 +337,7 @@ class FileBackedUnifiedMetadataEngine(
                 if (parseJobFolderName(dir.name) != null) needsDeep.add(dir.name)
             }
         }
-        val sorted = loaded.sortedWith(
-            compareBy<UnifiedJobInfo> { it.lineupPosition ?: Int.MAX_VALUE }
-                .thenByDescending { it.jobNumber.toIntOrNull() ?: 0 }
-                .thenBy { it.folderName }
-        )
+        val sorted = loaded.sortedWith(indexedJobOrder)
         // Syncthing can briefly expose a job directory before its index arrives (or while it is
         // being atomically replaced). Do not turn an already usable Jobs/dashboard projection
         // into an empty screen during that short window; the next valid index scan replaces it.

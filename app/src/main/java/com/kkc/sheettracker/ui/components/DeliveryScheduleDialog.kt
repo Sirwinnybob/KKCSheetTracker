@@ -124,6 +124,7 @@ import com.kkc.sheettracker.data.models.DeliveryJob
 import com.kkc.sheettracker.data.models.DeliverySchedule
 import com.kkc.sheettracker.data.models.DeliverySchedulePickerJob
 import com.kkc.sheettracker.data.models.DeliverySlot
+import com.kkc.sheettracker.data.models.sameDeliveryJob
 import com.kkc.sheettracker.ui.theme.KKCSpacing
 
 private val DeliverySizeSpring: FiniteAnimationSpec<IntSize> =
@@ -154,10 +155,6 @@ private const val DeliveryDropNoticeMillis = 3_000L
 
 /** Why a job may or may not be placed on a day/half-day (see [deliveryDropAllowed]). */
 internal enum class DropDecision { Allowed, DayFull, HalfDayFull, PastCutoff }
-
-private fun DeliveryJob.sameDeliveryJob(other: DeliveryJob): Boolean =
-    if (folderName.isNotBlank() && other.folderName.isNotBlank()) folderName.equals(other.folderName, ignoreCase = true)
-    else jobNumber == other.jobNumber
 
 /**
  * Whether a job may land in [targetKey] on [day]. The job moving does not count against its own

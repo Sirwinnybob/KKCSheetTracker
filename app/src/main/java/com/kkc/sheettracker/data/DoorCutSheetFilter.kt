@@ -1,6 +1,7 @@
 package com.kkc.sheettracker.data
 
 import com.kkc.sheettracker.data.cnc.CncMaterialSidecars
+import com.kkc.sheettracker.data.cnc.cncMaterialName
 import com.kkc.sheettracker.data.cnc.cncMaterialStemKey
 import com.kkc.sheettracker.data.cnc.shadowedPdfStems
 
@@ -423,8 +424,9 @@ private fun loadHardwoodsCutlistIndex(baseDir: File, jobFolderName: String): Har
 private fun loadDoorPanelCncJob(baseDir: File, jobFolderName: String): Job {
     val jobDir = File(baseDir, jobFolderName)
     val cncDir = File(jobDir, "CNC")
-    val jobNumber = jobFolderName.substringBefore(" - ").trim()
-    if (!cncDir.exists() || !cncDir.isDirectory || jobNumber.isBlank()) {
+    val parsedFolder = parseJobFolderName(jobFolderName)
+    val jobNumber = parsedFolder?.jobNumber ?: jobFolderName.substringBefore(JOB_FOLDER_SEPARATOR).trim()
+    if (!cncDir.isDirectory || jobNumber.isBlank()) {
         return Job(folderName = jobFolderName, jobNumber = jobNumber, jobName = "")
     }
 
@@ -432,15 +434,11 @@ private fun loadDoorPanelCncJob(baseDir: File, jobFolderName: String): Job {
     val s2m = sidecars.map { it.toMaterial() }
     val shadowed = sidecars.shadowedPdfStems()
     val materials = cncDir.listFiles()
-        ?.filter { file ->
-            file.isFile &&
-                file.extension.equals("pdf", ignoreCase = true) &&
-                cncMaterialStemKey(file.name) !in shadowed &&
-                "ALL SHEETS" !in file.name &&
-                file.name.startsWith("$jobNumber - ")
-        }
-        ?.map { pdfFile ->
-            val materialName = pdfFile.nameWithoutExtension.removePrefix("$jobNumber - ")
+        ?.mapNotNull { pdfFile ->
+            if (!pdfFile.isFile || !pdfFile.extension.equals("pdf", ignoreCase = true) ||
+                cncMaterialStemKey(pdfFile.name) in shadowed
+            ) return@mapNotNull null
+            val materialName = cncMaterialName(pdfFile.nameWithoutExtension, jobNumber) ?: return@mapNotNull null
             Material(
                 pdfFilename = pdfFile.name,
                 materialName = materialName,
@@ -453,13 +451,13 @@ private fun loadDoorPanelCncJob(baseDir: File, jobFolderName: String): Job {
     return Job(
         folderName = jobFolderName,
         jobNumber = jobNumber,
-        jobName = jobFolderName.substringAfter(" - ", ""),
+        jobName = parsedFolder?.jobName ?: jobFolderName.substringAfter(JOB_FOLDER_SEPARATOR, ""),
         materials = materials + s2m
     )
 }
 
 private fun loadDoorPanelMaterialMetadata(cncDir: File, pdfFilename: String): MaterialMetadata? {
-    val metadataFile = File(cncDir, ".metadata/${pdfFilename.removeSuffix(".pdf")}.json")
+    val metadataFile = File(cncDir, ".metadata/${pdfFilename.substringBeforeLast('.')}.json")
     if (!metadataFile.exists() || !metadataFile.isFile) return null
     return runCatching { doorCutGson.fromJson(metadataFile.readText(), MaterialMetadata::class.java) }.getOrNull()
 }

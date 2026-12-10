@@ -1,18 +1,23 @@
 package com.kkc.sheettracker.data.unified
 
+import com.google.gson.Gson
 import com.kkc.sheettracker.data.models.CacheIndexJobInfo
 import com.kkc.sheettracker.data.models.CacheIndexProgressSummary
 import com.kkc.sheettracker.data.models.CacheIndexRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.File
 
 class LiveAwareUnifiedMetadataEngineTest {
+    @get:Rule val temporary = TemporaryFolder()
 
     private fun rootFor(folderName: String, jobNumber: String, lineupPosition: Int? = null) = CacheIndexRoot(
         jobInfo = CacheIndexJobInfo(
@@ -24,6 +29,26 @@ class LiveAwareUnifiedMetadataEngineTest {
         ),
         progressSummary = CacheIndexProgressSummary(hasDeliverySheet = true)
     )
+
+    @Test
+    fun `file and live indexes preserve lineup order and use the full job number for fallback order`() {
+        val base = temporary.root
+        val fileEngine = FileBackedUnifiedMetadataEngine(base.path, isDebugBuild = false)
+        val engine = LiveAwareUnifiedMetadataEngine(fileEngine)
+        val lineup = rootFor("365a - JOB", "365a", lineupPosition = 1)
+        val unlined = listOf("365", "123b-27", "123-27", "007a-28", "123a-27").map { rootFor("$it - JOB", it) }
+        val entries = (unlined + lineup).associateBy { it.jobInfo!!.folderName }
+        val gson = Gson()
+        for ((folder, root) in entries) {
+            val metadata = File(base, "$folder/.metadata").apply { mkdirs() }
+            File(metadata, "deployment_gate.json").writeText("""{"deployed":true}""")
+            File(metadata, "cache_index.json").writeText(gson.toJson(root))
+        }
+        val expected = listOf("365a", "007a-28", "123-27", "123a-27", "123b-27", "365")
+        assertEquals(expected, engine.listJobsFromCacheIndex().first.map { it.jobNumber })
+        engine.applySnapshot(entries)
+        assertEquals(expected, engine.listJobsFromCacheIndex().first.map { it.jobNumber })
+    }
 
     @Test
     fun `listJobsFromCacheIndex returns live data once a snapshot is applied`() {

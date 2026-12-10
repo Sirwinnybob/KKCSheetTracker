@@ -40,6 +40,17 @@ class ArchiveLibraryPresentationTest {
     }
 
     @Test
+    fun `archive search finds matching phases and years by prefix or full number`() {
+        val numbers = listOf("123a", "123-27", "123a-27", "123b-27", "123-28", "007a-27")
+        val jobs = numbers.map { number ->
+            entries.first().copy(archiveJobId = "archive-$number", jobNumber = number, folderName = "$number - Kitchen")
+        }
+        assertEquals(numbers.dropLast(1), filterArchiveEntries(jobs, "123").map { it.jobNumber })
+        assertEquals(listOf("123-27"), filterArchiveEntries(jobs, "123-27").map { it.jobNumber })
+        assertEquals(listOf("007a-27"), filterArchiveEntries(jobs, "007A-27").map { it.jobNumber })
+    }
+
+    @Test
     fun `archive navigation decoration is owned only while the archive route is active`() {
         val navBar = NavBarDecorationState()
         val archiveSearch = NavBarSearchDecoration(

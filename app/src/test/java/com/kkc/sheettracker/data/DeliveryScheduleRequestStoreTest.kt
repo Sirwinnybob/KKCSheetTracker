@@ -22,6 +22,19 @@ class DeliveryScheduleRequestStoreTest {
         DeliveryScheduleRequestStore(baseDir, clockMillis = clockMillis, today = { now })
 
     @Test
+    fun queueSlotEdit_preservesDistinctYearsAndDeduplicatesOnlyTheSameManualJobNumber() = runBlocking {
+        val baseDir = Files.createTempDirectory("delivery-year-job-numbers").toFile()
+        val store = store(baseDir)
+        val numbers = listOf("007A-27", "007a-27", "007a-28", "007b-27")
+        val jobs = numbers.map { DeliveryJob(jobNumber = it, description = "Kitchen") }
+        val outcome = store.queueSlotEdit("monday_am", jobs, "tablet-1")
+        assertTrue(outcome.queued)
+        assertTrue(outcome.droppedJobs.isEmpty())
+        val saved = store.readPending("tablet-1")!!.slotEdits.single().jobs
+        assertEquals(listOf("007A-27", "007a-28", "007b-27"), saved.map { it.jobNumber })
+    }
+
+    @Test
     fun queueSlotEdit_writesExpectedRequestJson() = runBlocking {
         val baseDir = Files.createTempDirectory("delivery-request-store").toFile()
         val store = store(baseDir)

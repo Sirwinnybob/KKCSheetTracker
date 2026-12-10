@@ -9,6 +9,10 @@ data class DeliveryJob(
     val folderName: String = ""
 )
 
+internal fun DeliveryJob.sameDeliveryJob(other: DeliveryJob): Boolean =
+    if (folderName.isNotBlank() && other.folderName.isNotBlank()) folderName.equals(other.folderName, ignoreCase = true)
+    else jobNumber.equals(other.jobNumber, ignoreCase = true)
+
 data class DeliverySlot(
     val jobs: List<DeliveryJob> = emptyList()
 )

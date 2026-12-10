@@ -307,6 +307,27 @@ class DoorCutSheetFilterTest {
     }
 
     @Test
+    fun deriveCncOwnedDoorPanelMaterials_readsCaseInsensitiveYearNumberedPdfNames() {
+        val baseDir = createTempDirectory()
+        val folder = "007A-27 - EXAMPLE JOB - KITCHEN"
+        writeDoorCutIndex(
+            baseDir,
+            rows = listOf(sheetDoorRow("door-1", "MAPLE", "Center Panel", listOf("22"), 1)),
+            folderName = folder
+        )
+        val cncMetadata = File(baseDir, "$folder/CNC/.metadata").apply { mkdirs() }
+        val metadata = materialWithParts(
+            "MAPLE", listOf(Part(name = "Center Panel", cabNumber = 22, width = 10.0, length = 20.0))
+        ).metadata
+        val otherYear = File(cncMetadata.parentFile, "007a-28 - MAPLE.pdf").apply { writeText("fixture PDF") }
+        File(cncMetadata, "007a-28 - MAPLE.json").writeText(gson.toJson(metadata))
+        assertEquals(emptySet<String>(), deriveCncOwnedDoorPanelMaterials(baseDir, folder))
+        otherYear.copyTo(File(cncMetadata.parentFile, "007a-27 - MAPLE.pdf"))
+        File(cncMetadata, "007a-27 - MAPLE.json").writeText(gson.toJson(metadata))
+        assertEquals(setOf("MAPLE"), deriveCncOwnedDoorPanelMaterials(baseDir, folder))
+    }
+
+    @Test
     fun deriveCncOwnedDoorPanelMaterials_requiresFullCoveragePerSheetRow() {
         val baseDir = createTempDirectory()
         writeMaterialMappings(baseDir, """{"1/4 MDF":"1_4 MDF"}""")
@@ -488,8 +509,8 @@ class DoorCutSheetFilterTest {
         file.writeText(body)
     }
 
-    private fun writeDoorCutIndex(baseDir: File, rows: List<HardwoodCutlistRow>) {
-        val file = File(baseDir, "$jobFolder/.metadata/hardwoods/cutlist_index.json")
+    private fun writeDoorCutIndex(baseDir: File, rows: List<HardwoodCutlistRow>, folderName: String = jobFolder) {
+        val file = File(baseDir, "$folderName/.metadata/hardwoods/cutlist_index.json")
         file.parentFile?.mkdirs()
         val rowsJson = rows.joinToString(",\n") { row ->
             """

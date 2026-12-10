@@ -34,6 +34,43 @@ class S2mCncMaterialTest {
     }
 
     @Test
+    fun yearNumberedFolderDiscoveryKeepsMaterialAndProgressKeysIntact() {
+        val folder = "007A-27 - EXAMPLE JOB - KITCHEN"
+        val cnc = temporary.newFolder(folder, "CNC")
+        val jobMetadata = File(cnc.parentFile, ".metadata").apply { mkdir() }
+        File(jobMetadata, "deployment_gate.json").writeText("""{"deployed":true}""")
+        val cncMetadata = File(cnc, ".metadata").apply { mkdir() }
+        val trackingFile = "007a-27 - Maple.pdf"
+        File(cncMetadata, "007a-27 - Maple.json").writeText(
+            """{"source":"s2m","material":"Maple","trackingFile":"$trackingFile",
+                "fileFingerprint":"maple-run","pages":[{"pageNumber":1}]}"""
+        )
+        val remake = "007-27 - REMAKE - Birch.pdf"
+        File(cnc, remake).writeText("fixture PDF")
+        for (other in listOf("007 - Legacy.pdf", "007-28 - Other year.pdf", "007b-27 - Other phase.pdf")) {
+            File(cnc, other).writeText("fixture PDF")
+        }
+        val engine = FileBackedUnifiedMetadataEngine(temporary.root.path, false) { UnifiedPdfPageCountResult(1) }
+        val job = engine.listJobs().single()
+        assertEquals(folder, job.folderName)
+        assertEquals("007A-27", job.jobNumber)
+        assertEquals("EXAMPLE JOB - KITCHEN", job.jobName)
+
+        val snapshot = checkNotNull(engine.getCncSnapshot(job.folderName)).job
+        assertEquals("007A-27", snapshot.jobNumber)
+        assertEquals(setOf(trackingFile, remake), snapshot.materials.map { it.pdfFilename }.toSet())
+        val maple = snapshot.materials.single { it.pdfFilename == trackingFile }
+        val progress = ProgressStore(temporary.root, "year-tablet", File(temporary.root, "local"))
+        progress.markSheetComplete(folder, maple.pdfFilename, 1, maple.fileFingerprint)
+        val event = File(cnc, ".tracker/events/year-tablet.ndjson").readLines().single()
+        val payload = JsonParser.parseString(event).asJsonObject.getAsJsonObject("payload")
+        assertEquals(trackingFile, payload["file"].asString)
+        assertEquals("maple-run", payload["fileFingerprint"].asString)
+        val reopened = ProgressStore(temporary.root, "year-tablet", File(temporary.root, "local"))
+        assertTrue(reopened.isSheetComplete(folder, trackingFile, 1, "maple-run"))
+    }
+
+    @Test
     fun listsRealMaterialsAndPreviewsWithOrWithoutALeftoverPdf() {
         val cnc = seedSample()
         val leftover = File(cnc, mdf).apply { writeText("stale PDF") }

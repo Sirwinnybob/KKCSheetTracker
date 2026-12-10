@@ -25,6 +25,26 @@ class JobFolderNamingTest {
     @Test
     fun parseJobFolderName_rejectsMissingPrefix() {
         assertNull(parseJobFolderName("NORDIC REMAKE CABS"))
+        assertNull(parseJobFolderName("123a-27"))
+    }
+
+    @Test
+    fun parseJobFolderName_preservesTheFullIdentifierAndTheTitle() {
+        val ids = listOf("365", "365a", "365b", "123-27", "123a-27", "123b-27", "123-28", "007A-27")
+        for (id in ids) {
+            assertEquals(
+                ParsedJobFolderName(id, "EXAMPLE JOB - KITCHEN"),
+                parseJobFolderName("$id - EXAMPLE JOB - KITCHEN")
+            )
+        }
+        assertEquals(ParsedJobFolderName("365a", "LEGACY JOB - KITCHEN"), parseJobFolderName("365a-LEGACY JOB - KITCHEN"))
+    }
+
+    @Test
+    fun compareJobNumbersDesc_ordersYearNumberedJobsByYearThenSequenceAndPhase() {
+        val ordered = listOf("007-28", "123-27", "123a-27", "123b-27", "007a-27", "365", "365a")
+        assertEquals(ordered, ordered.reversed().sortedWith(::compareJobNumbersDesc))
+        assertEquals(0, compareJobNumbersDesc("123A-27", "123a-27"))
     }
 
     @Test

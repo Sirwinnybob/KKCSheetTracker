@@ -35,7 +35,27 @@ class CncSheetMatcherTest {
         val lettered = cncTestJob("530a - NAME")
         val idx = index(listOf(lettered))
         assertEquals("530a - NAME", loaded(LoadedProgram("R82010BN", jobFolder = "530A - OLD"), idx)?.jobFolderName)
+        assertEquals("530a - NAME", loaded(LoadedProgram("R82010BN", jobFolder = "530A-OLD - KITCHEN"), idx)?.jobFolderName)
         assertNull(loaded(LoadedProgram("R82010BN", jobFolder = "530 - OLD"), idx))
+    }
+    @Test fun exactNumberAndRenamedFolderHintsKeepYearsPhasesAndLeadingZeros() {
+        val ids = listOf("123", "123a", "123-27", "123a-27", "123b-27", "123-28", "123d-27", "007a-27")
+        val idx = index(ids.map { cncTestJob("$it - CURRENT") })
+        for (id in ids) {
+            val hint = id.uppercase()
+            assertEquals("$id - CURRENT", loaded(LoadedProgram("R82010BN", jobFolder = hint), idx)?.jobFolderName)
+            val finished = FinishedProgram("R82010BN", "C:\\jobs\\$hint - OLD - KITCHEN\\R82010BN.pgm", end = "07:04:59")
+            assertEquals("$id - CURRENT", matchCncSheets(MachineStatus.Live(null, finished), idx).lastFinished?.sheet?.jobFolderName)
+        }
+        val jobLikeFilename = LoadedProgram("R82010BN", path = "C:/jobs/123A-27 - OLD/123a-28 - R82010BN.pgm")
+        assertEquals("123a-27 - CURRENT", loaded(jobLikeFilename, idx)?.jobFolderName)
+    }
+    @Test fun malformedYearNumberNeverFallsBackToTheLeadingLegacyJob() {
+        val idx = index(listOf(cncTestJob("123 - LEGACY"), cncTestJob("123a - LEGACY")))
+        for (id in listOf("123-7", "123-2027", "123-27a", "123aa-27", "123--27", "123d-27D")) {
+            assertNull(id, loaded(LoadedProgram("R82010BN", jobFolder = id), idx))
+            assertNull(id, loaded(LoadedProgram("R82010BN", jobFolder = "$id - OLD"), idx))
+        }
     }
     @Test fun windowsFinishedPathFindsExactFolderOrUniqueNumberFallback() {
         listOf("709 - BRAD TAYLOR", "709 - renamed").forEach { folder ->

@@ -1,5 +1,8 @@
 package com.kkc.sheettracker.data.cnc
 
+import com.kkc.sheettracker.data.JOB_FOLDER_SEPARATOR
+import com.kkc.sheettracker.data.isStrictJobNumber
+import com.kkc.sheettracker.data.parseJobFolderName
 import com.kkc.sheettracker.data.models.*
 import com.kkc.sheettracker.data.unified.UnifiedJobInfo
 import java.util.Locale
@@ -21,8 +24,18 @@ internal fun String.cncStem(): String = trim().replace(Regex("\\.pgm$", RegexOpt
 internal fun cncActiveFoldersByNumber(activeJobs: List<UnifiedJobInfo>): Map<String, Set<String>> =
     activeJobs.groupBy { it.jobNumber.cncKey() }.mapValues { (_, jobs) -> jobs.map { it.folderName }.toSet() }
 
-private val jobNumberPrefix = Regex("^(\\d+[A-Za-z]?)(?=$|[\\s-])")
-private val jobFolderSegment = Regex("^\\d+[A-Za-z]?\\s*-\\s*\\S.*")
+private val looseLegacyHintPrefix = Regex("""^([0-9]+[A-Za-z]?)(?=\s|-(?![0-9-]))""")
+
+private fun cncJobNumberFromHint(hint: String): String? {
+    val trimmed = hint.trim()
+    val number = trimmed.substringBefore(JOB_FOLDER_SEPARATOR).trim()
+    if (isStrictJobNumber(number)) return number
+    return looseLegacyHintPrefix.find(number)?.groupValues?.get(1)
+}
+
+/** Windows paths must be split explicitly: Android's File does not recognize backslashes. */
+private fun cncFolderSegments(path: String?): List<String> =
+    path?.split('/', '\\')?.dropLast(1)?.map(String::trim).orEmpty()
 
 /**
  * CNC-side job folder names a loaded program may live in, in order. Used to look a program up on the
@@ -32,14 +45,13 @@ private val jobFolderSegment = Regex("^\\d+[A-Za-z]?\\s*-\\s*\\S.*")
 internal fun cncJobHints(program: LoadedProgram): List<String> {
     fun hints(jobFolder: String?, path: String?): List<String> {
         jobFolder?.trim()?.takeIf { it.isNotEmpty() }?.let { return listOf(it) }
-        return path?.split('/', '\\')?.dropLast(1)?.map { it.trim() }?.filter { jobFolderSegment.matches(it) }.orEmpty()
+        return cncFolderSegments(path).filter { parseJobFolderName(it) != null }
     }
     val sources = if (program.ambiguous) program.candidates.map { hints(it.jobFolder, it.path) }
     else listOf(hints(program.jobFolder, program.path))
     return sources.flatten().distinctBy { it.cncKey() }
 }
 
-/** Windows paths must be split explicitly: Android's File does not recognize backslashes. */
 internal fun resolveCncProgramFolders(
     jobFolder: String?,
     path: String?,
@@ -49,14 +61,14 @@ internal fun resolveCncProgramFolders(
     fun resolveHint(hint: String): Set<String> {
         val exact = folders.filter { it.equals(hint.trim(), ignoreCase = true) }
         if (exact.isNotEmpty()) return exact.toSet().takeIf { it.size == 1 }.orEmpty()
-        val number = jobNumberPrefix.find(hint.trim())?.groupValues?.get(1)?.cncKey() ?: return emptySet()
+        val number = cncJobNumberFromHint(hint)?.cncKey() ?: return emptySet()
         return foldersByNumber[number].orEmpty().takeIf { it.size == 1 }.orEmpty()
     }
     if (!jobFolder.isNullOrBlank()) return resolveHint(jobFolder)
-    val segments = path?.split('/', '\\')?.filter { it.isNotBlank() }.orEmpty()
+    val segments = cncFolderSegments(path)
     val exact = segments.flatMap { segment -> folders.filter { it.equals(segment, ignoreCase = true) } }.toSet()
     if (exact.isNotEmpty()) return exact.takeIf { it.size == 1 }.orEmpty()
-    val hints = segments.filter { jobFolderSegment.matches(it) }
+    val hints = segments.filter { parseJobFolderName(it) != null }
     return hints.singleOrNull()?.let(::resolveHint).orEmpty()
 }
 

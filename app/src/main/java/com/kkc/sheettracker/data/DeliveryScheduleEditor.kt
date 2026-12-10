@@ -4,6 +4,7 @@ import com.kkc.sheettracker.data.models.DeliveryJob
 import com.kkc.sheettracker.data.models.DeliverySchedule
 import com.kkc.sheettracker.data.models.DeliveryScheduleFailure
 import com.kkc.sheettracker.data.models.parseDatedSlotKey
+import com.kkc.sheettracker.data.models.sameDeliveryJob
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -70,10 +71,10 @@ class DeliveryScheduleEditor(
         val dest = current.slotByKey(toSlot).jobs
         // Already there: nothing to send. Not `Applied(current)`: that would publish this tablet's
         // pending-request overlay into the shared store as if HT had confirmed it.
-        if (dest.any { it.sameJob(job) }) return DeliveryEditOutcome.Queued(emptyList())
+        if (dest.any { it.sameDeliveryJob(job) }) return DeliveryEditOutcome.Queued(emptyList())
         // The cap is per DAY, not per half-day. The moving job doesn't count against its own
         // destination day, so an AM<->PM move inside a full day stays allowed.
-        val others = deliveryDayJobs(current, toSlot).count { !it.sameJob(job) }
+        val others = deliveryDayJobs(current, toSlot).count { !it.sameDeliveryJob(job) }
         if (others >= MAX_DELIVERY_JOBS_PER_DAY) {
             return DeliveryEditOutcome.Refused(
                 listOf("Job ${job.jobNumber} not placed: that day already has $MAX_DELIVERY_JOBS_PER_DAY deliveries")
@@ -96,7 +97,7 @@ class DeliveryScheduleEditor(
                     // HT can answer 200 without placing the job (e.g. its folder is no longer a
                     // real office job); the reply's failures say why. The job did not move, but HT's
                     // regenerated schedule is canonical, so hand it back with the notices.
-                    if (r.result.schedule.slotByKey(toSlot).jobs.none { it.sameJob(job) }) {
+                    if (r.result.schedule.slotByKey(toSlot).jobs.none { it.sameDeliveryJob(job) }) {
                         return DeliveryEditOutcome.Applied(
                             r.result.schedule,
                             r.result.failures.map(::formatDeliveryFailure)
@@ -116,7 +117,7 @@ class DeliveryScheduleEditor(
             // v1 servers keep copies per slot, so a move must also empty the source slot. v2
             // jobs have one date: placing moves them, and resending the source could clobber.
             if (!current.isDated && fromSlot != null && fromSlot != toSlot) {
-                add(DeliveryScheduleSlotEdit(fromSlot, current.slotByKey(fromSlot).jobs.filterNot { it.sameJob(job) }))
+                add(DeliveryScheduleSlotEdit(fromSlot, current.slotByKey(fromSlot).jobs.filterNot { it.sameDeliveryJob(job) }))
             }
         }
         return sendSlotEdits(edits, queueOnly)
@@ -127,7 +128,7 @@ class DeliveryScheduleEditor(
         if (!queueOnly && parseDatedSlotKey(fromSlot) != null && current.isDated && remote != null && job.folderName.isNotBlank()) {
             when (val r = remote.setJobDate(job.folderName, null, null, tabletId)) {
                 is DeliveryJobDateResult.Applied -> {
-                    if (r.result.schedule.slotByKey(fromSlot).jobs.any { it.sameJob(job) }) {
+                    if (r.result.schedule.slotByKey(fromSlot).jobs.any { it.sameDeliveryJob(job) }) {
                         return DeliveryEditOutcome.Applied(
                             r.result.schedule,
                             r.result.failures.map { formatDeliveryFailure(it, removal = true) }
@@ -142,7 +143,7 @@ class DeliveryScheduleEditor(
             }
         }
         return sendSlotEdits(
-            listOf(DeliveryScheduleSlotEdit(fromSlot, current.slotByKey(fromSlot).jobs.filterNot { it.sameJob(job) })),
+            listOf(DeliveryScheduleSlotEdit(fromSlot, current.slotByKey(fromSlot).jobs.filterNot { it.sameDeliveryJob(job) })),
             queueOnly
         )
     }
@@ -223,7 +224,3 @@ class DeliveryScheduleEditor(
         const val SAVE_FAILED_NOTICE = "Couldn't save this delivery change on this tablet. Try again."
     }
 }
-
-private fun DeliveryJob.sameJob(other: DeliveryJob): Boolean =
-    if (folderName.isNotBlank() && other.folderName.isNotBlank()) folderName.equals(other.folderName, ignoreCase = true)
-    else jobNumber == other.jobNumber

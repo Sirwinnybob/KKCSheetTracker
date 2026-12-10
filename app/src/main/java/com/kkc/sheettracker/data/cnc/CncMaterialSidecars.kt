@@ -1,6 +1,8 @@
 package com.kkc.sheettracker.data.cnc
 
 import com.google.gson.Gson
+import com.kkc.sheettracker.data.JOB_FOLDER_SEPARATOR
+import com.kkc.sheettracker.data.baseJobNumber
 import com.kkc.sheettracker.data.models.Material
 import com.kkc.sheettracker.data.models.MaterialMetadata
 import java.io.File
@@ -11,9 +13,11 @@ import java.util.concurrent.ConcurrentHashMap
 internal fun cncMaterialName(stem: String, jobNumber: String): String? {
     if ("ALL SHEETS" in stem || ".sync-conflict-" in stem) return null
     // Split jobs can have remake or custom materials exported under the base number.
-    val baseNumber = jobNumber.trimEnd { it.isLetter() }
-    val prefix = listOf(jobNumber, baseNumber).firstOrNull { it.isNotEmpty() && stem.startsWith("$it - ") }
-    return prefix?.let { stem.removePrefix("$it - ").takeIf(String::isNotBlank) }
+    val prefix = stem.substringBefore(JOB_FOLDER_SEPARATOR)
+    if (!prefix.equals(jobNumber, ignoreCase = true) &&
+        !prefix.equals(baseJobNumber(jobNumber), ignoreCase = true)
+    ) return null
+    return stem.substringAfter(JOB_FOLDER_SEPARATOR, "").takeIf(String::isNotBlank)
 }
 
 internal fun cncMaterialStemKey(filename: String): String =

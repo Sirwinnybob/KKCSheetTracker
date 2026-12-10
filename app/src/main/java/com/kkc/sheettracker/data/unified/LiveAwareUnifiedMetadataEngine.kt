@@ -53,9 +53,5 @@ class LiveAwareUnifiedMetadataEngine(
                 lineupPosition = rawInfo.lineupPosition,
                 indexProgress = root.progressSummary
             )
-        }.sortedWith(
-            compareBy<UnifiedJobInfo> { it.lineupPosition ?: Int.MAX_VALUE }
-                .thenByDescending { it.jobNumber.toIntOrNull() ?: 0 }
-                .thenBy { it.folderName }
-        )
+        }.sortedWith(indexedJobOrder)
 }

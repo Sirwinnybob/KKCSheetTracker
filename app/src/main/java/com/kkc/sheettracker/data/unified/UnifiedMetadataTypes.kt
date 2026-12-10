@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.data.unified
 
+import com.kkc.sheettracker.data.compareJobNumbersDesc
 import com.kkc.sheettracker.data.models.JobLabel
 import com.kkc.sheettracker.data.models.AssemblyCabinetParts
 import com.kkc.sheettracker.data.models.AssemblyJob
@@ -31,6 +32,13 @@ data class UnifiedJobInfo(
      */
     val indexProgress: CacheIndexProgressSummary? = null
 )
+
+internal val jobNumberOrder =
+    compareBy<UnifiedJobInfo, String>(Comparator(::compareJobNumbersDesc)) { it.jobNumber }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderName }
+
+internal val indexedJobOrder =
+    compareBy<UnifiedJobInfo> { it.lineupPosition ?: Int.MAX_VALUE }.then(jobNumberOrder)
 
 data class UnifiedCncSnapshot(
     val job: Job,
