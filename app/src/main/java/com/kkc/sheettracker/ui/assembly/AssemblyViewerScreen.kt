@@ -1,6 +1,9 @@
 package com.kkc.sheettracker.ui.assembly
 
 import com.kkc.sheettracker.ui.components.AppContentScaffold
+import com.kkc.sheettracker.ui.components.KKCHeaderTextButton
+import com.kkc.sheettracker.ui.components.KKCStripButton
+import com.kkc.sheettracker.ui.components.LocalKKCSideHeader
 import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kkc.sheettracker.ui.components.kkcPillIndicator
@@ -37,6 +40,7 @@ import com.kkc.sheettracker.ui.components.icons.ViewerExitFullscreenIcon
 import com.kkc.sheettracker.ui.components.icons.ViewerFullscreenIcon
 import com.kkc.sheettracker.ui.components.icons.ViewerSheetListIcon
 import com.kkc.sheettracker.ui.components.icons.ViewerSinglePageIcon
+import com.kkc.sheettracker.ui.components.doorcutlist.CutListDocument
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -373,6 +377,7 @@ fun AssemblyViewerScreen(
     var contextLine by remember { mutableStateOf("") }
     var showPartsSheet by remember { mutableStateOf(false) }
     var showArchiveActionSheet by remember(jobFolderName) { mutableStateOf(false) }
+    var showDrawerFrontList by rememberSaveable(jobFolderName) { mutableStateOf(false) }
     val adminEnabled by AdminModeController.enabled.collectAsState()
     var fullscreenPane by rememberSaveable(initialSource) {
     val saved = if (enteredVia3D) null else prefs.getString("${resumePrefix}_fullscreen", null)
@@ -759,6 +764,20 @@ fun AssemblyViewerScreen(
                         }
                     },
                     actions = {
+                        if (showUi) {
+                            if (LocalKKCSideHeader.current) {
+                                KKCStripButton(
+                                    label = "Drawer",
+                                    secondLine = "Front List",
+                                    onClick = { showDrawerFrontList = true },
+                                )
+                            } else {
+                                KKCHeaderTextButton(
+                                    text = CutListDocument.DRAWER_FRONTS.title,
+                                    onClick = { showDrawerFrontList = true },
+                                )
+                            }
+                        }
                         if (archiveClientFactory != null &&
                             archiveActionVisible(adminEnabled = adminEnabled, sourceIsLive = true)
                         ) {
@@ -1218,6 +1237,14 @@ fun AssemblyViewerScreen(
                 PartsChecklistSheet(parts = parts)
             }
         }
+    }
+
+    if (showDrawerFrontList) {
+        DrawerFrontListDialog(
+            jobFolderName = jobFolderName,
+            jobRepository = jobRepository,
+            onDismiss = { showDrawerFrontList = false },
+        )
     }
 
     val currentArchiveClientFactory = archiveClientFactory

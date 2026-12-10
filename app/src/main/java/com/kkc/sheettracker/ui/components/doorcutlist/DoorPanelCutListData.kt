@@ -134,10 +134,18 @@ fun resolveRow(row: HardwoodCutlistRow, cabinetRooms: Map<String, String>): Reso
     )
 }
 
-/** Everything loaded once per print-sheet open. [rows] are sheet rows in CV order. */
+enum class CutListDocument(val title: String, val fileStem: String, val unitsLabel: String) {
+    DOOR_PANELS("Door Cut List", "door_cut_list", "Sheet"),
+    DRAWER_FRONTS("Drawer Front List", "drawer_front_list", "Each");
+
+    val hasPartTypeFilter: Boolean get() = this == DOOR_PANELS
+}
+
+/** Everything loaded once per print-sheet open. */
 data class DoorPanelCutListSource(
     val jobFolderName: String,
     val rows: List<ResolvedCutListRow>,
+    val document: CutListDocument = CutListDocument.DOOR_PANELS,
 ) {
     val materials: List<String> = rows.map { it.material }.distinct()
     val roomKeys: List<String> =
@@ -161,7 +169,11 @@ fun isDefaultUncheckedMaterial(material: String): Boolean = material.contains("M
 
 fun defaultSelection(source: DoorPanelCutListSource): CutListSelection = CutListSelection(
     roomTags = false,
-    materials = source.materials.filterNot(::isDefaultUncheckedMaterial).toSet(),
+    materials = if (source.document.hasPartTypeFilter) {
+        source.materials.filterNot(::isDefaultUncheckedMaterial).toSet()
+    } else {
+        source.materials.toSet()
+    },
     rooms = source.roomKeys.toSet(),
 )
 
@@ -188,8 +200,14 @@ fun isDoorSlab(row: ResolvedCutListRow): Boolean = row.description.contains("SLA
 /** Sheet-unit door rows are either slabs or panels in the Cabinet Vision metadata. */
 fun isDoorPanel(row: ResolvedCutListRow): Boolean = !isDoorSlab(row)
 
-private fun ResolvedCutListRow.isIncludedByPartType(selection: CutListSelection): Boolean =
-    if (isDoorSlab(this)) selection.includeSlabs else selection.includePanels
+private fun DoorPanelCutListSource.includesPartType(
+    row: ResolvedCutListRow,
+    selection: CutListSelection,
+): Boolean = when {
+    !document.hasPartTypeFilter -> true
+    isDoorSlab(row) -> selection.includeSlabs
+    else -> selection.includePanels
+}
 
 private fun materialPartGroup(rows: List<ResolvedCutListRow>): MaterialPartGroup = when {
     rows.all(::isDoorSlab) -> MaterialPartGroup.SLABS
@@ -203,9 +221,9 @@ fun materialOptions(source: DoorPanelCutListSource, selection: CutListSelection)
         val rows = source.rows.filter { it.material == material }
         MaterialOption(
             material = material,
-            pieces = rows.filter { it.isIncludedByPartType(selection) }.sumOf { it.qtyIn(selection.rooms) },
+            pieces = rows.filter { source.includesPartType(it, selection) }.sumOf { it.qtyIn(selection.rooms) },
             checked = material in selection.materials,
-            partGroup = materialPartGroup(rows),
+            partGroup = if (source.document.hasPartTypeFilter) materialPartGroup(rows) else MaterialPartGroup.MIXED,
         )
     }
 
@@ -216,7 +234,7 @@ fun roomOptions(source: DoorPanelCutListSource, selection: CutListSelection): Li
             key = key,
             displayName = roomDisplayName(key),
             pieces = source.rows
-                .filter { it.material in selection.materials && it.isIncludedByPartType(selection) }
+                .filter { it.material in selection.materials && source.includesPartType(it, selection) }
                 .sumOf { it.qtyIn(setOf(key)) },
             checked = key in selection.rooms,
         )
@@ -270,6 +288,7 @@ data class DoorPanelCutListModel(
     /** Room Tags only: rooms present in the output, room order, with their colors. */
     val rooms: List<CutListRoom>,
     val materials: List<CutListMaterialSection>,
+    val document: CutListDocument = CutListDocument.DOOR_PANELS,
 ) {
     val totalPieces: Int get() = materials.sumOf { section -> section.rows.sumOf { it.qty } }
     val canPrint: Boolean get() = materials.any { it.rows.isNotEmpty() }
@@ -311,10 +330,10 @@ fun buildCutListModel(
         .filter { it in selection.materials }
         .mapNotNull { material ->
             val rows = source.rows
-                .filter { it.material == material && it.isIncludedByPartType(selection) }
+                .filter { it.material == material && source.includesPartType(it, selection) }
                 .sortedWith(selection.sort.comparator())
                 .flatMap { outputRows(it, selection) }
-            rows.takeIf { it.isNotEmpty() }?.let { CutListMaterialSection(material, "Sheet", it) }
+            rows.takeIf { it.isNotEmpty() }?.let { CutListMaterialSection(material, source.document.unitsLabel, it) }
         }
     val colors = assignRoomColors(source.roomKeys, source.jobFolderName)
     val usedRooms = if (selection.roomTags) {
@@ -337,6 +356,7 @@ fun buildCutListModel(
         filteredRoomNames = filteredRoomNames,
         rooms = usedRooms,
         materials = sections,
+        document = source.document,
     )
 }
 

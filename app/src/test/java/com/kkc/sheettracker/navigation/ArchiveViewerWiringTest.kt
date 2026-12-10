@@ -43,6 +43,17 @@ class ArchiveViewerWiringTest {
         }
     }
 
+    @Test
+    fun assemblyViewerOpensDrawerFrontListOverTheCurrentJob() {
+        val viewer = source("ui/assembly/AssemblyViewerScreen.kt")
+        assertTrue(viewer.contains("onClick = { showDrawerFrontList = true }"))
+        val dialog = viewer.substringAfter("if (showDrawerFrontList) {", missingDelimiterValue = "")
+            .substringBefore("\n    }")
+        assertTrue(dialog.contains("DrawerFrontListDialog("))
+        assertTrue(dialog.contains("jobFolderName = jobFolderName"))
+        assertTrue(dialog.contains("onDismiss = { showDrawerFrontList = false }"))
+    }
+
     private fun viewerSources(): List<String> = listOf(
         source("ui/viewer/SheetViewerScreen.kt"),
         source("ui/viewer/ReferencePdfViewerScreen.kt"),

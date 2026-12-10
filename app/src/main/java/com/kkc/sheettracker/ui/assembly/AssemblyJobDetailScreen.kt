@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,7 @@ fun AssemblyJobDetailScreen(
     val inFlightUpdates = checklist.inFlight
     var toggleErrorMessage by remember(jobFolderName) { mutableStateOf<String?>(null) }
     var showPrintDialog by remember { mutableStateOf(false) }
+    var showDrawerFrontList by rememberSaveable(jobFolderName) { mutableStateOf(false) }
     val jobPacketActions = rememberJobPacketActions(jobRepository, jobFolderName, onOpenJobPacketDocument)
 
     // Same optimistic checkbox handling as SpecialtyJobDetailScreen (see ChecklistOverrides).
@@ -135,7 +137,10 @@ fun AssemblyJobDetailScreen(
 
             item(key = "actions") {
                 KKCPillActionRow(
-                    actions = listOf(KKCPillAction("Split View", onOpenSplitView)),
+                    actions = listOf(
+                        KKCPillAction("Split View", onOpenSplitView),
+                        KKCPillAction("Drawer Front List", { showDrawerFrontList = true }),
+                    ),
                     trailingActions = jobPacketActions,
                     fillWidth = true,
                     wrap = true
@@ -204,6 +209,13 @@ fun AssemblyJobDetailScreen(
             jobFolderName = jobFolderName,
             jobRepository = jobRepository,
             onDismissRequest = { showPrintDialog = false }
+        )
+    }
+    if (showDrawerFrontList) {
+        DrawerFrontListDialog(
+            jobFolderName = jobFolderName,
+            jobRepository = jobRepository,
+            onDismiss = { showDrawerFrontList = false },
         )
     }
 }

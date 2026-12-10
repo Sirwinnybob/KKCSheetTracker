@@ -176,7 +176,13 @@ private data class PreparedRow(
 
 fun layoutDoorPanelCutList(model: DoorPanelCutListModel, measurer: TextMeasurer): List<CutListPage> {
     val g = CutListGeometry
-    val columns = cutListColumns(model.roomTags)
+    val columns = cutListColumns(model.roomTags).map { column ->
+        if (model.document == CutListDocument.DRAWER_FRONTS && column.key == ColumnKey.LENGTH) {
+            column.copy(title = "Height")
+        } else {
+            column
+        }
+    }
     val roomsByKey = model.rooms.associateBy { it.key }
     val pages = mutableListOf(mutableListOf<CutListBlock>())
     var y = g.MARGIN_TOP
@@ -195,7 +201,7 @@ fun layoutDoorPanelCutList(model: DoorPanelCutListModel, measurer: TextMeasurer)
         TitleBlock(
             top = y,
             height = g.TITLE_HEIGHT + bandLines.size * g.BAND_LINE_HEIGHT + 2 * g.BAND_PADDING + g.SECTION_GAP,
-            title = "Door Cut List",
+            title = model.document.title,
             bandLines = bandLines,
         )
     )
@@ -262,7 +268,11 @@ fun layoutDoorPanelCutList(model: DoorPanelCutListModel, measurer: TextMeasurer)
     return pages.mapIndexed { i, blocks ->
         CutListPage(
             pageNumber = i + 1,
-            blocks = blocks + FooterBlock(footerTop, g.FOOTER_HEIGHT - 4f, "$jobNumber · Door Cut List · Page ${i + 1} of ${pages.size}"),
+            blocks = blocks + FooterBlock(
+                footerTop,
+                g.FOOTER_HEIGHT - 4f,
+                "$jobNumber · ${model.document.title} · Page ${i + 1} of ${pages.size}",
+            ),
         )
     }
 }

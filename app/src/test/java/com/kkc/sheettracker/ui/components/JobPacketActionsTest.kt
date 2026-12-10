@@ -99,8 +99,14 @@ class JobPacketActionsTest {
             assertTrue("$screen must not duplicate packet actions on the left", !source.contains("addAll(jobPacketActions)"))
         }
         val assembly = screenSources.getValue("Assembly")
-        assertTrue(assembly.contains("actions = listOf(KKCPillAction(\"Split View\", onOpenSplitView))"))
-        assertTrue(Regex("trailingActions = jobPacketActions,\\s*fillWidth = true,\\s*wrap = true").containsMatchIn(assembly))
+        assertTrue(
+            "Assembly must keep Split View and Drawer Front List to the left of its packet actions",
+            Regex(
+                """actions = listOf\(\s*KKCPillAction\("Split View", onOpenSplitView\),""" +
+                    """\s*KKCPillAction\("Drawer Front List", \{ showDrawerFrontList = true \}\),""" +
+                    """\s*\),\s*trailingActions = jobPacketActions,\s*fillWidth = true,\s*wrap = true"""
+            ).containsMatchIn(assembly)
+        )
         val specialty = screenSources.getValue("Specialty")
         assertEquals(2, Regex("actions = specialtyActions,\\s*trailingActions = referenceActions \\+ jobPacketActions,\\s*fillWidth = true,\\s*wrap = true")
             .findAll(specialty).count())

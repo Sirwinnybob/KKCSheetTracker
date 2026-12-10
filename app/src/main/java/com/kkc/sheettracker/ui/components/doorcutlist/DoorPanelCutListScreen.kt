@@ -59,8 +59,6 @@ import java.util.Locale
 
 private const val TAG = "DoorPanelCutList"
 private const val PREFS_NAME = "kkc_ui_prefs"
-private const val PREF_ROOM_TAGS = "door_cut_list_room_tags"
-private const val PREF_SORT = "door_cut_list_sort"
 
 /** Page 2 of the print modal: settings on the left, live PDF preview on the right. */
 @Composable
@@ -68,23 +66,25 @@ internal fun DoorPanelCutListScreen(source: DoorPanelCutListSource, onPrinted: (
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    val roomTagsKey = "${source.document.fileStem}_room_tags"
+    val sortKey = "${source.document.fileStem}_sort"
     // Only the Standard / Room Tags and sort choices are remembered per tablet; materials and rooms keep per-job defaults.
     var selection by remember(source) {
         mutableStateOf(
             defaultSelection(source).copy(
-                roomTags = prefs.getBoolean(PREF_ROOM_TAGS, false),
-                sort = CutListSort.entries.firstOrNull { it.name == prefs.getString(PREF_SORT, null) }
+                roomTags = prefs.getBoolean(roomTagsKey, false),
+                sort = CutListSort.entries.firstOrNull { it.name == prefs.getString(sortKey, null) }
                     ?: CutListSort.SIZE,
             )
         )
     }
     fun setRoomTags(value: Boolean) {
         selection = selection.copy(roomTags = value)
-        prefs.edit().putBoolean(PREF_ROOM_TAGS, value).apply()
+        prefs.edit().putBoolean(roomTagsKey, value).apply()
     }
     fun setSort(value: CutListSort) {
         selection = selection.copy(sort = value)
-        prefs.edit().putString(PREF_SORT, value.name).apply()
+        prefs.edit().putString(sortKey, value.name).apply()
     }
     var building by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -112,29 +112,31 @@ internal fun DoorPanelCutListScreen(source: DoorPanelCutListSource, onPrinted: (
                 ),
                 fillWidth = true
             )
-            SectionHeader("Include")
-            OptionCard {
-                OptionRow(
-                    label = "Slabs",
-                    trailing = "${source.rows.filter(::isDoorSlab).sumOf { it.qtyIn(selection.rooms) }} pcs",
-                    checked = selection.includeSlabs,
-                    dimmed = source.rows.none(::isDoorSlab),
-                    onChange = { checked -> selection = selection.copy(includeSlabs = checked) }
-                )
-                OptionRow(
-                    label = "Panels",
-                    trailing = "${source.rows.filter(::isDoorPanel).sumOf { it.qtyIn(selection.rooms) }} pcs",
-                    checked = selection.includePanels,
-                    dimmed = source.rows.all(::isDoorSlab),
-                    onChange = { checked -> selection = selection.copy(includePanels = checked) }
-                )
+            if (source.document.hasPartTypeFilter) {
+                SectionHeader("Include")
+                OptionCard {
+                    OptionRow(
+                        label = "Slabs",
+                        trailing = "${source.rows.filter(::isDoorSlab).sumOf { it.qtyIn(selection.rooms) }} pcs",
+                        checked = selection.includeSlabs,
+                        dimmed = source.rows.none(::isDoorSlab),
+                        onChange = { checked -> selection = selection.copy(includeSlabs = checked) }
+                    )
+                    OptionRow(
+                        label = "Panels",
+                        trailing = "${source.rows.filter(::isDoorPanel).sumOf { it.qtyIn(selection.rooms) }} pcs",
+                        checked = selection.includePanels,
+                        dimmed = source.rows.all(::isDoorSlab),
+                        onChange = { checked -> selection = selection.copy(includePanels = checked) }
+                    )
+                }
             }
             SectionHeader("Materials")
             OptionCard {
                 MaterialPartGroup.entries.forEach { group ->
                     val options = materialOpts.filter { it.partGroup == group }
                     if (options.isNotEmpty()) {
-                        MaterialGroupLabel(group)
+                        if (source.document.hasPartTypeFilter) MaterialGroupLabel(group)
                         options.forEach { option ->
                             OptionRow(
                                 label = option.material,
@@ -245,7 +247,7 @@ internal fun DoorPanelCutListScreen(source: DoorPanelCutListSource, onPrinted: (
                     scope.launch {
                         try {
                             val file = withContext(Dispatchers.IO) {
-                                prepareCutListPrintFile(context, source.jobFolderName).also {
+                                prepareCutListPrintFile(context, source.jobFolderName, source.document).also {
                                     writeDoorPanelCutListPdf(printModel, it)
                                 }
                             }
@@ -253,14 +255,14 @@ internal fun DoorPanelCutListScreen(source: DoorPanelCutListSource, onPrinted: (
                             printPdfFile(
                                 context,
                                 file,
-                                "KKC Sheet Tracker - ${cutListJobNumber(source.jobFolderName)} Door Cut List"
+                                "KKC Sheet Tracker - ${cutListJobNumber(source.jobFolderName)} ${source.document.title}"
                             )
                             onPrinted()
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             building = false
-                            Log.e(TAG, "Door cut list build failed for ${source.jobFolderName}", e)
+                            Log.e(TAG, "${source.document.title} build failed for ${source.jobFolderName}", e)
                             errorText = "Couldn't build cut list. Try again."
                         }
                     }

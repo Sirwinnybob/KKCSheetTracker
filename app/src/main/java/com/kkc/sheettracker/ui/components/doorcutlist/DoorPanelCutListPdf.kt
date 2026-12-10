@@ -47,14 +47,14 @@ fun writeDoorPanelCutListPdf(model: DoorPanelCutListModel, out: File): Int {
     }
 }
 
-/** cacheDir/print/door_cut_list_{job}.pdf, clearing earlier generated files first. */
-fun prepareCutListPrintFile(context: Context, jobFolderName: String): File {
+/** Prepares the generated report file under cacheDir/print. */
+fun prepareCutListPrintFile(context: Context, jobFolderName: String, document: CutListDocument): File {
     val dir = File(context.cacheDir, "print").apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() }
     val safeJob = cutListJobNumber(jobFolderName)
         .ifEmpty { "job" }
         .replace(Regex("""[^A-Za-z0-9_-]"""), "_")
-    return File(dir, "door_cut_list_$safeJob.pdf")
+    return File(dir, "${document.fileStem}_$safeJob.pdf")
 }
 
 private class CutListPainter(private val canvas: Canvas) {
