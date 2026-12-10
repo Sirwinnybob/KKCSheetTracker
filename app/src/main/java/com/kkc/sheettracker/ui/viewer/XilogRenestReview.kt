@@ -147,38 +147,40 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
     private var parts: List<Int> = emptyList()
     private var revision: String = ""
     private var instruction: String = DEFAULT_RENEST_INSTRUCTION
+    private var information: String? = null
     private var requestId = ""
 
     private val face get() = proposal?.let { (if (firstFace) it.first else null) ?: it.finish }
     val view get() = face?.let { if (proposed) it.proposed else it.original }
     val displayedProgram get() = face?.program
-    val started get() = parts.isNotEmpty()
+    val started get() = revision.isNotEmpty()
 
     /** True when the next message would exceed what one agent conversation can hold. */
-    val atLimit get() = question == null && proposal != null && replies.size >= MAX_RENEST_REPLIES
+    val continuing get() = question != null || proposal != null || information != null
+    val atLimit get() = question == null && continuing && replies.size >= MAX_RENEST_REPLIES
     val canSend get() = started && !busy && savedTo == null && !atLimit
     val lastFailed get() = log.lastOrNull() is RenestChatEntry.Failure
 
-    fun preview(parts: List<Int>, revision: String) {
+    fun preview(parts: List<Int>, revision: String, runImmediately: Boolean = true) {
         if (busy) return
         this.parts = parts
         this.revision = revision
         reset()
-        begin(DEFAULT_RENEST_INSTRUCTION)
+        if (runImmediately) begin(DEFAULT_RENEST_INSTRUCTION)
     }
 
     /** Sends [text] as the next chat message: a reply, a requested change, or a new instruction. */
     fun send(text: String) {
         val message = text.trim()
         if (message.isEmpty() || !canSend) return
-        val prompt = question ?: proposal?.let(::followUpPrompt)
+        val prompt = question ?: information ?: proposal?.let(::followUpPrompt)
         if (prompt == null) {
             reset()
             begin(message.limitUtf8(MAX_RENEST_INSTRUCTION))
             return
         }
         log = log + RenestChatEntry.User(message)
-        ask(replies + listOf(listOf(prompt, message.limitUtf8(MAX_RENEST_REPLY))), typed = message)
+        ask(replies + listOf(listOf(prompt.limitUtf8(MAX_RENEST_REPLY), message.limitUtf8(MAX_RENEST_REPLY))), typed = message)
     }
 
     /** Leaves a follow-up question unanswered and returns to the proposal on screen. */
@@ -198,10 +200,11 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
     val suggestions: List<String>
         get() = when {
             !canSend -> emptyList()
-            question != null -> listOf("Pack them at the pins", "Cut them in place")
-            proposal?.mode == "pack" -> listOf("Cut them in their original positions instead")
+            question != null -> emptyList()
+            proposal?.mode in setOf("pack", "pack_y") -> listOf("Cut them in their original positions instead")
             proposal?.mode == "in_place" -> listOf("Pack them at the pins instead")
-            else -> listOf(DEFAULT_RENEST_INSTRUCTION, "Cut them in their original positions")
+            parts.isNotEmpty() && proposal == null -> listOf(DEFAULT_RENEST_INSTRUCTION)
+            else -> emptyList()
         }
 
     private fun begin(text: String) {
@@ -211,8 +214,7 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
     }
 
     private fun followUpPrompt(current: XilogRenestProposal): String {
-        val layout = if (current.mode == "pack") "packed at the pins" else "cut in their original positions"
-        return "The marked parts are $layout. What would you like to change?"
+        return "${current.layoutLabel()} · Parts ${current.partNumbers.joinToString(", ")}. What would you like to change?"
     }
 
     /** [typed] is the operator's own text: it leaves the composer now and comes back if the turn fails. */
@@ -224,10 +226,17 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
             replies = transcript
             when (turn) {
                 is XilogRenestTurn.Question -> {
+                    information = null
                     question = turn.text
                     log = log + RenestChatEntry.Assistant(turn.text)
                 }
+                is XilogRenestTurn.Answer -> {
+                    information = turn.text
+                    question = null
+                    log = log + RenestChatEntry.Assistant(turn.text)
+                }
                 is XilogRenestTurn.Proposal -> {
+                    information = null
                     question = null
                     val next = turn.value
                     firstFace = next.first?.program.equals(program, ignoreCase = true)
@@ -255,12 +264,14 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
 
     fun close() {
         parts = emptyList()
+        revision = ""
         reset()
     }
 
     private fun reset() {
         proposal = null
         question = null
+        information = null
         replies = emptyList()
         log = emptyList()
         draft = ""
@@ -295,13 +306,20 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
     }
 }
 
+private fun XilogRenestProposal.layoutLabel(): String = when (mode) {
+    "pack" -> "Pack at the pins along X"
+    "pack_y" -> "Pack at the pins along Y"
+    "in_place" -> "Keep parts in place"
+    "isolate_pins" -> "Isolate at the pins"
+    "isolate_in_place" -> "Isolate in place"
+    "isolate_bracket" -> "Isolate at the bracket"
+    "isolate_corner" -> "Isolate at X ${corner?.get(0)}, Y ${corner?.get(1)}"
+    else -> error("Unknown re-nest mode: $mode")
+}
+
 private fun XilogRenestProposal.summarySentence(): String {
-    val count = partNumbers.size
-    val noun = if (count == 1) "part" else "parts"
-    val layout = if (mode == "pack") "packed the $count marked $noun at the pins"
-        else "kept the $count marked $noun in their original positions"
     val skin = if (skinPassAdded) " A skin pass was added." else ""
-    return "I $layout.$skin Check the preview, then save the remake sheet or tell me what to change."
+    return "${layoutLabel()} · Parts ${partNumbers.joinToString(", ")}.$skin"
 }
 
 private fun String.limitUtf8(maxBytes: Int): String {
@@ -600,7 +618,7 @@ private fun ProposalCard(review: XilogRenestReview, proposal: XilogRenestProposa
     val scheme = MaterialTheme.colorScheme
     val canSave = !review.busy && review.proposed && review.question == null
     val count = proposal.partNumbers.size
-    val layout = if (proposal.mode == "pack") "Packed at the pins" else "Cut in original positions"
+    val layout = proposal.layoutLabel()
     DashboardSurfaceCard(shape = AssistantCardShape, contentPadding = PaddingValues(16.dp)) {
         DashboardSectionHeader(
             title = "Remake sheet",
@@ -667,7 +685,7 @@ private fun ProposalCard(review: XilogRenestReview, proposal: XilogRenestProposa
 private fun AssistantComposer(review: XilogRenestReview) {
     val scheme = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
-    val newConversation = review.question == null && review.proposal == null
+    val newConversation = !review.continuing
     val limit = if (newConversation) MAX_RENEST_INSTRUCTION else MAX_RENEST_REPLY
     fun submit(text: String) {
         focus.clearFocus()

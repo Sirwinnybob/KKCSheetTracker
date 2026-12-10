@@ -29,6 +29,7 @@ internal data class XilogRenestProposal(
     val proposalSha256: String,
     val metadataRevision: String,
     val mode: String,
+    val corner: List<Double>?,
     val skinPassAdded: Boolean,
     val finish: XilogRenestFace,
     val first: XilogRenestFace?,
@@ -37,6 +38,7 @@ internal data class XilogRenestProposal(
 internal sealed interface XilogRenestTurn {
     data class Proposal(val value: XilogRenestProposal) : XilogRenestTurn
     data class Question(val text: String) : XilogRenestTurn
+    data class Answer(val text: String) : XilogRenestTurn
 }
 
 internal const val DEFAULT_RENEST_INSTRUCTION = "Re-nest the marked bad parts."
@@ -83,13 +85,16 @@ internal class XilogRenestClient(
                 add("replies", gson.toJsonTree(replies))
             })
             onProgress(root.progressSteps())
-            decodeTurn(root, parts, revision)
+            decodeTurn(root, revision)
         } finally {
             poll.cancel()
         }
     }
 
-    private fun decodeTurn(root: JsonObject, parts: List<Int>, revision: String): XilogRenestTurn {
+    private fun decodeTurn(root: JsonObject, revision: String): XilogRenestTurn {
+        if (root["version"]?.asInt != 2) throw XilogRepairException(
+            "This CNC needs a Viewer and Mix Service with re-nest version 2.", true,
+        )
         if (root.text("machineId") != machineId || !program.equals(root.text("program"), true) ||
             root.text("expectedSha256") != revision) invalidAction()
         val metadata = root.digest("metadataRevision")
@@ -97,8 +102,27 @@ internal class XilogRenestClient(
             if (it.isBlank() || it.length > 800) invalidAction()
             return XilogRenestTurn.Question(it)
         }
-        val mode = root.text("mode")
-        if (mode !in listOf("pack", "in_place") || root["parts"]?.asInt != parts.size) invalidAction()
+        root.text("answer")?.let {
+            if (it.isBlank()) invalidAction()
+            return XilogRenestTurn.Answer(it)
+        }
+        val mode = root.text("mode") ?: invalidAction()
+        val parts = root["partNumbers"]?.takeIf { it.isJsonArray }?.asJsonArray?.map {
+            if (!it.isJsonPrimitive || !it.asJsonPrimitive.isNumber) invalidAction()
+            runCatching { it.asBigDecimal.intValueExact() }.getOrNull() ?: invalidAction()
+        } ?: invalidAction()
+        if (mode !in modes || parts.size !in 1..256 || parts.any { it <= 0 } ||
+            parts.toSet().size != parts.size || root["parts"]?.asInt != parts.size ||
+            (mode.startsWith("isolate_") && parts.size != 1)) invalidAction()
+        val corner = if (mode == "isolate_corner") {
+            root["corner"]?.takeIf { it.isJsonArray }?.asJsonArray?.map {
+                if (!it.isJsonPrimitive || !it.asJsonPrimitive.isNumber) invalidAction()
+                it.asDouble.takeIf { value -> value in -1_000_000.0..1_000_000.0 } ?: invalidAction()
+            }?.takeIf { it.size == 2 } ?: invalidAction()
+        } else {
+            if (root.has("corner")) invalidAction()
+            null
+        }
         val first = root["firstFace"]?.takeIf { it.isJsonObject }?.asJsonObject?.let {
             face(it, it.text("program") ?: invalidAction())
         }
@@ -108,12 +132,13 @@ internal class XilogRenestClient(
                 setOf(program.lowercase(), counterpart.lowercase())) invalidAction()
         } else if (first != null) invalidAction()
         return XilogRenestTurn.Proposal(XilogRenestProposal(parts, revision, root.digest("proposalSha256"), metadata,
-            requireNotNull(mode), root["skinPassAdded"].booleanValue() ?: invalidAction(), finish, first))
+            mode, corner, root["skinPassAdded"].booleanValue() ?: invalidAction(), finish, first))
     }
 
     suspend fun apply(proposal: XilogRenestProposal, requestId: String): String {
         val result = post("apply", draftRequest(proposal.partNumbers, proposal.expectedSha256).apply {
             addProperty("mode", proposal.mode)
+            proposal.corner?.let { add("corner", gson.toJsonTree(it)) }
             addProperty("requestId", requestId)
             addProperty("proposalSha256", proposal.proposalSha256)
             addProperty("metadataRevision", proposal.metadataRevision)
@@ -135,6 +160,7 @@ internal class XilogRenestClient(
         .orEmpty().take(8)
 
     private fun draftRequest(parts: List<Int>, revision: String) = JsonObject().apply {
+        addProperty("version", 2)
         add("partNumbers", gson.toJsonTree(parts))
         addProperty("expectedSha256", revision)
         addProperty("unit", unit)
@@ -150,16 +176,22 @@ internal class XilogRenestClient(
             val source = response.body?.source() ?: invalidAction()
             if (source.request(32L * 1024 * 1024 + 1)) invalidAction()
             val result = runCatching { JsonParser.parseString(source.readUtf8()).asJsonObject }.getOrNull()
-            if (!response.isSuccessful) throw XilogRepairException(
-                result?.text("error") ?: result?.text("detail") ?: "The remake service is unavailable.",
-                response.code < 500,
-            )
+            if (!response.isSuccessful) {
+                val detail = result?.text("detail")
+                val message = if (action != "progress" && response.code == 422 && detail == "Invalid remake request.") {
+                    "Hours Tracker needs an update for re-nest version 2."
+                } else {
+                    result?.text("error") ?: detail ?: "The remake service is unavailable."
+                }
+                throw XilogRepairException(message, response.code < 500)
+            }
             if (result == null || result["ok"].booleanValue() != true) invalidAction()
             result
         }
     }
 
     private companion object {
+        val modes = setOf("pack", "pack_y", "in_place", "isolate_pins", "isolate_in_place", "isolate_bracket", "isolate_corner")
         val gson = Gson()
         val json = "application/json".toMediaType()
         val transport = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)

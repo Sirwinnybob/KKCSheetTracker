@@ -16,9 +16,9 @@ class XilogRenestClientTest {
             val metadataSha = "c".repeat(64)
             val view = """{"panel":{"width":96,"height":48,"unit":"in"},"geometry":[],"warningCount":0}"""
             server.enqueue(MockResponse().setBody("""
-                {"ok":true,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
-                 "proposalSha256":"$proposalSha","metadataRevision":"$metadataSha","mode":"pack",
-                 "skinPassAdded":true,"parts":2,"original":$view,"proposed":$view}
+                {"ok":true,"version":2,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
+                 "proposalSha256":"$proposalSha","metadataRevision":"$metadataSha","mode":"pack_y",
+                 "skinPassAdded":true,"parts":2,"partNumbers":[4,7],"original":$view,"proposed":$view}
             """.trimIndent()))
             server.enqueue(MockResponse().setBody("""
                 {"ok":true,"program":"RAAAAAAN.pgm","material":"002 REMAKE - 19mm","trackingFile":"736 - 002 REMAKE - 19mm.pdf"}
@@ -34,6 +34,7 @@ class XilogRenestClientTest {
             assertEquals("R560202N.pgm", previewUrl.queryParameter("program"))
             assertEquals(1, server.requestCount)
             assertTrue(draft.skinPassAdded)
+            assertEquals("pack_y", draft.mode)
 
             assertEquals("002 REMAKE - 19mm · RAAAAAAN.pgm", client.apply(draft, "d".repeat(32)))
             val apply = server.takeRequest()
@@ -42,6 +43,8 @@ class XilogRenestClientTest {
             assertEquals(listOf(4, 7), approved["partNumbers"].asJsonArray.map { it.asInt })
             assertEquals(metadataSha, approved["metadataRevision"].asString)
             assertEquals(proposalSha, approved["proposalSha256"].asString)
+            assertEquals(2, approved["version"].asInt)
+            assertEquals("pack_y", approved["mode"].asString)
         }
     }
     @Test fun reviewsBothFacesFromTheFirstProgram() = runBlocking {
@@ -49,9 +52,9 @@ class XilogRenestClientTest {
             val sha = "a".repeat(64)
             val view = """{"panel":{"width":96,"height":48,"unit":"in"},"geometry":[],"warningCount":0}"""
             server.enqueue(MockResponse().setBody("""
-                {"ok":true,"machineId":"scm-new","program":"R560201A.pgm","expectedSha256":"$sha",
-                 "proposalSha256":"$sha","metadataRevision":"$sha","mode":"pack","skinPassAdded":false,
-                 "parts":1,"finishProgram":"R560201Z.pgm","original":$view,"proposed":$view,
+                {"ok":true,"version":2,"machineId":"scm-new","program":"R560201A.pgm","expectedSha256":"$sha",
+                 "proposalSha256":"$sha","metadataRevision":"$sha","mode":"isolate_corner","corner":[6,12],"skinPassAdded":false,
+                 "parts":1,"partNumbers":[4],"finishProgram":"R560201Z.pgm","original":$view,"proposed":$view,
                  "firstFace":{"program":"R560201A.pgm","original":$view,"proposed":$view}}
             """.trimIndent()))
             server.enqueue(MockResponse().setBody("""
@@ -63,7 +66,13 @@ class XilogRenestClientTest {
             val draft = (client.preview(listOf(7), sha) as XilogRenestTurn.Proposal).value
             assertEquals("R560201A.pgm", draft.first?.program)
             assertEquals("R560201Z.pgm", draft.finish.program)
+            assertEquals(listOf(4), draft.partNumbers)
+            assertEquals(listOf(6.0, 12.0), draft.corner)
             assertEquals("001 REMAKE - Plywood · RAAAAAAA.pgm / RAAAAAAZ.pgm", client.apply(draft, "d".repeat(32)))
+            server.takeRequest()
+            val approved = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+            assertEquals(listOf(4), approved["partNumbers"].asJsonArray.map { it.asInt })
+            assertEquals(listOf(6.0, 12.0), approved["corner"].asJsonArray.map { it.asDouble })
         }
 
     @Test fun answersTheAssistantsQuestionForTheSameMarkedParts() = runBlocking {
@@ -71,7 +80,7 @@ class XilogRenestClientTest {
             val sha = "a".repeat(64)
             val question = "Pack these parts at the pins or cut them in place?"
             val response = """
-                {"ok":true,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
+                {"ok":true,"version":2,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
                  "metadataRevision":"$sha","question":"$question"}
             """.trimIndent()
             server.enqueue(MockResponse().setBody(response))
@@ -92,7 +101,7 @@ class XilogRenestClientTest {
         MockWebServer().use { server ->
             val sha = "a".repeat(64)
             server.enqueue(MockResponse().setBody("""
-                {"ok":true,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
+                {"ok":true,"version":2,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
                  "metadataRevision":"$sha","question":"Pack or in place?"}
             """.trimIndent()))
             val client = XilogRenestClient(server.url("/").toString(), "scm", "736 - Test", "736 - Plywood.pdf",
@@ -102,6 +111,18 @@ class XilogRenestClientTest {
             assertEquals("Keep them where they were", body["instruction"].asString)
         }
     }
+    }
+
+    @Test fun displaysTheVerifiersRefusalVerbatim() = runBlocking {
+        MockWebServer().use { server ->
+            val refusal = "Back face: The cutter at line 17 would extend beyond the sheet at the pins."
+            server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"$refusal"}"""))
+            val client = XilogRenestClient(server.url("/").toString(), "scm", "593 - Test",
+                "593 - Fir.pdf", 1, "R510802Z.pgm", "in")
+            val failure = runCatching { client.preview(emptyList(), "a".repeat(64),
+                instruction = "Re-nest all parts") }.exceptionOrNull()
+            assertEquals(refusal, failure?.message)
+        }
     }
 
 }

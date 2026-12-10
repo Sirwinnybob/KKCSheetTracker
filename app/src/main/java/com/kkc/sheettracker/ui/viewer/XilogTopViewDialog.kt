@@ -215,11 +215,11 @@ internal fun XilogPreviewPane(
         else xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
     }
     val canvasHaze = remember { HazeState() }
-    fun requestRenest(numbers: List<Int>) {
+    fun requestRenest(numbers: List<Int>, runImmediately: Boolean = true) {
         val revision = baseView?.sourceSha256
         val message = when {
             sheet?.hasCncPlacement != true -> "This sheet needs Cabinet Vision CNC part placement data."
-            numbers.size > 24 -> "Select up to 24 marked parts per remake."
+            numbers.size > 256 -> "Select up to 256 parts per remake."
             !placedNumbers.containsAll(numbers) -> "A marked part is missing usable CNC placement data."
             repair.busy || repair.proposal != null -> "Close the overlap repair review before re-nesting."
             base?.isFailure == true -> "The CNC preview failed to load. Tap Retry in the preview."
@@ -230,7 +230,7 @@ internal fun XilogPreviewPane(
         }
         if (message == null && renest != null && revision != null) {
             renestPanel?.show(renest)
-            renest.preview(numbers, revision)
+            renest.preview(numbers, revision, runImmediately)
         } else {
             renestPanel?.show(message = message)
         }
@@ -276,6 +276,11 @@ internal fun XilogPreviewPane(
             if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && renest?.proposal == null &&
                 renest?.busy != true && renest?.question == null) {
                 RenestBadPartsButton(canvasHaze, onClick = { requestRenest(sheet.badParts) })
+            }
+            if (renestPanel != null && sheet?.hasCncPlacement == true && renest?.started != true) {
+                FilterChip(selected = false, enabled = baseView != null, onClick = {
+                    requestRenest(listOfNotNull(sheet.selected).filter { it in placedNumbers }, runImmediately = false)
+                }, label = { Text("Shop Assistant") })
             }
             AnimatedVisibility(controlsExpanded, enter = expandHorizontally(expandFrom = Alignment.Start),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start)) {
