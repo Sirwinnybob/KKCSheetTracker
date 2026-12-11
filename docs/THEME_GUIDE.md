@@ -52,6 +52,7 @@ default), except the three required palette colors, which make the whole file in
 | `frosted` | no | `backgroundAlpha`, `blurDp`. |
 | `shape` | no | `smallDp`, `mediumDp`, `largeDp` corner radii. |
 | `spacingScale` | no | Number, global spacing multiplier. |
+| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles` (see below). |
 
 ### `status`
 
@@ -70,6 +71,44 @@ its variants; add `completeBorder` only when you want a distinct shade.
   paths relative to the themes folder and must stay inside it. A missing or bad file is ignored
   with a message and the default is used.
 - `contentScale`: `crop` (default), `fit`, or `fillWidth`.
+
+### `effects`
+
+Optional animations drawn on top of every screen. Each one is on when its key holds an object
+(an empty `{}` uses the defaults) and off when it's missing. Numbers outside the limits are
+clamped, and a malformed effect is ignored without failing the theme.
+
+| Effect | Key | Default | Limits / notes |
+|---|---|---|---|
+| `snow` | `amount` | 0.5 | 0-1; 1 is about 120 flakes on a 10" portrait tablet. |
+| | `speed` | 1.0 | 0.2-3, fall-speed multiplier. |
+| | `wind` | 0.2 | -1 to 1, sideways drift (positive blows right). |
+| | `sizeDp` | 3 | 1-8, radius of the nearest flakes. |
+| | `lightColor` / `darkColor` | `#A0BADA` / `#FFFFFF` | Flake color in light / dark mode (white vanishes on white). |
+| | `pileOnNavBar` | true | Snow builds up on the bottom navbar and tumbles off when the screen changes. |
+| | `maxPileDp` | 10 | 0-18, tallest the navbar pile grows. |
+| `stringLights` | `colors` | red, green, gold, blue, white | Up to 12 bulb colors, used in order. |
+| | `spacingDp` | 38 | 20-120, distance between bulbs hanging from the header's bottom edge. |
+| | `twinkle` | true | Bulbs glow brighter and dimmer; false keeps them steady. |
+| `sparkles` | `count` | 20 | 0-60 small glinting stars. |
+| | `lightColor` / `darkColor` | `#78AADC` / `#FFFFFF` | |
+
+```json
+"effects": {
+  "snow": { "amount": 0.55, "wind": 0.35 },
+  "stringLights": { "colors": ["#E53935", "#43A047", "#FFC107"] }
+}
+```
+
+When they run: effects never take touches and never sit under status colors' meaning. They are
+off when the tablet's Settings > Look and feel > Theme animations switch is off, when Low-end mode
+turns animations off, while the screen is dimmed for idle, and while a 3D pane is on screen. Frames
+are capped at 60 fps. After 2 minutes without a touch the snow stops (flakes in the air finish
+falling, then nothing redraws) and it starts again on the next tap. The CPU spike monitor doesn't
+log effect frames as idle redrawing; sustained high CPU is still logged. String lights and the
+navbar pile appear in portrait only (landscape has a side header and a nav rail).
+
+Code: `ui/theme/KKCThemeEffects.kt` (tokens), `ui/effects/` (policy, simulation, overlay).
 
 ## Rules that keep themes usable
 
@@ -110,7 +149,8 @@ brand hue.
    against the fixed text colors. Fix violations by changing saturation/lightness inside the band,
    never the band itself, and re-run until it prints `PASS`.
 4. Save generated themes to `themes/generated/<id>.json`.
-5. Deploy by copying the file into `<Ready Jobs>\.metadata\themes\`. The tablets pick it up
+5. Deploy by copying the file (and any header art folder it points to, such as
+   `themes/generated/christmas/`) into `<Ready Jobs>\.metadata\themes\`. The tablets pick it up
    through sync. To make it the shop default, `active_theme.json` in the same folder holds
    `{ "themeId": "<id>" }`; a tablet's own picker choice overrides it.
 

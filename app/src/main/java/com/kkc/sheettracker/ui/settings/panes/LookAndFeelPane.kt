@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kkc.sheettracker.data.UiPreferencesStore
 import com.kkc.sheettracker.ui.settings.GroupCard
 import com.kkc.sheettracker.ui.settings.GroupDivider
 import com.kkc.sheettracker.ui.settings.MAX_FIELD_WIDTH
@@ -72,6 +73,7 @@ internal fun LookAndFeelPane(
     onThemeFollowSyncedDefaultChanged: (Boolean) -> Unit,
     onThemeOverrideChanged: (String?) -> Unit,
     onThemeCatalogReload: () -> Unit,
+    uiPreferencesStore: UiPreferencesStore,
 ) {
     val scheme = MaterialTheme.colorScheme
     val pick: (String) -> Unit = { id ->
@@ -210,6 +212,22 @@ internal fun LookAndFeelPane(
                 ) {
                     Text("Use fleet default")
                 }
+            }
+        }
+
+        // Only themes with snow, lights or sparkles have anything to switch off.
+        if (!themeCatalog.activeTheme.tokens.effects.isEmpty) {
+            var themeEffectsEnabled by remember { mutableStateOf(uiPreferencesStore.getThemeEffectsEnabled()) }
+            GroupCard(caption = "Theme animations") {
+                SettingToggle(
+                    label = "Snow and lights",
+                    checked = themeEffectsEnabled,
+                    onCheckedChange = {
+                        themeEffectsEnabled = it
+                        uiPreferencesStore.setThemeEffectsEnabled(it)
+                    },
+                    subtitle = "Snow stops after 2 minutes without a touch and starts again on the next tap"
+                )
             }
         }
 

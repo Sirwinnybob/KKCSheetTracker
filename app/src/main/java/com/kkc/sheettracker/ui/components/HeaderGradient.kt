@@ -38,6 +38,7 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import com.kkc.sheettracker.ui.components.icons.NavSettingsSelected
+import com.kkc.sheettracker.ui.effects.themeEffectsHeaderAnchor
 import java.io.File
 
 /**
@@ -234,7 +235,8 @@ fun KKCTopAppBar(
     val backgroundShared = kkcTopBarShared("kkc-top-bar-background", zIndex = 0f, crossfade = false)
     val contentShared = kkcTopBarShared("kkc-top-bar-content", zIndex = 1f, crossfade = true)
     val titleShared = kkcTopBarShared("kkc-top-bar-title", zIndex = 2f, crossfade = true, anchorStart = true)
-    Box(modifier = modifier) {
+    // themeEffectsHeaderAnchor: invisible; tells a Christmas theme's string lights where to hang.
+    Box(modifier = modifier.themeEffectsHeaderAnchor()) {
         Box(
             modifier = Modifier
                 .matchParentSize()

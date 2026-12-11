@@ -12,7 +12,12 @@ data class PerfSample(
     val foreground: Boolean,
     /** A 3D pane is being touched: legitimately heavy, so episodes are closed and not re-opened. */
     val viewerInteracting: Boolean,
-    val msSinceUserInput: Long
+    val msSinceUserInput: Long,
+    /**
+     * A theme animation (snow, string lights) drew frames during this sample. Those frames are
+     * intentional and self-limiting, so they don't count as idle redrawing.
+     */
+    val themeEffectsAnimating: Boolean = false
 )
 
 data class PerfEvent(
@@ -175,7 +180,8 @@ class PerfEventDetector(private val config: Config = Config()) {
             idle.abort()?.let { events += ended("idle_redraw", it, s, "backgrounded") }
         } else {
             val idleAndDrawing = s.msSinceUserInput >= config.idleAfterInputMs &&
-                s.frames.fps >= config.idleFpsThreshold
+                s.frames.fps >= config.idleFpsThreshold &&
+                !s.themeEffectsAnimating
             idle.update(s.nowMs, idleAndDrawing, s.frames.fps)?.let {
                 events += if (it.started) started("idle_redraw", "idle_redraw_start", s) else ended("idle_redraw", it, s, "calm")
             }

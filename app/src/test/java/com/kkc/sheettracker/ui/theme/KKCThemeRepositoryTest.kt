@@ -531,6 +531,120 @@ class KKCThemeRepositoryTest {
         assertEquals(false, BuiltInKKCThemeTokens.boldMode)
     }
 
+    @Test
+    fun themeWithoutEffectsHasNone() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(baseDir, "shop-blue.json", validThemeJson(id = "kkc-shop-blue"))
+
+        val tokens = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+            .themes.first { it.id == "kkc-shop-blue" }.tokens
+
+        assertTrue(tokens.effects.isEmpty)
+        assertTrue(BuiltInKKCThemeTokens.effects.isEmpty)
+    }
+
+    @Test
+    fun emptyEffectObjectsTurnEffectsOnWithDefaults() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(
+            baseDir, "xmas.json",
+            validThemeJson(id = "xmas", extra = ""","effects":{"snow":{},"stringLights":{},"sparkles":{}}""")
+        )
+
+        val effects = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+            .themes.first { it.id == "xmas" }.tokens.effects
+
+        assertEquals(KKCSnowEffect(), effects.snow)
+        assertEquals(KKCStringLightsEffect(), effects.stringLights)
+        assertEquals(KKCSparklesEffect(), effects.sparkles)
+    }
+
+    @Test
+    fun effectSettingsAreReadAndColorsParsed() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(
+            baseDir, "xmas.json",
+            validThemeJson(
+                id = "xmas",
+                extra = """,
+                  "effects": {
+                    "snow": { "amount": 0.8, "speed": 1.4, "wind": -0.3, "sizeDp": 4, "lightColor": "#8FB0D8",
+                              "darkColor": "#F0F8FF", "pileOnNavBar": false, "maxPileDp": 12 },
+                    "stringLights": { "colors": ["#C8102E", "#FFFFFF"], "spacingDp": 44, "twinkle": false },
+                    "sparkles": { "count": 30, "lightColor": "#5AAEE0", "darkColor": "#8FD0FF" }
+                  }"""
+            )
+        )
+
+        val effects = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+            .themes.first { it.id == "xmas" }.tokens.effects
+
+        val snow = effects.snow!!
+        assertEquals(0.8f, snow.amount, 0.0001f)
+        assertEquals(1.4f, snow.speed, 0.0001f)
+        assertEquals(-0.3f, snow.wind, 0.0001f)
+        assertEquals(4f, snow.sizeDp, 0.0001f)
+        assertEquals(Color(0xFF8FB0D8), snow.lightColor)
+        assertEquals(Color(0xFFF0F8FF), snow.darkColor)
+        assertFalse(snow.pileOnNavBar)
+        assertEquals(12f, snow.maxPileDp, 0.0001f)
+        assertEquals(listOf(Color(0xFFC8102E), Color(0xFFFFFFFF)), effects.stringLights!!.colors)
+        assertEquals(44f, effects.stringLights!!.spacingDp, 0.0001f)
+        assertFalse(effects.stringLights!!.twinkle)
+        assertEquals(30, effects.sparkles!!.count)
+        assertEquals(Color(0xFF8FD0FF), effects.sparkles!!.darkColor)
+    }
+
+    @Test
+    fun outOfRangeEffectNumbersAreClampedSoATypoCannotSlowEveryTablet() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(
+            baseDir, "xmas.json",
+            validThemeJson(
+                id = "xmas",
+                extra = """,
+                  "effects": {
+                    "snow": { "amount": 50, "speed": 0, "wind": 9, "sizeDp": 400, "maxPileDp": 300 },
+                    "stringLights": { "spacingDp": 1 },
+                    "sparkles": { "count": 100000 }
+                  }"""
+            )
+        )
+
+        val effects = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+            .themes.first { it.id == "xmas" }.tokens.effects
+
+        val snow = effects.snow!!
+        assertEquals(KKCThemeEffectLimits.MAX_SNOW_AMOUNT, snow.amount, 0.0001f)
+        assertEquals(KKCThemeEffectLimits.MIN_SNOW_SPEED, snow.speed, 0.0001f)
+        assertEquals(1f, snow.wind, 0.0001f)
+        assertEquals(KKCThemeEffectLimits.MAX_SNOW_SIZE_DP, snow.sizeDp, 0.0001f)
+        assertEquals(KKCThemeEffectLimits.MAX_PILE_DP, snow.maxPileDp, 0.0001f)
+        assertEquals(KKCThemeEffectLimits.MIN_LIGHT_SPACING_DP, effects.stringLights!!.spacingDp, 0.0001f)
+        assertEquals(KKCThemeEffectLimits.MAX_SPARKLES, effects.sparkles!!.count)
+    }
+
+    @Test
+    fun malformedEffectsNeverFailTheTheme() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(
+            baseDir, "xmas.json",
+            validThemeJson(
+                id = "xmas",
+                extra = ""","effects":{"snow":true,"stringLights":{"colors":["red",7],"spacingDp":"wide"},"sparkles":[1,2]}"""
+            )
+        )
+        writeTheme(baseDir, "xmas2.json", validThemeJson(id = "xmas2", extra = ""","effects":"lots of snow""""))
+
+        val catalog = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+        val effects = catalog.themes.first { it.id == "xmas" }.tokens.effects
+
+        assertEquals("a non-object effect is off", null, effects.snow)
+        assertEquals(null, effects.sparkles)
+        assertEquals(KKCStringLightsEffect(), effects.stringLights)
+        assertTrue(catalog.themes.first { it.id == "xmas2" }.tokens.effects.isEmpty)
+    }
+
     private fun writeTheme(baseDir: File, filename: String, body: String) {
         val themeDir = File(baseDir, ".metadata/themes").apply { mkdirs() }
         File(themeDir, filename).writeText(body)

@@ -228,7 +228,8 @@ fun SettingsScreen(
                             themeCatalog = themeCatalog,
                             onThemeFollowSyncedDefaultChanged = onThemeFollowSyncedDefaultChanged,
                             onThemeOverrideChanged = onThemeOverrideChanged,
-                            onThemeCatalogReload = onThemeCatalogReload
+                            onThemeCatalogReload = onThemeCatalogReload,
+                            uiPreferencesStore = uiPreferencesStore
                         )
                         SettingsSection.VIEWERS -> ViewersPane(
                             isDarkTheme = isDarkTheme,
