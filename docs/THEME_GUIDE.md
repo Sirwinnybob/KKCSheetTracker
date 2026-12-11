@@ -1,0 +1,118 @@
+# Making a KKCSheetTracker Theme
+
+A theme is one JSON file. The app loads every `*.json` file in `<Ready Jobs>\.metadata\themes\`
+(except `active_theme.json`), so a theme dropped there syncs to the tablets like any other
+metadata. Invalid files are skipped and reported in Settings; the built-in `kkc-default` theme is
+always available.
+
+Authoritative source: `parseThemeFile` in
+`app/src/main/java/com/kkc/sheettracker/ui/theme/KKCThemeRepository.kt`. If this guide and that
+function disagree, the code wins.
+
+Related files:
+
+- Skill (agent-facing version of this guide): `.claude/skills/kkc-theme-generator/SKILL.md`
+  (mirrored in `.agents/skills/`)
+- Validator: `.claude/skills/kkc-theme-generator/scripts/validate_theme.py`
+- Design background: `docs/superpowers/specs/2026-09-15-theme-parity-and-generator-design.md`
+
+## Minimal theme
+
+Only `id`, `light` and `dark` are required. Everything else falls back to the built-in,
+already-validated defaults.
+
+```json
+{
+  "id": "nfl-chiefs",
+  "name": "Kansas City Chiefs",
+  "version": 1,
+  "category": "nfl",
+  "light": { "primary": "#E31837", "background": "#FFFFFF", "surface": "#FFFFFF" },
+  "dark":  { "primary": "#E31837", "background": "#000000", "surface": "#162438" },
+  "header": { "badgeText": "CHIEFS" }
+}
+```
+
+## Schema
+
+Colors are `#RRGGBB` or `#AARRGGBB`. A malformed color is treated as missing (falls back to the
+default), except the three required palette colors, which make the whole file invalid.
+
+| Key | Required | Notes |
+|---|---|---|
+| `id` | yes | kebab-case, unique. Duplicate ids: first file (by filename) wins. |
+| `name` | no | Display name. Defaults to `id`. |
+| `version` | no | Integer, defaults to 1. |
+| `category` | no | Picker grouping, defaults to `"custom"`. Use `"nfl"` etc. for team themes. |
+| `boldMode` | no | Boolean, default `false`. |
+| `light`, `dark` | yes | Each needs `primary`, `background`, `surface`; optional `secondary`. |
+| `status` | no | Status colors, shared by light and dark (see below). |
+| `surface` | no | `cardAlpha`, `headerTintAlpha` (numbers). |
+| `header` | no | `badgeText`, `badgeLogoPath`, `background`, `alpha` (0-1), `contentScale`. |
+| `frosted` | no | `backgroundAlpha`, `blurDp`. |
+| `shape` | no | `smallDp`, `mediumDp`, `largeDp` corner radii. |
+| `spacingScale` | no | Number, global spacing multiplier. |
+
+### `status`
+
+Keys: `complete`, `completeBg`, `completeBgRow`, `completeBorder`, `bad`, `badBg`, `skip`,
+`skipBg`, `skipBgRow`, `skipBorder`, `inProgress`, `inProgressBorder`, `notStarted`, `remakeBg`,
+`miscBg`, `progressGradientStart`, `progressGradientEnd`, and `widthBand` (array of hex colors).
+
+Each derived `*Bg` / `*Border` key reads its own value first, then the base key (`complete`,
+`bad`, `skip`, `inProgress`), then the built-in default. So setting only `complete` colors all
+its variants; add `completeBorder` only when you want a distinct shade.
+
+### `header`
+
+- `badgeText` replaces the default "KKC Dashboard" header title, drawn in `primary`.
+- `badgeLogoPath` is `.svg`, `.png`, `.jpg` or `.jpeg`; `background` is `.svg` only. Both are
+  paths relative to the themes folder and must stay inside it. A missing or bad file is ignored
+  with a message and the default is used.
+- `contentScale`: `crop` (default), `fit`, or `fillWidth`.
+
+## Rules that keep themes usable
+
+**Status colors are hue-locked.** A shop worker learns the colors once, and they must mean the
+same thing in every theme. Only saturation and lightness may follow the brand.
+
+| Status | Locked hue | Meaning |
+|---|---|---|
+| `complete` | 90-150 deg (green) | complete |
+| `bad` | 345-360 or 0-15 deg (red) | bad parts |
+| `skip` | 20-45 deg (orange) | skipped |
+| `inProgress` | 200-230 deg (blue) | in progress |
+| `remakeBg` | 265-300 deg (purple) | remake |
+| `miscBg` | 200-230 deg (lighter blue) | misc |
+| `notStarted` | any hue, saturation <= 0.17 | not started (gray) |
+
+`inProgress` and `miscBg` share a band on purpose: misc reads as a lighter relative of in
+progress.
+
+**Seed colors drive `primary` and the decorative fields** (`widthBand`, `progressGradientStart`,
+`progressGradientEnd`), never `background` or `surface` directly. The base color scheme fixes
+`onBackground` / `onSurface` text colors independent of the theme, so a vivid background breaks
+contrast. Keep backgrounds near-white (light) and near-black (dark), lightly tinted toward the
+brand hue.
+
+## Workflow
+
+1. Pick an id (kebab-case, e.g. `nfl-chiefs`) and 1-2 seed colors.
+2. Write the JSON. Start from the minimal theme above and add `status` overrides only when the
+   brand needs them (inside the locked hue bands).
+3. Validate:
+
+   ```powershell
+   python .claude/skills/kkc-theme-generator/scripts/validate_theme.py themes/generated/nfl-chiefs.json
+   ```
+
+   It checks hue bands, pairwise color distance between statuses, and background/surface contrast
+   against the fixed text colors. Fix violations by changing saturation/lightness inside the band,
+   never the band itself, and re-run until it prints `PASS`.
+4. Save generated themes to `themes/generated/<id>.json`.
+5. Deploy by copying the file into `<Ready Jobs>\.metadata\themes\`. The tablets pick it up
+   through sync. To make it the shop default, `active_theme.json` in the same folder holds
+   `{ "themeId": "<id>" }`; a tablet's own picker choice overrides it.
+
+You can also ask Claude to do steps 1-4 with the `kkc-theme-generator` skill ("make a theme for
+the Kansas City Chiefs").
