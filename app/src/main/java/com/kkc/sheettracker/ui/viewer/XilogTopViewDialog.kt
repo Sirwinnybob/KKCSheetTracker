@@ -251,7 +251,7 @@ internal fun XilogPreviewPane(
                 displayedView != null -> key(target.machine, target.job, target.material) {
                     XilogTopViewCanvas(
                         displayedView, renest?.displayedProgram ?: program, fit, stockImage, detail.takeIf { stockImage != null },
-                        repairView != null || showPaths || (stockImage == null && (reviewView != null || surface == null)),
+                        reviewView != null || showPaths || (stockImage == null && surface == null),
                         areas.takeUnless { renest?.proposal != null }.orEmpty(),
                         sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
                         surface = surface,
