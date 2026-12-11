@@ -124,7 +124,12 @@ internal sealed interface RenestChatEntry {
  * while a proposal is on screen is a reply to the proposal's summary ([followUpPrompt]).
  * [log] is only what the operator sees; [replies] is what the agent is sent.
  */
-internal class XilogRenestReview(private val client: XilogRenestClient, private val scope: CoroutineScope, private val program: String) {
+internal class XilogRenestReview(
+    private val client: XilogRenestClient,
+    private val scope: CoroutineScope,
+    private val program: String,
+    private val onProposal: () -> Unit,
+) {
     var proposal by mutableStateOf<XilogRenestProposal?>(null)
         private set
     var proposed by mutableStateOf(false)
@@ -240,6 +245,7 @@ internal class XilogRenestReview(private val client: XilogRenestClient, private 
                     question = null
                     val next = turn.value
                     firstFace = next.first?.program.equals(program, ignoreCase = true)
+                    onProposal()
                     proposal = next
                     proposed = true
                     requestId = UUID.randomUUID().toString().replace("-", "")
@@ -663,8 +669,8 @@ private fun ProposalCard(review: XilogRenestReview, proposal: XilogRenestProposa
         if (proposal.first != null) {
             KKCSlidingPillRow(
                 options = listOf(
-                    KKCPillOption("First face", review.firstFace, { review.firstFace = true }, enabled = !review.busy),
-                    KKCPillOption("Finishing face", !review.firstFace, { review.firstFace = false }, enabled = !review.busy),
+                    KKCPillOption("A side", review.firstFace, { review.firstFace = true }, enabled = !review.busy),
+                    KKCPillOption("Z Side", !review.firstFace, { review.firstFace = false }, enabled = !review.busy),
                 ),
                 fillWidth = true,
                 persistKey = "renest-face",

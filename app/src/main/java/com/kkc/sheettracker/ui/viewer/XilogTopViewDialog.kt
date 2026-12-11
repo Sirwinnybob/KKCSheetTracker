@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +112,7 @@ internal fun XilogPreviewPane(
     selectedProgram: String? = null,
     queuedBadParts: List<Int>? = null,
     onRenestStarted: () -> Unit = {},
+    onRenestProposal: () -> Unit = {},
     renestPanel: XilogRenestPanelState? = null,
 ) {
     var dialogProgram by remember(target) { mutableStateOf(target.programs.first()) }
@@ -146,6 +148,7 @@ internal fun XilogPreviewPane(
         if (sheet?.hasCncPlacement == true) value = Result.success(AdminSyncConfig.create(context).getServerUrl())
     }
     val server = serverResult?.getOrNull()
+    val dismissPartDetails by rememberUpdatedState(onRenestProposal)
     val renest = key(target, program, sheet?.trackingFile, sheet?.page, server, baseView?.unit) {
         val scope = rememberCoroutineScope()
         val url = server
@@ -153,7 +156,7 @@ internal fun XilogPreviewPane(
         if (sheet?.hasCncPlacement == true && url != null && unit != null) {
             remember {
                 XilogRenestReview(XilogRenestClient(url, target.machine.id, target.job, sheet.trackingFile,
-                    sheet.page, program, unit, counterpart), scope, program)
+                    sheet.page, program, unit, counterpart), scope, program, onProposal = { dismissPartDetails() })
             }
         } else null
     }
@@ -165,7 +168,7 @@ internal fun XilogPreviewPane(
     }
     val materialView = material?.getOrNull()
     val view = reviewView ?: if (showMaterial) materialView ?: baseView else baseView
-    val stock = materialView?.stock.takeIf { reviewView == null }
+    val stock = view?.stock.takeIf { showMaterial && repairView == null }
     val dark = LocalKKCIsDarkTheme.current
     val library = rememberCvMaterialTextures(readyJobsBasePath.takeIf { showMaterial }.orEmpty(), includeLegacy = false)
     val frontTexture = library.sheetTexture(target.material, back = false, cvMaterialName = target.cvMaterialName)
@@ -188,12 +191,12 @@ internal fun XilogPreviewPane(
             if (stock != null) value = withContext(Dispatchers.Default) { stock.materialLayer(dark, cutFloor) }
         }
     }
-    val activeTexture = stockImage.takeIf { showMaterial }
-    var window by remember(target, program, showMaterial) { mutableStateOf<XilogMaterialWindow?>(null) }
-    var detail by remember(target, program, stock, dark, cutFloor, showMaterial) { mutableStateOf<XilogStockImage?>(null) }
-    androidx.compose.runtime.LaunchedEffect(target, program, stock, dark, window, cutFloor, showMaterial) {
+    val canLoadDetail = reviewView == null
+    var window by remember(target, program, showMaterial, canLoadDetail) { mutableStateOf<XilogMaterialWindow?>(null) }
+    var detail by remember(target, program, stock, dark, cutFloor, canLoadDetail) { mutableStateOf<XilogStockImage?>(null) }
+    LaunchedEffect(target, program, stock, dark, window, cutFloor, canLoadDetail) {
         val request = window
-        if (request == null || !showMaterial || materialView == null || stock == null) {
+        if (request == null || !canLoadDetail || materialView == null || stock == null) {
             detail = null
         } else {
             // Keep the previous detail on screen while the next region loads.
@@ -247,12 +250,12 @@ internal fun XilogPreviewPane(
             when {
                 displayedView != null -> key(target.machine, target.job, target.material) {
                     XilogTopViewCanvas(
-                        displayedView, renest?.displayedProgram ?: program, fit, activeTexture, detail.takeIf { activeTexture != null },
-                        reviewView != null || showPaths || (activeTexture == null && surface == null),
+                        displayedView, renest?.displayedProgram ?: program, fit, stockImage, detail.takeIf { stockImage != null },
+                        repairView != null || showPaths || (stockImage == null && (reviewView != null || surface == null)),
                         areas.takeUnless { renest?.proposal != null }.orEmpty(),
                         sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
                         surface = surface,
-                    ) { window = it }
+                    ) { if (canLoadDetail) window = it }
                 }
                 failure != null -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(failure.message.orEmpty())
@@ -263,7 +266,7 @@ internal fun XilogPreviewPane(
             if (loadingFrame != null && view == null) {
                 CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading program preview" })
             }
-            if (view != null && reviewView == null && showMaterial && activeTexture == null && surface == null && material?.isFailure != true) {
+            if (view != null && reviewView == null && showMaterial && stockImage == null && surface == null && material?.isFailure != true) {
                 CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading material preview" })
             }
         }
@@ -285,11 +288,12 @@ internal fun XilogPreviewPane(
             AnimatedVisibility(controlsExpanded, enter = expandHorizontally(expandFrom = Alignment.Start),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = showMaterial, enabled = baseView != null && reviewView == null, onClick = {
+                    FilterChip(selected = showMaterial, enabled = baseView != null && repairView == null, onClick = {
                         showMaterial = !showMaterial
                         if (showMaterial) requestedMaterial = true else showPaths = true
                     }, label = { Text("Material") })
-                    FilterChip(selected = showPaths, enabled = baseView != null && showMaterial && reviewView == null,
+                    FilterChip(selected = showPaths,
+                        enabled = baseView != null && showMaterial && repairView == null && (reviewView == null || stock != null),
                         onClick = { showPaths = !showPaths }, label = { Text("Toolpaths") })
                     FilterChip(selected = false, onClick = { fit++ }, enabled = view != null, label = { Text("Fit") })
                     if (onDismiss != null && target.programs.size > 1) target.programs.forEach { name ->

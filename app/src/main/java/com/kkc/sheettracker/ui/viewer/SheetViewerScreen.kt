@@ -2022,6 +2022,12 @@ fun SheetViewerScreen(
                                         selectedProgram = previewProgram,
                                         queuedBadParts = queuedBadParts,
                                         onRenestStarted = { queuedBadParts = null },
+                                        onRenestProposal = {
+                                            if (selectedPartNumber != null) {
+                                                selectedPartNumber = null
+                                                selectedCabinetNumber = null
+                                            }
+                                        },
                                         renestPanel = renestPanel,
                                     )
                                 } else {
