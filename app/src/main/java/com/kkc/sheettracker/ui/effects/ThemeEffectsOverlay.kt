@@ -17,11 +17,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -151,7 +154,21 @@ private fun ThemeEffectsLayer(
         if (frame == Long.MIN_VALUE) return@Canvas
         val t = sim.timeSec
         effects.sparkles?.let { drawSparkles(sim, it, darkTheme, t) }
-        drawFlakes(sim, snowColor)
+        // Flakes and falling clumps pass behind the navbar, never over it.
+        val bar = sim.barRect
+        if (bar != null) {
+            val barShape = Path().apply {
+                val r = min(ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, bar.height / 2f)
+                addRoundRect(RoundRect(bar.left, bar.top, bar.right, bar.bottom, CornerRadius(r, r)))
+            }
+            clipPath(barShape, clipOp = ClipOp.Difference) {
+                drawFlakes(sim, snowColor)
+                drawChunks(sim, darkTheme, snowColor)
+            }
+        } else {
+            drawFlakes(sim, snowColor)
+            drawChunks(sim, darkTheme, snowColor)
+        }
         drawPile(sim, darkTheme, snowColor)
         val header = anchors.header
         val lights = effects.stringLights
@@ -179,8 +196,8 @@ private fun DrawScope.drawFlakes(sim: ThemeEffectsSimulation, color: Color) {
  * surface gets the outline, so bare stretches of the bar show no line.
  */
 private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, snowColor: Color) {
-    val fill = Color.White.copy(alpha = if (darkTheme) 0.96f else 1f)
-    val edge = if (darkTheme) Color(0x33000000) else snowColor.copy(alpha = 0.9f)
+    val fill = pileFill(darkTheme)
+    val edge = pileEdge(darkTheme, snowColor)
     val rect = sim.pileRect
     val pile = sim.pile
     val base = sim.pileBase
@@ -228,6 +245,17 @@ private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, 
         }
         drawPath(outline, edge, style = Stroke(width = 1.2f * density))
     }
+}
+
+private fun pileFill(darkTheme: Boolean) = Color.White.copy(alpha = if (darkTheme) 0.96f else 1f)
+
+private fun pileEdge(darkTheme: Boolean, snowColor: Color) =
+    if (darkTheme) Color(0x33000000) else snowColor.copy(alpha = 0.9f)
+
+/** Clumps of snow knocked or slid off the bar, drawn like the pile they came from. */
+private fun DrawScope.drawChunks(sim: ThemeEffectsSimulation, darkTheme: Boolean, snowColor: Color) {
+    val fill = pileFill(darkTheme)
+    val edge = pileEdge(darkTheme, snowColor)
     for (c in sim.chunks) {
         drawCircle(fill, c.radius, Offset(c.x, c.y))
         drawCircle(edge, c.radius, Offset(c.x, c.y), style = Stroke(width = 1f * density))

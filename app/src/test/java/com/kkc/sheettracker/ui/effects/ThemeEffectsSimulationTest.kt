@@ -116,6 +116,58 @@ class ThemeEffectsSimulationTest {
         }
     }
 
+    /**
+     * True if anything is fully hidden inside the bar or below it within its width. The small
+     * margin allows for snow that settled or landed later in the same step raising the surface;
+     * the next step retires such a flake.
+     */
+    private fun ThemeEffectsSimulation.anythingThroughTheBar(): Boolean {
+        val margin = 4f
+        for (i in 0 until flakeCount) {
+            if (!flakeActive[i]) continue
+            val surface = barSurfaceAt(flakeX[i]) ?: continue
+            if (flakeY[i] - flakeRadius[i] > surface + margin) return true
+        }
+        for (c in chunks) {
+            val surface = barSurfaceAt(c.x) ?: continue
+            if (c.vy > 0f && c.y - c.radius > surface + margin) return true
+        }
+        return false
+    }
+
+    @Test
+    fun snowNeverFallsThroughTheNavBar() {
+        for (snow in listOf(heavySnow, heavySnow.copy(pileOnNavBar = false), heavySnow.copy(wind = 1f))) {
+            val s = sim(snow)
+            var t = 0f
+            while (t < 60f) {
+                // Change screens now and then so knocked-off clumps fall too.
+                val key = if ((t / 15f).toInt() % 2 == 0) "dashboard" else "jobs"
+                s.step(0.05f, falling = true, navBar = bar, navKey = key)
+                assertFalse("snow came out under the bar at ${t}s", s.anythingThroughTheBar())
+                t += 0.05f
+            }
+            assertEquals(bar, s.barRect)
+        }
+    }
+
+    @Test
+    fun snowBesideTheBarStillFallsToTheBottom() {
+        val narrowBar = bar.copy(left = 300f, right = 500f)
+        val s = sim(heavySnow.copy(pileOnNavBar = false))
+        var sawBelow = false
+        var t = 0f
+        while (t < 30f) {
+            s.step(0.05f, falling = true, navBar = narrowBar, navKey = "dashboard")
+            for (i in 0 until s.flakeCount) {
+                if (s.flakeActive[i] && s.flakeY[i] > narrowBar.bottom && s.flakeX[i] < narrowBar.left) sawBelow = true
+            }
+            t += 0.05f
+        }
+        assertTrue("snow to the side of the bar keeps falling past it", sawBelow)
+        assertNull("no bar, no surface", sim().apply { step(0.05f, true, null, null) }.barSurfaceAt(400f))
+    }
+
     @Test
     fun changingScreensKnocksThePileOffAndItFallsAway() {
         val s = sim()

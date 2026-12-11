@@ -65,6 +65,13 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         private set
     var pileRect: EffectsRect? = null
         private set
+    /**
+     * The bottom navbar's bounds on the last step, whether or not snow piles on it. Snow never
+     * shows over or through it: near flakes land on it, far flakes and falling clumps pass behind
+     * it (the overlay clips them out of the bar) and are dropped once fully behind it.
+     */
+    var barRect: EffectsRect? = null
+        private set
     private var pileKey: Any? = null
     /** Snow (pixels²) that has slid past each end of the bar but not yet dropped as a clump. */
     private var shedLeft = 0f
@@ -120,6 +127,7 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         val dt = dtSec.coerceIn(0f, MAX_STEP_SEC)
         timeSec += dt
         val snow = snow
+        barRect = navBar?.takeIf { it.width > 0f && it.height > 0f }
         updatePileOwner(navBar, navKey)
         if (snow != null) stepFlakes(dt, falling, snow)
         settlePile(dt)
@@ -175,6 +183,13 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
             flakeX[i] = wrapX(flakeBaseX[i] + sin(timeSec * flakeSwayFreq[i] * TAU + flakePhase[i]) * flakeSwayAmp[i])
 
             if (bar != null && landsOnPile(i, prevY, bar)) {
+                if (falling) respawn(i, aboveScreen = true) else flakeActive[i] = false
+                continue
+            }
+            // Anything else that reaches the bar has gone behind it: retire it once it's fully
+            // hidden, so it never comes out underneath as if it fell through.
+            val surface = barSurfaceAt(flakeX[i])
+            if (surface != null && flakeY[i] - flakeRadius[i] > surface) {
                 if (falling) respawn(i, aboveScreen = true) else flakeActive[i] = false
                 continue
             }
@@ -234,6 +249,19 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         if (r <= 0f || fromEdge >= r) return 0f
         val d = r - fromEdge
         return r - sqrt(max(0f, r * r - d * d))
+    }
+
+    /**
+     * Where snow meets the bar at [x]: the bar's top edge (curving down over its rounded ends) less
+     * any piled snow, in pixels from the top of the screen. Null when [x] is beside the bar or no
+     * bar is on screen.
+     */
+    fun barSurfaceAt(x: Float): Float? {
+        val bar = barRect ?: return null
+        if (x < bar.left || x > bar.right) return null
+        val b = binAt(x)
+        val piled = if (b != null) pile[b] else 0f
+        return bar.top + barDrop(x, bar) - piled
     }
 
     private fun landsOnPile(i: Int, prevY: Float, bar: EffectsRect): Boolean {
@@ -401,7 +429,13 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
             c.vy += gravity * dt
             c.x += c.vx * dt
             c.y += c.vy * dt
-            if (c.y - c.radius > height) iter.remove()
+            if (c.y - c.radius > height) {
+                iter.remove()
+                continue
+            }
+            // Falling behind the bar: gone once fully hidden, never out the bottom of it.
+            val surface = barSurfaceAt(c.x)
+            if (c.vy > 0f && surface != null && c.y - c.radius > surface) iter.remove()
         }
     }
 
