@@ -257,7 +257,42 @@ class KKCThemeRepository(
                 darkColor = color(it, "darkColor") ?: sparklesDefaults.darkColor
             )
         }
-        return KKCThemeEffects(snow = snow, stringLights = stringLights, sparkles = sparkles)
+        val sleigh = obj(effectsObj, "sleigh")?.let {
+            KKCSleighEffect(
+                everySec = finite(float(it, "everySec"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_SLEIGH_EVERY_SEC, KKCThemeEffectLimits.MAX_SLEIGH_EVERY_SEC)
+                    ?: KKCSleighEffect().everySec
+            )
+        }
+        val countdown = obj(effectsObj, "countdown")?.let {
+            KKCCountdownEffect(fromDay = int(it, "fromDay")?.coerceIn(1, 24) ?: KKCCountdownEffect().fromDay)
+        }
+        val finishBurst = obj(effectsObj, "finishBurst")?.let {
+            KKCFinishBurstEffect(
+                flakes = int(it, "flakes")?.coerceIn(1, KKCThemeEffectLimits.MAX_BURST_FLAKES) ?: KKCFinishBurstEffect().flakes
+            )
+        }
+        // Tapping the lights needs lights to tap.
+        val tapLights = obj(effectsObj, "tapLights")?.takeIf { stringLights != null }?.let {
+            KKCTapLightsEffect(sound = boolean(it, "sound") ?: KKCTapLightsEffect().sound)
+        }
+        val shakeFlurry = obj(effectsObj, "shakeFlurry")?.let {
+            KKCShakeFlurryEffect(
+                seconds = finite(float(it, "seconds"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_FLURRY_SEC, KKCThemeEffectLimits.MAX_FLURRY_SEC)
+                    ?: KKCShakeFlurryEffect().seconds
+            )
+        }
+        return KKCThemeEffects(
+            snow = snow,
+            stringLights = stringLights,
+            sparkles = sparkles,
+            sleigh = sleigh,
+            countdown = countdown,
+            finishBurst = finishBurst,
+            tapLights = tapLights,
+            shakeFlurry = shakeFlurry
+        )
     }
 
     private fun obj(parent: JsonObject?, key: String): JsonObject? =

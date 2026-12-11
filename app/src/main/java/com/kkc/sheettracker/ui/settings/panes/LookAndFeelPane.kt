@@ -226,7 +226,8 @@ internal fun LookAndFeelPane(
                         themeEffectsEnabled = it
                         uiPreferencesStore.setThemeEffectsEnabled(it)
                     },
-                    subtitle = "Snow stops after 2 minutes without a touch and starts again on the next tap"
+                    subtitle = "Snow, lights, Santa's sleigh and the shake and tap surprises. " +
+                        "Snow stops after 2 minutes without a touch and starts again on the next tap"
                 )
             }
         }

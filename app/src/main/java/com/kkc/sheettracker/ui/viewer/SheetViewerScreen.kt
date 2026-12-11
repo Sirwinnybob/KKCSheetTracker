@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.viewer
 
+import com.kkc.sheettracker.ui.effects.ThemeEffectsEvents
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.appNavBottomPadding
 import com.kkc.sheettracker.data.cnc.inferSheetFiles
@@ -1438,6 +1439,8 @@ fun SheetViewerScreen(
                             )
                             skipped to resolved
                         }
+                        // A Christmas theme celebrates with a puff of snow; a no-op otherwise.
+                        ThemeEffectsEvents.sheetCompleted()
                         val baseMessage =
                             if (wasSkipped) "Sheet $displayNo marked complete (skip removed)"
                             else "Sheet $displayNo marked complete"

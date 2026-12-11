@@ -1,8 +1,10 @@
 package com.kkc.sheettracker.ui.effects
 
+import com.kkc.sheettracker.ui.theme.KKCSleighEffect
 import com.kkc.sheettracker.ui.theme.KKCSnowEffect
 import com.kkc.sheettracker.ui.theme.KKCThemeEffectLimits
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -90,8 +92,38 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
     var timeSec = 0f
         private set
 
-    /** True while anything still moves: an active flake, a falling chunk or sliding snow. */
-    val hasMotion: Boolean get() = pileSettling || chunks.isNotEmpty() || flakeActive.any { it }
+    // ---- Christmas extras ----
+    /** Snow bursts, shake flurries, the sleigh's trail and tapped bulbs' twinkles. */
+    val particles = EffectsParticles(MAX_PARTICLES)
+    private var flurryLeftSec = 0f
+    private var flurryCarry = 0f
+
+    private var sleigh: KKCSleighEffect? = null
+    /** Seconds of running snow until the next flight; counts down only while snow falls. */
+    private var sleighWaitSec = 0f
+    var sleighActive = false
+        private set
+    /** 0..1 across the header while [sleighActive]. */
+    var sleighProgress = 0f
+        private set
+    /** +1 flying right, -1 flying left. */
+    var sleighDirection = 1f
+        private set
+    var sleighX = 0f
+        private set
+    var sleighY = 0f
+        private set
+    private var trailCarry = 0f
+
+    /** Recent taps on the string lights: bulb index and when, for [bulbBoost]. */
+    private val tapBulb = IntArray(MAX_TAPS) { -1 }
+    private val tapAt = FloatArray(MAX_TAPS)
+    private var tapNext = 0
+
+    /** True while anything still moves: an active flake, a falling chunk, sliding snow or an extra. */
+    val hasMotion: Boolean
+        get() = pileSettling || chunks.isNotEmpty() || flakeActive.any { it } ||
+            particles.count > 0 || sleighActive || flurryLeftSec > 0f || anyTapGlowing()
 
     fun configure(snow: KKCSnowEffect?, sparkleCount: Int, widthPx: Float, heightPx: Float, density: Float) {
         val sizeChanged = widthPx != width || heightPx != height || density != this.density
@@ -113,6 +145,89 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         for (i in 0 until flakeCount) flakeActive[i] = false
         chunks.clear()
         clearPile()
+        particles.clear()
+        flurryLeftSec = 0f
+        sleighActive = false
+        tapBulb.fill(-1)
+    }
+
+    /**
+     * Turns Santa's sleigh on or off. The first flight comes sooner than the usual gap, so a
+     * fresh Christmas theme shows it off within a minute or so.
+     */
+    fun configureSleigh(sleigh: KKCSleighEffect?) {
+        if (sleigh == this.sleigh) return
+        this.sleigh = sleigh
+        sleighActive = false
+        if (sleigh != null) sleighWaitSec = sleigh.everySec * (0.3f + 0.3f * random.nextFloat())
+    }
+
+    /** A puff of snow thrown up from ([x], [y]), e.g. where a sheet was just marked complete. */
+    fun burst(x: Float, y: Float, flakes: Int) {
+        val n = flakes.coerceIn(0, MAX_BURST)
+        repeat(n) {
+            // Up and out, within about 80 degrees either side of straight up.
+            val spread = (random.nextFloat() * 2f - 1f) * 0.45f * PI_F
+            val a = -PI_F / 2f + spread
+            val speed = (BURST_MIN_DP + random.nextFloat() * BURST_RANGE_DP) * density
+            particles.add(
+                EffectsParticles.Kind.PUFF,
+                x + (random.nextFloat() * 2f - 1f) * 6f * density,
+                y,
+                cos(a) * speed,
+                sin(a) * speed,
+                (1.2f + random.nextFloat() * 2.4f) * density,
+                1.6f + random.nextFloat() * 0.9f
+            )
+        }
+    }
+
+    /** A short, heavy flurry, e.g. after the tablet is shaken. A second shake extends it. */
+    fun flurry(seconds: Float) {
+        flurryLeftSec = max(flurryLeftSec, seconds.coerceIn(0f, 10f))
+    }
+
+    /** Bulb [index] was tapped at ([x], [y]): it flashes, the glow runs down the string, and it twinkles. */
+    fun tapLight(index: Int, x: Float, y: Float) {
+        if (index < 0) return
+        tapBulb[tapNext] = index
+        tapAt[tapNext] = timeSec
+        tapNext = (tapNext + 1) % MAX_TAPS
+        repeat(TWINKLES_PER_TAP) {
+            val a = random.nextFloat() * 2f * PI_F
+            val speed = (40f + random.nextFloat() * 60f) * density
+            particles.add(
+                EffectsParticles.Kind.TWINKLE, x, y,
+                cos(a) * speed, sin(a) * speed,
+                (2f + random.nextFloat() * 2f) * density, 0.7f + random.nextFloat() * 0.4f
+            )
+        }
+    }
+
+    /**
+     * Extra glow (0..1) for bulb [index] from recent taps: the tapped bulb flashes at once and the
+     * glow ripples outward along the string, one bulb every [TAP_RIPPLE_SEC].
+     */
+    fun bulbBoost(index: Int): Float {
+        var best = 0f
+        for (k in 0 until MAX_TAPS) {
+            val bulb = tapBulb[k]
+            if (bulb < 0) continue
+            val since = timeSec - tapAt[k] - abs(index - bulb) * TAP_RIPPLE_SEC
+            if (since < 0f || since > TAP_GLOW_SEC) continue
+            val glow = 1f - since / TAP_GLOW_SEC
+            val fade = 1f / (1f + abs(index - bulb) * 0.35f)
+            best = max(best, glow * fade)
+        }
+        return best
+    }
+
+    private fun anyTapGlowing(): Boolean {
+        for (k in 0 until MAX_TAPS) {
+            // The ripple takes longer to reach far bulbs; allow for a long string.
+            if (tapBulb[k] >= 0 && timeSec - tapAt[k] < TAP_GLOW_SEC + 40 * TAP_RIPPLE_SEC) return true
+        }
+        return false
     }
 
     /**
@@ -123,7 +238,7 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
      * @param navBar the bottom navbar's bounds, or null when no bar is on screen.
      * @param navKey identifies the screen the navbar belongs to; when it changes, the pile tumbles off.
      */
-    fun step(dtSec: Float, falling: Boolean, navBar: EffectsRect?, navKey: Any?) {
+    fun step(dtSec: Float, falling: Boolean, navBar: EffectsRect?, navKey: Any?, header: EffectsRect? = null) {
         val dt = dtSec.coerceIn(0f, MAX_STEP_SEC)
         timeSec += dt
         val snow = snow
@@ -132,6 +247,74 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         if (snow != null) stepFlakes(dt, falling, snow)
         settlePile(dt)
         stepChunks(dt)
+        stepFlurry(dt)
+        stepSleigh(dt, falling, header)
+        particles.step(dt, density, height) { x -> barSurfaceAt(x) }
+    }
+
+    private fun stepFlurry(dt: Float) {
+        if (flurryLeftSec <= 0f || width <= 0f) return
+        flurryLeftSec = max(0f, flurryLeftSec - dt)
+        // About 1.5 flakes per 10 dp of width each second: a real squall on a tablet.
+        flurryCarry += dt * FLURRY_PER_DP_SEC * width / density
+        val wind = (snow?.wind ?: 0.2f) * WIND_DP * 2.5f * density
+        while (flurryCarry >= 1f) {
+            flurryCarry -= 1f
+            val depth = random.nextFloat()
+            val r = (snow?.sizeDp ?: 3f) * (0.5f + 0.6f * depth) * density
+            particles.add(
+                EffectsParticles.Kind.FLURRY,
+                random.nextFloat() * width - wind * 0.5f,
+                -r - random.nextFloat() * 40f * density,
+                wind * (0.6f + 0.8f * random.nextFloat()),
+                (150f + 160f * depth) * density,
+                r,
+                60f
+            )
+        }
+    }
+
+    private fun stepSleigh(dt: Float, falling: Boolean, header: EffectsRect?) {
+        val sleigh = sleigh
+        if (sleigh == null || header == null || header.width <= 0f) {
+            sleighActive = false
+            return
+        }
+        if (!sleighActive) {
+            // Only counts down while the snow is running, so it never flies over a resting screen.
+            if (!falling) return
+            sleighWaitSec -= dt
+            if (sleighWaitSec > 0f) return
+            sleighActive = true
+            sleighProgress = 0f
+            sleighDirection = if (random.nextFloat() < 0.7f) 1f else -1f
+        }
+        sleighProgress += dt / SLEIGH_FLIGHT_SEC
+        if (sleighProgress >= 1f) {
+            sleighActive = false
+            sleighWaitSec = sleigh.everySec * (0.67f + 0.66f * random.nextFloat())
+            return
+        }
+        val margin = SLEIGH_MARGIN_DP * density
+        val t = if (sleighDirection > 0f) sleighProgress else 1f - sleighProgress
+        sleighX = header.left - margin + (header.width + 2f * margin) * t
+        // A gentle climb and dip across the header, with a little bob. Santa's hat stays below the
+        // header's top edge even on a short header.
+        val arc = header.top + header.height * (0.6f - 0.18f * sin(sleighProgress * PI_F))
+        sleighY = max(arc, header.top + SLEIGH_HEAD_ROOM_DP * density) + sin(timeSec * 5f) * 1.5f * density
+        trailCarry += dt * TRAIL_PER_SEC
+        while (trailCarry >= 1f) {
+            trailCarry -= 1f
+            particles.add(
+                EffectsParticles.Kind.TRAIL,
+                sleighX - sleighDirection * SLEIGH_TRAIL_OFFSET_DP * density + (random.nextFloat() - 0.5f) * 8f * density,
+                sleighY + (random.nextFloat() - 0.5f) * 8f * density,
+                -sleighDirection * (10f + random.nextFloat() * 15f) * density,
+                (random.nextFloat() - 0.5f) * 10f * density,
+                (1.4f + random.nextFloat() * 1.6f) * density,
+                0.9f + random.nextFloat() * 0.6f
+            )
+        }
     }
 
     // ------------------------------------------------------------------------------------------
@@ -442,6 +625,24 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
     companion object {
         private const val TAU = 6.2831855f
         private const val PI_F = 3.1415927f
+        const val MAX_PARTICLES = 320
+        const val MAX_BURST = 80
+        const val BURST_MIN_DP = 110f
+        const val BURST_RANGE_DP = 170f
+        const val FLURRY_PER_DP_SEC = 0.15f
+        const val MAX_TAPS = 4
+        const val TWINKLES_PER_TAP = 8
+        const val TAP_GLOW_SEC = 1.2f
+        const val TAP_RIPPLE_SEC = 0.08f
+        /** One flight across the header. */
+        const val SLEIGH_FLIGHT_SEC = 7f
+        /** The sleigh starts and ends this far off each side of the header (it's about 150 dp long). */
+        const val SLEIGH_MARGIN_DP = 170f
+        /** Sparkles come off the back of the sleigh, this far behind the point [sleighX] marks. */
+        const val SLEIGH_TRAIL_OFFSET_DP = 20f
+        const val TRAIL_PER_SEC = 28f
+        /** From the sleigh's middle up to the bobble on Santa's hat, plus a little air. */
+        const val SLEIGH_HEAD_ROOM_DP = 27f
         /** Longest step taken at once, so a hitch (or the first frame back) doesn't teleport flakes. */
         const val MAX_STEP_SEC = 0.05f
         const val BASE_FALL_DP = 35f

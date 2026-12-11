@@ -87,7 +87,9 @@ it back.
    since `background` matches the built-in theme's own already-valid white/black.
 
    **Animations (`effects`, optional).** Only when the request asks for them (seasonal themes,
-   snow, lights): add an `effects` object with any of `snow`, `stringLights`, `sparkles`. An
+   snow, lights): add an `effects` object with any of `snow`, `stringLights`, `sparkles`. Christmas
+   themes can also add `sleigh`, `countdown`, `finishBurst`, `tapLights` (needs `stringLights`)
+   and `shakeFlurry`. An
    empty object turns an effect on with defaults; every number is clamped by the app, and the
    validator doesn't check this block. See the `effects` section of `docs/THEME_GUIDE.md` for
    keys, defaults and limits, and `themes/generated/christmas-classic.json` for an example.

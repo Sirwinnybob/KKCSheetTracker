@@ -38,6 +38,37 @@ class ThemeEffectsWiringTest {
     }
 
     @Test
+    fun aFinishedSheetTellsTheEffectsOnlyWhenMarkedComplete() {
+        val viewer = source("ui/viewer/SheetViewerScreen.kt")
+        assertEquals("one hook, on the mark-complete path", 1, Regex("ThemeEffectsEvents\\.sheetCompleted\\(\\)").findAll(viewer).count())
+        val hook = viewer.indexOf("ThemeEffectsEvents.sheetCompleted()")
+        val mark = viewer.lastIndexOf("progressStore.markSheetComplete(", hook)
+        val unmark = viewer.lastIndexOf("progressStore.unmarkSheetComplete(", hook)
+        assertTrue("after marking complete, not after un-marking", mark in (unmark + 1) until hook)
+        assertTrue(source("ui/effects/ThemeEffectsOverlay.kt").contains("ThemeEffectsEvents.events.collect"))
+    }
+
+    @Test
+    fun theShakeSensorIsOnlyReadWhileSnowRuns() {
+        val overlay = source("ui/effects/ThemeEffectsOverlay.kt")
+        assertTrue(overlay.contains("if (shake != null && mode == ThemeEffectsMode.RUNNING) {"))
+        assertTrue(overlay.contains("onDispose { sensors?.unregisterListener(listener) }"))
+        assertEquals("one place registers the sensor", 1, Regex("registerListener\\(").findAll(overlay).count())
+    }
+
+    @Test
+    fun tapsAreWatchedNeverTaken() {
+        val overlay = source("ui/effects/ThemeEffectsOverlay.kt")
+        assertTrue(overlay.contains("awaitPointerEvent(PointerEventPass.Initial)"))
+        assertTrue("never consumes a touch", !overlay.contains(".consume()"))
+    }
+
+    @Test
+    fun theCountdownTagSitsInTheHeaderTitle() {
+        assertTrue(source("ui/components/KKCBrandedTitle.kt").contains("ChristmasCountdownTag(Modifier.padding(start = 10.dp))"))
+    }
+
+    @Test
     fun framesAreGatedByThePolicy() {
         val overlay = source("ui/effects/ThemeEffectsOverlay.kt")
         assertTrue(overlay.contains("while (ThemeEffectsPolicy.needsFrames(mode, sim.hasMotion))"))

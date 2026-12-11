@@ -52,7 +52,7 @@ default), except the three required palette colors, which make the whole file in
 | `frosted` | no | `backgroundAlpha`, `blurDp`. |
 | `shape` | no | `smallDp`, `mediumDp`, `largeDp` corner radii. |
 | `spacingScale` | no | Number, global spacing multiplier. |
-| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles` (see below). |
+| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles`, and the extras `sleigh`, `countdown`, `finishBurst`, `tapLights`, `shakeFlurry` (see below). |
 
 ### `status`
 
@@ -92,21 +92,33 @@ clamped, and a malformed effect is ignored without failing the theme.
 | | `twinkle` | true | Bulbs glow brighter and dimmer; false keeps them steady. |
 | `sparkles` | `count` | 20 | 0-60 small glinting stars. |
 | | `lightColor` / `darkColor` | `#78AADC` / `#FFFFFF` | |
+| `sleigh` | `everySec` | 90 | 20-1800. Santa's sleigh and reindeer fly across the header about this often while snow is falling, with a gold sparkle trail. The first flight comes sooner. |
+| `countdown` | `fromDay` | 1 | 1-24. A tag beside the header title from this day of December: "12 sleeps till Christmas", then "Merry Christmas!" on the 25th. Hidden the rest of the year. On its own it starts no animation. |
+| `finishBurst` | `flakes` | 36 | 1-80. Marking a sheet complete throws up a puff of snow where you tapped. |
+| `tapLights` | `sound` | true | Tapping a bulb makes it flash, the flash runs down the string, and it twinkles; `sound` plays a short sleigh bell. Needs `stringLights`. |
+| `shakeFlurry` | `seconds` | 4 | 1-10. Shaking the tablet sets off a short, heavy flurry. The motion sensor is only read while snow is running. |
 
 ```json
 "effects": {
   "snow": { "amount": 0.55, "wind": 0.35 },
-  "stringLights": { "colors": ["#E53935", "#43A047", "#FFC107"] }
+  "stringLights": { "colors": ["#E53935", "#43A047", "#FFC107"] },
+  "sleigh": {},
+  "countdown": {},
+  "finishBurst": {},
+  "tapLights": { "sound": true },
+  "shakeFlurry": {}
 }
 ```
 
-When they run: effects never take touches and never sit under status colors' meaning. They are
+When they run: effects never block touches (a tap still reaches the button under it; tap-a-light
+only watches where it landed) and never sit under status colors' meaning. They are
 off when the tablet's Settings > Look and feel > Theme animations switch is off, when Low-end mode
 turns animations off, while the screen is dimmed for idle, and while a 3D pane is on screen. Frames
 are capped at 60 fps. After 2 minutes without a touch the snow stops (flakes in the air finish
 falling, then nothing redraws) and it starts again on the next tap. The CPU spike monitor doesn't
-log effect frames as idle redrawing; sustained high CPU is still logged. String lights and the
-navbar pile appear in portrait only (landscape has a side header and a nav rail).
+log effect frames as idle redrawing; sustained high CPU is still logged. String lights, the sleigh and the
+navbar pile appear in portrait only (landscape has a side header and a nav rail). Bursts,
+flurries, the sleigh and tapped lights follow the same switches, cap and idle stop.
 
 Code: `ui/theme/KKCThemeEffects.kt` (tokens), `ui/effects/` (policy, simulation, overlay).
 

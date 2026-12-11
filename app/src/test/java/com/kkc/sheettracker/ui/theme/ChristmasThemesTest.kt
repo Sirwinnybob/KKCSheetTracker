@@ -73,6 +73,19 @@ class ChristmasThemesTest {
     }
 
     @Test
+    fun everyChristmasThemeHasTheExtras() {
+        val effects = loadCatalog().themes.filter { it.id in themeIds }.associate { it.id to it.tokens.effects }
+        assertEquals(themeIds.keys, effects.keys)
+        effects.forEach { (id, e) ->
+            assertNotNull("$id: Santa flies by", e.sleigh)
+            assertNotNull("$id: counts the sleeps", e.countdown)
+            assertNotNull("$id: a finished sheet gets a burst of snow", e.finishBurst)
+            assertNotNull("$id: shake for a flurry", e.shakeFlurry)
+            assertEquals("$id: lights can be tapped exactly where there are lights", e.stringLights != null, e.tapLights != null)
+        }
+    }
+
+    @Test
     fun eachThemeHasItsOwnTouch() {
         val effects = loadCatalog().themes.associate { it.id to it.tokens.effects }
         assertNotNull(effects.getValue("christmas-classic").stringLights)

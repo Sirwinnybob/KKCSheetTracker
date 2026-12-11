@@ -15,9 +15,17 @@ import androidx.compose.ui.graphics.Color
 data class KKCThemeEffects(
     val snow: KKCSnowEffect? = null,
     val stringLights: KKCStringLightsEffect? = null,
-    val sparkles: KKCSparklesEffect? = null
+    val sparkles: KKCSparklesEffect? = null,
+    val sleigh: KKCSleighEffect? = null,
+    val countdown: KKCCountdownEffect? = null,
+    val finishBurst: KKCFinishBurstEffect? = null,
+    val tapLights: KKCTapLightsEffect? = null,
+    val shakeFlurry: KKCShakeFlurryEffect? = null
 ) {
-    val isEmpty: Boolean get() = snow == null && stringLights == null && sparkles == null
+    /** True when nothing animates. The countdown tag is static text, so it doesn't count. */
+    val isEmpty: Boolean
+        get() = snow == null && stringLights == null && sparkles == null && sleigh == null &&
+            finishBurst == null && tapLights == null && shakeFlurry == null
 
     companion object {
         val None = KKCThemeEffects()
@@ -85,6 +93,38 @@ data class KKCSparklesEffect(
     val darkColor: Color = Color.White
 )
 
+/**
+ * Santa's sleigh and reindeer fly across the top header now and then, leaving a short trail of
+ * sparkles. Only while the snow is running (never while idle-stopped).
+ *
+ * @param everySec about how often a flight starts, in seconds (each gap varies by up to a third).
+ */
+@Immutable
+data class KKCSleighEffect(val everySec: Float = 90f)
+
+/**
+ * A small tag beside the header badge counting down to Christmas: "12 sleeps till Christmas"
+ * from [fromDay] December through the 24th, "Merry Christmas!" on the 25th, hidden otherwise.
+ * Static text, so it shows even when the animations are switched off.
+ */
+@Immutable
+data class KKCCountdownEffect(val fromDay: Int = 1)
+
+/** A puff of snow bursts up from where the sheet was marked complete. */
+@Immutable
+data class KKCFinishBurstEffect(val flakes: Int = 36)
+
+/**
+ * Tapping a bulb on the string lights makes it flash and twinkle down the string, with a sleigh
+ * bell jingle when [sound] is on. Needs `stringLights`. The tap still reaches whatever is under it.
+ */
+@Immutable
+data class KKCTapLightsEffect(val sound: Boolean = true)
+
+/** Shaking the tablet sets off a short, heavy flurry. The motion sensor is only read while snow runs. */
+@Immutable
+data class KKCShakeFlurryEffect(val seconds: Float = 4f)
+
 /** Limits the parser clamps to, so a typo in a synced theme can't make a tablet crawl. */
 object KKCThemeEffectLimits {
     const val MAX_SNOW_AMOUNT = 1f
@@ -97,4 +137,9 @@ object KKCThemeEffectLimits {
     const val MAX_LIGHT_SPACING_DP = 120f
     const val MAX_LIGHT_COLORS = 12
     const val MAX_SPARKLES = 60
+    const val MIN_SLEIGH_EVERY_SEC = 20f
+    const val MAX_SLEIGH_EVERY_SEC = 1800f
+    const val MAX_BURST_FLAKES = 80
+    const val MIN_FLURRY_SEC = 1f
+    const val MAX_FLURRY_SEC = 10f
 }

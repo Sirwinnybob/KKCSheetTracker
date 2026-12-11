@@ -24,6 +24,10 @@
   "boldMode": true,
   "effects": {
     "snow": { "amount": 0.95, "speed": 0.8, "wind": 0.15, "sizeDp": 3.6, "lightColor": "#8FB4DE", "maxPileDp": 14 },
-    "sparkles": { "count": 26, "lightColor": "#5AAEE0", "darkColor": "#CFEBFF" }
+    "sparkles": { "count": 26, "lightColor": "#5AAEE0", "darkColor": "#CFEBFF" },
+    "sleigh": { "everySec": 120 },
+    "countdown": {},
+    "finishBurst": {},
+    "shakeFlurry": {}
   }
 }

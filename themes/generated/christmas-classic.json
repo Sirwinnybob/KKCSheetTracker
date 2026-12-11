@@ -28,6 +28,11 @@
       "colors": ["#E53935", "#43A047", "#FFC107", "#1E88E5", "#FFFFFF"],
       "spacingDp": 40,
       "twinkle": true
-    }
+    },
+    "sleigh": { "everySec": 90 },
+    "countdown": {},
+    "finishBurst": {},
+    "tapLights": { "sound": true },
+    "shakeFlurry": {}
   }
 }

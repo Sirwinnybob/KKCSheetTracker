@@ -33,6 +33,7 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import com.kkc.sheettracker.R
+import com.kkc.sheettracker.ui.effects.ChristmasCountdownTag
 import com.kkc.sheettracker.ui.theme.KKCThemeHeaderTokens
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
@@ -83,6 +84,9 @@ fun KKCBrandedTitle(modifier: Modifier = Modifier) {
     }
     Row(modifier = modifier.kkcTopBarItem("branded-title"), verticalAlignment = Alignment.CenterVertically) {
         BrandedTitleParts(kind = kind, logoHeight = 34.dp, badgeHeight = 28.dp, gap = { Spacer(Modifier.width(12.dp)) })
+        // Christmas themes: "12 sleeps till Christmas" beside the badge (portrait only; the
+        // landscape strip has no room). Draws nothing unless the theme asks and it's the season.
+        ChristmasCountdownTag(Modifier.padding(start = 10.dp))
     }
 }
 

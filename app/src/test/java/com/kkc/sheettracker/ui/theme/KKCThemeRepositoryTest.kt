@@ -596,6 +596,57 @@ class KKCThemeRepositoryTest {
     }
 
     @Test
+    fun christmasExtrasAreReadAndClamped() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(
+            baseDir, "xmas.json",
+            validThemeJson(
+                id = "xmas",
+                extra = """,
+                  "effects": {
+                    "stringLights": {},
+                    "sleigh": { "everySec": 5 },
+                    "countdown": { "fromDay": 40 },
+                    "finishBurst": { "flakes": 5000 },
+                    "tapLights": { "sound": false },
+                    "shakeFlurry": { "seconds": 60 }
+                  }"""
+            )
+        )
+        writeTheme(
+            baseDir, "xmas2.json",
+            validThemeJson(id = "xmas2", extra = ""","effects":{"sleigh":{},"countdown":{},"finishBurst":{},"tapLights":{},"shakeFlurry":{}}""")
+        )
+
+        val catalog = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+        val clamped = catalog.themes.first { it.id == "xmas" }.tokens.effects
+        assertEquals(KKCThemeEffectLimits.MIN_SLEIGH_EVERY_SEC, clamped.sleigh!!.everySec, 0.0001f)
+        assertEquals(24, clamped.countdown!!.fromDay)
+        assertEquals(KKCThemeEffectLimits.MAX_BURST_FLAKES, clamped.finishBurst!!.flakes)
+        assertFalse(clamped.tapLights!!.sound)
+        assertEquals(KKCThemeEffectLimits.MAX_FLURRY_SEC, clamped.shakeFlurry!!.seconds, 0.0001f)
+
+        val defaults = catalog.themes.first { it.id == "xmas2" }.tokens.effects
+        assertEquals(KKCSleighEffect(), defaults.sleigh)
+        assertEquals(KKCCountdownEffect(), defaults.countdown)
+        assertEquals(KKCFinishBurstEffect(), defaults.finishBurst)
+        assertEquals(KKCShakeFlurryEffect(), defaults.shakeFlurry)
+        assertEquals("tap-a-light needs lights to tap", null, defaults.tapLights)
+    }
+
+    @Test
+    fun aCountdownAloneStartsNoAnimation() {
+        val baseDir = temp.newFolder("Ready Jobs")
+        writeTheme(baseDir, "xmas.json", validThemeJson(id = "xmas", extra = ""","effects":{"countdown":{}}"""))
+
+        val effects = KKCThemeRepository(baseDir, FakeThemePreferences()).loadCatalog()
+            .themes.first { it.id == "xmas" }.tokens.effects
+
+        assertNotNull(effects.countdown)
+        assertTrue("no frame loop or overlay for a static tag", effects.isEmpty)
+    }
+
+    @Test
     fun outOfRangeEffectNumbersAreClampedSoATypoCannotSlowEveryTablet() {
         val baseDir = temp.newFolder("Ready Jobs")
         writeTheme(
