@@ -7,13 +7,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** A rectangle in the overlay's pixel space (window root coordinates). Pure data, JVM-testable. */
 data class EffectsRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width: Float get() = right - left
+    val height: Float get() = bottom - top
 }
 
-/** A clump of piled snow knocked off the navbar, falling under gravity until it leaves the screen. */
+/** A clump of piled snow knocked or slid off the navbar, falling under gravity until it leaves the screen. */
 class SnowChunk(var x: Float, var y: Float, var vx: Float, var vy: Float, val radius: Float)
 
 /**
@@ -52,12 +54,24 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
     private var flakePhase = FloatArray(0)
 
     // ---- navbar pile ----
-    /** Height of the pile in each bin, pixels; bins run left to right across [pileRect]. */
+    /** Depth of snow in each bin, pixels, measured up from the bar's top edge in that bin. */
     var pile = FloatArray(0)
+        private set
+    /**
+     * How far the bar's top edge sits below [pileRect]'s top in each bin: 0 along the flat top,
+     * growing over the rounded ends. The snow rests on this curve and slides off it.
+     */
+    var pileBase = FloatArray(0)
         private set
     var pileRect: EffectsRect? = null
         private set
     private var pileKey: Any? = null
+    /** Snow (pixels²) that has slid past each end of the bar but not yet dropped as a clump. */
+    private var shedLeft = 0f
+    private var shedRight = 0f
+    /** True while snow on the bar is still sliding toward a stable shape. */
+    var pileSettling = false
+        private set
     val chunks = ArrayList<SnowChunk>()
 
     // ---- sparkles ----
@@ -69,8 +83,8 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
     var timeSec = 0f
         private set
 
-    /** True while anything still moves: an active flake or a falling chunk. */
-    val hasMotion: Boolean get() = chunks.isNotEmpty() || flakeActive.any { it }
+    /** True while anything still moves: an active flake, a falling chunk or sliding snow. */
+    val hasMotion: Boolean get() = pileSettling || chunks.isNotEmpty() || flakeActive.any { it }
 
     fun configure(snow: KKCSnowEffect?, sparkleCount: Int, widthPx: Float, heightPx: Float, density: Float) {
         val sizeChanged = widthPx != width || heightPx != height || density != this.density
@@ -108,6 +122,7 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         val snow = snow
         updatePileOwner(navBar, navKey)
         if (snow != null) stepFlakes(dt, falling, snow)
+        settlePile(dt)
         stepChunks(dt)
     }
 
@@ -159,7 +174,7 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
             flakeBaseX[i] = wrapX(flakeBaseX[i] + flakeDrift[i] * dt)
             flakeX[i] = wrapX(flakeBaseX[i] + sin(timeSec * flakeSwayFreq[i] * TAU + flakePhase[i]) * flakeSwayAmp[i])
 
-            if (bar != null && landsOnPile(i, prevY, bar, snow)) {
+            if (bar != null && landsOnPile(i, prevY, bar)) {
                 if (falling) respawn(i, aboveScreen = true) else flakeActive[i] = false
                 continue
             }
@@ -182,56 +197,147 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
 
     private fun clearPile() {
         pile = FloatArray(0)
+        pileBase = FloatArray(0)
         pileRect = null
         pileKey = null
+        shedLeft = 0f
+        shedRight = 0f
+        pileSettling = false
     }
 
-    /** Height of the pile surface above the bar's top edge at [x]; 0 outside the bar. */
+    /** Depth of snow at [x]; 0 outside the bar. */
     fun pileHeightAt(x: Float): Float {
-        val rect = pileRect ?: return 0f
-        if (pile.isEmpty() || x < rect.left || x > rect.right) return 0f
-        val bin = ((x - rect.left) / binWidth()).toInt().coerceIn(0, pile.size - 1)
-        return pile[bin]
+        val b = binAt(x) ?: return 0f
+        return pile[b]
     }
 
-    fun binWidth(): Float = PILE_BIN_DP * density
+    private fun binAt(x: Float): Int? {
+        val rect = pileRect ?: return null
+        if (pile.isEmpty() || x < rect.left || x > rect.right) return null
+        return ((x - rect.left) / binWidth()).toInt().coerceIn(0, pile.size - 1)
+    }
 
-    private fun landsOnPile(i: Int, prevY: Float, bar: EffectsRect, snow: KKCSnowEffect): Boolean {
-        val x = flakeX[i]
-        if (x < bar.left || x > bar.right) return false
+    /** Width of one pile bin: the bar's width split evenly into bins about [PILE_BIN_DP] wide. */
+    fun binWidth(): Float {
+        val rect = pileRect ?: return PILE_BIN_DP * density
+        return if (pile.isEmpty()) PILE_BIN_DP * density else rect.width / pile.size
+    }
+
+    /**
+     * How far below [bar]'s top the bar's own top edge is at [x]: 0 on the flat middle, then
+     * following the rounded ends (a quarter circle of [NAVBAR_CORNER_DP], clamped to half the bar's
+     * height, matching the bar's RoundedCornerShape).
+     */
+    fun barDrop(x: Float, bar: EffectsRect): Float {
+        val r = min(NAVBAR_CORNER_DP * density, bar.height / 2f).coerceAtLeast(0f)
+        val fromEdge = min(x - bar.left, bar.right - x).coerceAtLeast(0f)
+        if (r <= 0f || fromEdge >= r) return 0f
+        val d = r - fromEdge
+        return r - sqrt(max(0f, r * r - d * d))
+    }
+
+    private fun landsOnPile(i: Int, prevY: Float, bar: EffectsRect): Boolean {
+        val b = binAt(flakeX[i]) ?: return false
         // Far flakes read as falling behind the bar: only the nearer two thirds settle on it.
         if (flakeDepth[i] < 0.33f) return false
-        val surface = bar.top - pileHeightAt(x)
+        val surface = bar.top + pileBase[b] - pile[b]
         val bottomNow = flakeY[i] + flakeRadius[i]
         val bottomBefore = prevY + flakeRadius[i]
         if (bottomBefore > surface || bottomNow < surface) return false
-        deposit(x, flakeRadius[i], bar, snow)
+        deposit(b, flakeRadius[i])
         return true
     }
 
-    private fun deposit(x: Float, radius: Float, bar: EffectsRect, snow: KKCSnowEffect) {
-        if (pile.isEmpty()) return
-        val bw = binWidth()
-        val center = (x - bar.left) / bw
-        val spread = max(1f, radius * 2.2f / bw)
+    /**
+     * One flake's worth of snow: a little packed snow (much less than the flake looks), as a small
+     * soft mound centred on the bin it hit. Build-up is slow on purpose: a light dusting after a
+     * minute or two, a full drift only after several minutes of steady snow.
+     */
+    private fun deposit(bin: Int, radius: Float) {
+        val snow = snow ?: return
         val maxPile = snow.maxPileDp.coerceIn(0f, KKCThemeEffectLimits.MAX_PILE_DP) * density
-        val volume = radius * DEPOSIT_PER_RADIUS
-        val from = (center - spread).toInt().coerceAtLeast(0)
-        val to = (center + spread).roundToInt().coerceAtMost(pile.size - 1)
-        for (b in from..to) {
-            val weight = 1f - abs(b + 0.5f - center) / (spread + 0.5f)
-            if (weight <= 0f) continue
-            val cap = maxPile * edgeEnvelope(bar.left + (b + 0.5f) * bw, bar)
-            pile[b] = min(cap, pile[b] + volume * weight / spread)
+        val depth = DEPOSIT_AREA_PER_R2 * radius * radius / binWidth()
+        for (k in -1..1) {
+            val b = bin + k
+            if (b < 0 || b >= pile.size) continue
+            val share = if (k == 0) 0.5f else 0.25f
+            pile[b] = min(maxPile, pile[b] + depth * share)
         }
+        pileSettling = true
     }
 
-    /** 0 at the bar's rounded ends rising to 1 inside them, so the pile tapers over the corners. */
-    fun edgeEnvelope(x: Float, bar: EffectsRect): Float {
-        val corner = NAVBAR_CORNER_DP * density
-        val fromEdge = min(x - bar.left, bar.right - x)
-        val t = (fromEdge / corner).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
+    /**
+     * Lets the snow slide into a natural shape: wherever the snow surface between two bins is
+     * steeper than [REPOSE_SLOPE] (the flat top, or the bar curving away at its rounded ends),
+     * some of the higher bin's snow slides into the lower one. Snow in the outermost bins slides off
+     * the ends and gathers until it is enough to drop as a small clump.
+     *
+     * Stops (and [pileSettling] turns false) once nothing is steeper than the slope allows, so a
+     * resting scene holds still.
+     */
+    private fun settlePile(dt: Float) {
+        val rect = pileRect
+        if (rect == null || pile.isEmpty() || dt <= 0f) {
+            pileSettling = false
+            return
+        }
+        val bw = binWidth()
+        val frac = min(0.5f, SETTLE_PER_SEC * dt)
+        val limit = REPOSE_SLOPE * bw
+        val eps = SETTLE_EPS_DP * density
+        var moved = false
+        for (b in 0 until pile.size - 1) {
+            // Positive when bin b's snow surface is higher than bin b+1's (y grows downward).
+            val leftHigher = (pileBase[b + 1] - pile[b + 1]) - (pileBase[b] - pile[b])
+            if (leftHigher > limit + eps && pile[b] > 0f) {
+                val m = min(pile[b], (leftHigher - limit) * 0.5f * frac)
+                pile[b] -= m
+                pile[b + 1] += m
+                moved = true
+            } else if (-leftHigher > limit + eps && pile[b + 1] > 0f) {
+                val m = min(pile[b + 1], (-leftHigher - limit) * 0.5f * frac)
+                pile[b + 1] -= m
+                pile[b] += m
+                moved = true
+            }
+        }
+        // Past each end the bar falls away, so snow in the end bins always slides off.
+        val last = pile.size - 1
+        if (pile[0] > eps) {
+            val m = pile[0] * frac
+            pile[0] -= m
+            shedLeft += m * bw
+            moved = true
+        }
+        if (pile[last] > eps) {
+            val m = pile[last] * frac
+            pile[last] -= m
+            shedRight += m * bw
+            moved = true
+        }
+        val clumpArea = SHED_CLUMP_AREA_DP2 * density * density
+        if (shedLeft >= clumpArea) {
+            dropShedClump(rect, shedLeft, outward = -1f)
+            shedLeft = 0f
+        }
+        if (shedRight >= clumpArea) {
+            dropShedClump(rect, shedRight, outward = 1f)
+            shedRight = 0f
+        }
+        pileSettling = moved
+    }
+
+    private fun dropShedClump(rect: EffectsRect, area: Float, outward: Float) {
+        val radius = max(1.2f * density, sqrt(area / PI_F))
+        val r = min(NAVBAR_CORNER_DP * density, rect.height / 2f)
+        val edgeX = if (outward < 0f) rect.left else rect.right
+        chunks += SnowChunk(
+            x = edgeX + outward * radius * 0.5f,
+            y = rect.top + r * 0.6f,
+            vx = outward * (SHED_SIDE_MIN_DP + random.nextFloat() * SHED_SIDE_RANGE_DP) * density,
+            vy = random.nextFloat() * SHED_DROP_DP * density,
+            radius = radius
+        )
     }
 
     private fun updatePileOwner(navBar: EffectsRect?, navKey: Any?) {
@@ -249,7 +355,10 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
         if (pileRect == null) {
             pileRect = navBar
             pileKey = navKey
-            pile = FloatArray(max(1, (navBar.width / binWidth()).roundToInt()))
+            val bins = max(1, (navBar.width / (PILE_BIN_DP * density)).roundToInt())
+            pile = FloatArray(bins)
+            val bw = navBar.width / bins
+            pileBase = FloatArray(bins) { barDrop(navBar.left + (it + 0.5f) * bw, navBar) }
         } else {
             // Same screen, same size: follow sub-tolerance nudges without dropping the snow.
             pileRect = navBar
@@ -271,7 +380,7 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
                     val x = rect.left + (b + (end - b) / 2f) * bw
                     chunks += SnowChunk(
                         x = x,
-                        y = rect.top - tallest * 0.5f,
+                        y = rect.top + pileBase[b] - tallest * 0.5f,
                         vx = (random.nextFloat() * 2f - 1f) * CHUNK_SIDE_DP * density,
                         vy = -(CHUNK_POP_MIN_DP + random.nextFloat() * CHUNK_POP_RANGE_DP) * density,
                         radius = max(tallest * 0.6f, 1.5f * density)
@@ -298,14 +407,28 @@ class ThemeEffectsSimulation(seed: Long = 7L) {
 
     companion object {
         private const val TAU = 6.2831855f
+        private const val PI_F = 3.1415927f
         /** Longest step taken at once, so a hitch (or the first frame back) doesn't teleport flakes. */
         const val MAX_STEP_SEC = 0.05f
         const val BASE_FALL_DP = 35f
         const val NEAR_EXTRA_FALL_DP = 45f
         const val WIND_DP = 30f
         const val RESPAWN_PER_SEC = 0.5f
-        const val PILE_BIN_DP = 4f
-        const val DEPOSIT_PER_RADIUS = 0.9f
+        const val PILE_BIN_DP = 3f
+        /** Packed snow one landing flake leaves, in pixels² per pixel² of flake radius. */
+        const val DEPOSIT_AREA_PER_R2 = 0.8f
+        /** Steepest slope (rise over run) the piled snow holds before it slides. */
+        const val REPOSE_SLOPE = 0.4f
+        /** How quickly snow steeper than [REPOSE_SLOPE] slides, as a share per second. */
+        const val SETTLE_PER_SEC = 6f
+        /** Slope differences below this many dp are ignored, so settling comes to a full stop. */
+        const val SETTLE_EPS_DP = 0.03f
+        /** Snow (dp²) that slides off one end before it drops as a clump. */
+        const val SHED_CLUMP_AREA_DP2 = 7f
+        const val SHED_SIDE_MIN_DP = 12f
+        const val SHED_SIDE_RANGE_DP = 18f
+        const val SHED_DROP_DP = 20f
+        /** The bar's corner radius in AppScaffold's MorphingNavBar (RoundedCornerShape(20.dp)). */
         const val NAVBAR_CORNER_DP = 20f
         const val MOVE_TOLERANCE_DP = 2f
         const val CHUNK_BINS = 3

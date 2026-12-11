@@ -85,7 +85,7 @@ clamped, and a malformed effect is ignored without failing the theme.
 | | `wind` | 0.2 | -1 to 1, sideways drift (positive blows right). |
 | | `sizeDp` | 3 | 1-8, radius of the nearest flakes. |
 | | `lightColor` / `darkColor` | `#A0BADA` / `#FFFFFF` | Flake color in light / dark mode (white vanishes on white). |
-| | `pileOnNavBar` | true | Snow builds up on the bottom navbar and tumbles off when the screen changes. |
+| | `pileOnNavBar` | true | Snow slowly builds up on the bottom navbar, slides off its rounded ends, and tumbles off when the screen changes. |
 | | `maxPileDp` | 10 | 0-18, tallest the navbar pile grows. |
 | `stringLights` | `colors` | red, green, gold, blue, white | Up to 12 bulb colors, used in order. |
 | | `spacingDp` | 38 | 20-120, distance between bulbs hanging from the header's bottom edge. |

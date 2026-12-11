@@ -173,32 +173,60 @@ private fun DrawScope.drawFlakes(sim: ThemeEffectsSimulation, color: Color) {
     }
 }
 
-/** The pile is drawn white with a soft outline so it reads on both the frosted bar and the page. */
+/**
+ * The pile is drawn white with a soft outline so it reads on both the frosted bar and the page. It
+ * sits on the bar's own top edge, curving down over the rounded ends, and only the snow's top
+ * surface gets the outline, so bare stretches of the bar show no line.
+ */
 private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, snowColor: Color) {
     val fill = Color.White.copy(alpha = if (darkTheme) 0.96f else 1f)
     val edge = if (darkTheme) Color(0x33000000) else snowColor.copy(alpha = 0.9f)
     val rect = sim.pileRect
     val pile = sim.pile
-    if (rect != null && pile.isNotEmpty() && pile.any { it > 0.4f }) {
+    val base = sim.pileBase
+    val visible = PILE_VISIBLE_DP * density
+    if (rect != null && pile.isNotEmpty() && base.size == pile.size && pile.any { it > visible }) {
         val bw = sim.binWidth()
-        val path = Path().apply {
-            moveTo(rect.left, rect.top + 1f)
-            var prevX = rect.left
-            var prevY = rect.top
+        fun xOf(b: Int) = rect.left + (b + 0.5f) * bw
+        fun topOf(b: Int) = rect.top + base[b] - pile[b]
+        // Fill: along the snow's surface left to right, then back along the bar's edge.
+        val body = Path().apply {
+            moveTo(xOf(0), rect.top + base[0])
+            var prevX = xOf(0)
+            var prevY = rect.top + base[0]
             for (b in pile.indices) {
-                val x = min(rect.right, rect.left + (b + 0.5f) * bw)
-                val y = rect.top - pile[b]
+                val x = xOf(b)
+                val y = topOf(b)
                 // Smooth the steps between bins into soft mounds.
                 quadraticTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
                 prevX = x
                 prevY = y
             }
-            quadraticTo(prevX, prevY, rect.right, rect.top)
-            lineTo(rect.right, rect.top + 1f)
+            lineTo(xOf(pile.size - 1), rect.top + base[pile.size - 1])
+            for (b in pile.indices.reversed()) lineTo(xOf(b), rect.top + base[b] + 1f)
             close()
         }
-        drawPath(path, fill)
-        drawPath(path, edge, style = Stroke(width = 1.2f * density))
+        drawPath(body, fill)
+        // Outline: only where there is snow to outline.
+        // Same midpoint curve as the fill, so the line sits exactly on the snow's edge.
+        val outline = Path()
+        var drawing = false
+        for (b in 1 until pile.size) {
+            val px = xOf(b - 1)
+            val py = topOf(b - 1)
+            if (pile[b] > visible || pile[b - 1] > visible) {
+                if (!drawing) {
+                    // Start where the fill's curve enters bin b-1: the midpoint from the bin before it.
+                    if (b >= 2) outline.moveTo((xOf(b - 2) + px) / 2f, (topOf(b - 2) + py) / 2f)
+                    else outline.moveTo(px, py)
+                }
+                outline.quadraticTo(px, py, (px + xOf(b)) / 2f, (py + topOf(b)) / 2f)
+                drawing = true
+            } else {
+                drawing = false
+            }
+        }
+        drawPath(outline, edge, style = Stroke(width = 1.2f * density))
     }
     for (c in sim.chunks) {
         drawCircle(fill, c.radius, Offset(c.x, c.y))
@@ -301,6 +329,8 @@ private fun lerpToWhite(c: Color, t: Float): Color = Color(
 )
 
 private const val TAU = 6.2831855f
+/** Snow thinner than this isn't drawn, so a bare bar shows no white line. */
+private const val PILE_VISIBLE_DP = 0.3f
 private const val BULBS_PER_SWAG = 3f
 private const val SAG_DP = 10f
 private const val SPARKLE_RATE = 0.35f

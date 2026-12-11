@@ -39,11 +39,81 @@ class ThemeEffectsSimulationTest {
         val s = sim()
         s.run(seconds = 120f)
         val pile = s.pile
-        assertTrue("snow piled up", pile.max() > 3f)
-        assertTrue("never taller than maxPileDp", pile.max() <= heavySnow.maxPileDp + 0.001f)
-        // The rounded ends taper: the outermost bins stay lower than the middle.
-        assertTrue(pile.first() < pile[pile.size / 2])
-        assertTrue(pile.last() < pile[pile.size / 2])
+        val middle = pile.copyOfRange(pile.size / 4, pile.size * 3 / 4)
+        assertTrue("snow piled up", middle.average() > 3f)
+        assertTrue("never deeper than maxPileDp on the flat top", middle.max() <= heavySnow.maxPileDp + 0.001f)
+        // Snow can't stay on the rounded ends: the outermost bins stay lower than the middle.
+        assertTrue(pile.first() < middle.average())
+        assertTrue(pile.last() < middle.average())
+    }
+
+    @Test
+    fun snowBuildsUpSlowlyNotInAFewSeconds() {
+        // The theme snow most themes use, on a 10" tablet.
+        val s = ThemeEffectsSimulation(seed = 42L).apply {
+            configure(KKCSnowEffect(amount = 0.55f, sizeDp = 3.2f), 0, width, height, density = 1f)
+        }
+        s.run(seconds = 20f)
+        val middle = s.pile.copyOfRange(s.pile.size / 4, s.pile.size * 3 / 4)
+        assertTrue("only a dusting after 20 seconds, was ${middle.average()}", middle.average() < 0.5f)
+        s.run(seconds = 280f)
+        val later = s.pile.copyOfRange(s.pile.size / 4, s.pile.size * 3 / 4)
+        assertTrue("a real drift after five minutes, was ${later.average()}", later.average() > 2f)
+        assertTrue("still not full after five minutes", later.average() < 8f)
+    }
+
+    @Test
+    fun theBarEdgeCurvesDownOverItsRoundedEnds() {
+        val s = sim()
+        s.run(seconds = 1f)
+        assertEquals(0f, s.barDrop(400f, bar), 0f)
+        assertEquals(0f, s.barDrop(bar.left + 20f, bar), 0.001f)
+        // Right at the end, the bar's edge is a full corner radius below its top.
+        assertEquals(20f, s.barDrop(bar.left, bar), 0.001f)
+        assertTrue(s.barDrop(bar.left + 5f, bar) > s.barDrop(bar.left + 10f, bar))
+        // A short bar is a pill: the radius is clamped to half its height, like RoundedCornerShape.
+        val short = bar.copy(bottom = bar.top + 24f)
+        assertEquals(12f, s.barDrop(short.right, short), 0.001f)
+        // The pile rests on that curve.
+        assertEquals(s.pile.size, s.pileBase.size)
+        assertTrue(s.pileBase.first() > 5f)
+        assertEquals(0f, s.pileBase[s.pileBase.size / 2], 0f)
+    }
+
+    @Test
+    fun snowSlidesOffTheRoundedEndsAsSmallClumps() {
+        val s = sim()
+        var leftClumps = 0
+        var rightClumps = 0
+        var t = 0f
+        while (t < 120f) {
+            val before = s.chunks.size
+            s.step(0.05f, falling = true, navBar = bar, navKey = "dashboard")
+            for (c in s.chunks.drop(before)) {
+                assertTrue("a slid-off clump is small", c.radius < 6f)
+                if (c.x <= bar.left && c.vx < 0f) leftClumps++
+                if (c.x >= bar.right && c.vx > 0f) rightClumps++
+            }
+            t += 0.05f
+        }
+        assertTrue("snow fell off the left end ($leftClumps)", leftClumps > 0)
+        assertTrue("snow fell off the right end ($rightClumps)", rightClumps > 0)
+    }
+
+    @Test
+    fun pileSettlesIntoASoftShapeAndThenHoldsStill() {
+        val s = sim()
+        s.run(seconds = 90f)
+        s.run(seconds = 60f, falling = false)
+        assertFalse("settling comes to a full stop", s.pileSettling)
+        val bw = s.binWidth()
+        for (b in 0 until s.pile.size - 1) {
+            val rise = (s.pileBase[b + 1] - s.pile[b + 1]) - (s.pileBase[b] - s.pile[b])
+            // Where there's snow to slide, no step is steeper than the snow can hold.
+            if (s.pile[b] > 0.05f && s.pile[b + 1] > 0.05f) {
+                assertTrue("bin $b too steep: $rise", kotlin.math.abs(rise) <= ThemeEffectsSimulation.REPOSE_SLOPE * bw + 0.2f)
+            }
+        }
     }
 
     @Test

@@ -33,8 +33,8 @@ data class KKCThemeEffects(
  * @param sizeDp radius of the nearest, largest flakes.
  * @param lightColor flake color on light backgrounds (white would vanish on white).
  * @param darkColor flake color on dark backgrounds.
- * @param pileOnNavBar flakes that land on the bottom navbar build up along its top edge; the pile
- *   tumbles off when the screen changes.
+ * @param pileOnNavBar flakes that land on the bottom navbar slowly build up along its top edge,
+ *   slide off its rounded ends, and the pile tumbles off when the screen changes.
  * @param maxPileDp tallest the navbar pile grows.
  */
 @Immutable
