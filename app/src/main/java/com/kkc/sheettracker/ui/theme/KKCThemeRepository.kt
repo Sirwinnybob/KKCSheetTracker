@@ -178,6 +178,7 @@ class KKCThemeRepository(
             val headerObj = root.getAsJsonObject("header")
             val frostedObj = root.getAsJsonObject("frosted")
             val shapeObj = root.getAsJsonObject("shape")
+            val effects = effectsTokens(obj(root, "effects"))
             KKCThemeDefinition(
                 id = id,
                 name = name,
@@ -205,11 +206,99 @@ class KKCThemeRepository(
                         largeDp = float(shapeObj, "largeDp") ?: BuiltInKKCThemeTokens.shape.largeDp
                     ),
                     spacingScale = float(root, "spacingScale") ?: BuiltInKKCThemeTokens.spacingScale,
-                    boldMode = boldMode
+                    boldMode = boldMode,
+                    effects = effects
                 )
             )
         }
     }
+
+    /**
+     * Reads the optional `effects` object. Each effect is on when its key holds an object (even an
+     * empty one) and off when it's missing or anything else; numbers are clamped to
+     * [KKCThemeEffectLimits] so a synced typo can't make every tablet crawl. A malformed effect
+     * never fails the theme.
+     */
+    private fun effectsTokens(effectsObj: JsonObject?): KKCThemeEffects {
+        if (effectsObj == null) return KKCThemeEffects.None
+        val snowObj = obj(effectsObj, "snow")
+        val lightsObj = obj(effectsObj, "stringLights")
+        val sparklesObj = obj(effectsObj, "sparkles")
+        val snowDefaults = KKCSnowEffect()
+        val snow = snowObj?.let {
+            KKCSnowEffect(
+                amount = finite(float(it, "amount"))?.coerceIn(0f, KKCThemeEffectLimits.MAX_SNOW_AMOUNT) ?: snowDefaults.amount,
+                speed = finite(float(it, "speed"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_SNOW_SPEED, KKCThemeEffectLimits.MAX_SNOW_SPEED) ?: snowDefaults.speed,
+                wind = finite(float(it, "wind"))?.coerceIn(-1f, 1f) ?: snowDefaults.wind,
+                sizeDp = finite(float(it, "sizeDp"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_SNOW_SIZE_DP, KKCThemeEffectLimits.MAX_SNOW_SIZE_DP) ?: snowDefaults.sizeDp,
+                lightColor = color(it, "lightColor") ?: snowDefaults.lightColor,
+                darkColor = color(it, "darkColor") ?: snowDefaults.darkColor,
+                pileOnNavBar = boolean(it, "pileOnNavBar") ?: snowDefaults.pileOnNavBar,
+                maxPileDp = finite(float(it, "maxPileDp"))?.coerceIn(0f, KKCThemeEffectLimits.MAX_PILE_DP) ?: snowDefaults.maxPileDp
+            )
+        }
+        val lightsDefaults = KKCStringLightsEffect()
+        val stringLights = lightsObj?.let {
+            KKCStringLightsEffect(
+                colors = colorArray(it, "colors")?.take(KKCThemeEffectLimits.MAX_LIGHT_COLORS) ?: lightsDefaults.colors,
+                spacingDp = finite(float(it, "spacingDp"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_LIGHT_SPACING_DP, KKCThemeEffectLimits.MAX_LIGHT_SPACING_DP)
+                    ?: lightsDefaults.spacingDp,
+                twinkle = boolean(it, "twinkle") ?: lightsDefaults.twinkle
+            )
+        }
+        val sparklesDefaults = KKCSparklesEffect()
+        val sparkles = sparklesObj?.let {
+            KKCSparklesEffect(
+                count = int(it, "count")?.coerceIn(0, KKCThemeEffectLimits.MAX_SPARKLES) ?: sparklesDefaults.count,
+                lightColor = color(it, "lightColor") ?: sparklesDefaults.lightColor,
+                darkColor = color(it, "darkColor") ?: sparklesDefaults.darkColor
+            )
+        }
+        val sleigh = obj(effectsObj, "sleigh")?.let {
+            KKCSleighEffect(
+                everySec = finite(float(it, "everySec"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_SLEIGH_EVERY_SEC, KKCThemeEffectLimits.MAX_SLEIGH_EVERY_SEC)
+                    ?: KKCSleighEffect().everySec
+            )
+        }
+        val countdown = obj(effectsObj, "countdown")?.let {
+            KKCCountdownEffect(fromDay = int(it, "fromDay")?.coerceIn(1, 24) ?: KKCCountdownEffect().fromDay)
+        }
+        val finishBurst = obj(effectsObj, "finishBurst")?.let {
+            KKCFinishBurstEffect(
+                flakes = int(it, "flakes")?.coerceIn(1, KKCThemeEffectLimits.MAX_BURST_FLAKES) ?: KKCFinishBurstEffect().flakes
+            )
+        }
+        // Tapping the lights needs lights to tap.
+        val tapLights = obj(effectsObj, "tapLights")?.takeIf { stringLights != null }?.let {
+            KKCTapLightsEffect(sound = boolean(it, "sound") ?: KKCTapLightsEffect().sound)
+        }
+        val shakeFlurry = obj(effectsObj, "shakeFlurry")?.let {
+            KKCShakeFlurryEffect(
+                seconds = finite(float(it, "seconds"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_FLURRY_SEC, KKCThemeEffectLimits.MAX_FLURRY_SEC)
+                    ?: KKCShakeFlurryEffect().seconds
+            )
+        }
+        return KKCThemeEffects(
+            snow = snow,
+            stringLights = stringLights,
+            sparkles = sparkles,
+            sleigh = sleigh,
+            countdown = countdown,
+            finishBurst = finishBurst,
+            tapLights = tapLights,
+            shakeFlurry = shakeFlurry
+        )
+    }
+
+    private fun obj(parent: JsonObject?, key: String): JsonObject? =
+        parent?.get(key)?.takeIf { it.isJsonObject }?.asJsonObject
+
+    private fun finite(value: Float?): Float? = value?.takeIf { it.isFinite() }
 
     private fun headerTokens(
         obj: JsonObject?,

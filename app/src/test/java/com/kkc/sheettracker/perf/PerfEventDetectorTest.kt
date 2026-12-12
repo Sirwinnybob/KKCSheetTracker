@@ -21,7 +21,8 @@ class PerfEventDetectorTest {
         foreground: Boolean = true,
         interacting: Boolean = false,
         sinceInputMs: Long = 0L,
-        rssMb: Long? = null
+        rssMb: Long? = null,
+        themeEffects: Boolean = false
     ) = PerfSample(
         nowMs = t,
         cpuPercent = cpu,
@@ -31,7 +32,8 @@ class PerfEventDetectorTest {
         rssBytes = rssMb?.let { it * mb },
         foreground = foreground,
         viewerInteracting = interacting,
-        msSinceUserInput = sinceInputMs
+        msSinceUserInput = sinceInputMs,
+        themeEffectsAnimating = themeEffects
     )
 
     private fun run(d: PerfEventDetector, count: Int, from: Long = 0, build: (Long) -> PerfSample): List<PerfEvent> =
@@ -110,6 +112,30 @@ class PerfEventDetectorTest {
         val events = run(d, 12) { t -> sample(t, cpu = 4.0, fps = 120.0, sinceInputMs = 60_000) }
         assertEquals(listOf("idle_redraw_start"), events.map { it.entryType })
         assertEquals("idle_redraw", events[0].detector)
+    }
+
+    @Test
+    fun falling60FpsThemeSnowIsNotIdleRedraw() {
+        val d = PerfEventDetector()
+        val events = run(d, 20) { t -> sample(t, cpu = 6.0, fps = 60.0, sinceInputMs = 60_000, themeEffects = true) }
+        assertTrue(events.none { it.detector == "idle_redraw" })
+    }
+
+    @Test
+    fun redrawingThatOutlastsTheSnowIsStillCaught() {
+        // Snow stops after a couple of idle minutes; anything still drawing after that is a real leak.
+        val d = PerfEventDetector()
+        val events = run(d, 10 + 12) { t ->
+            sample(t, cpu = 6.0, fps = 60.0, sinceInputMs = 60_000 + t, themeEffects = t < 10 * tick)
+        }
+        assertEquals(listOf("idle_redraw_start"), events.map { it.entryType })
+    }
+
+    @Test
+    fun themeSnowDoesNotHideSustainedHighCpu() {
+        val d = PerfEventDetector()
+        val events = run(d, 12) { t -> sample(t, cpu = 150.0, fps = 60.0, sinceInputMs = 60_000, themeEffects = true) }
+        assertEquals(listOf("sustained_start"), events.map { it.entryType })
     }
 
     @Test

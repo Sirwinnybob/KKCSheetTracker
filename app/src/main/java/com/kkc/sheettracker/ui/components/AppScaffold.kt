@@ -83,6 +83,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import com.kkc.sheettracker.ui.effects.themeEffectsNavBarAnchor
 
 // ── Shared animation specs ─────────────────────────────────────────────────────
 private val NavEasing    = FastOutSlowInEasing
@@ -551,9 +552,12 @@ private fun MorphingNavBar(
         }
         // Keep the shadow outside the clipped Haze layer (AGENTS.md frosted-glass pattern).
         // A transparent Surface with shadowElevation lets its shadow bleed into the glass.
+        // themeEffectsNavBarAnchor: invisible (no layout or drawing change), so nothing to mirror in
+        // Hours Tracker's kkcnav; it only tells a theme's snow where to pile up.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .themeEffectsNavBarAnchor(currentDestination)
                 .shadow(if (lowEnd.shadowsDisabled || lowEnd.webViewBlurSuppressed) 0.dp else 3.dp, minNavShape, clip = false)
                 .clip(minNavShape)
                 .then(minHazeModifier)

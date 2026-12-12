@@ -17,7 +17,9 @@ data class KKCThemeTokens(
     val frosted: KKCThemeFrostedTokens,
     val shape: KKCThemeShapeTokens,
     val spacingScale: Float,
-    val boldMode: Boolean = false
+    val boldMode: Boolean = false,
+    /** Decorative animations (snow, string lights, sparkles); none unless the theme JSON asks. */
+    val effects: KKCThemeEffects = KKCThemeEffects.None
 ) {
     fun palette(darkTheme: Boolean): KKCThemePalette = if (darkTheme) dark else light
     fun status(darkTheme: Boolean): KKCStatusColors = if (darkTheme) darkStatus else lightStatus

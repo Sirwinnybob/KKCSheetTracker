@@ -137,6 +137,7 @@ import com.kkc.sheettracker.update.PreInstallFlush
 import com.kkc.sheettracker.update.ResumeContext
 import com.kkc.sheettracker.update.ResumeRequests
 import com.kkc.sheettracker.update.fillRoute
+import com.kkc.sheettracker.ui.effects.LocalThemeEffectsAnchors
 import com.kkc.sheettracker.ui.hours.HoursLoginDialog
 import com.kkc.sheettracker.ui.timecard.TimecardScreen
 import com.kkc.sheettracker.ui.timecard.TimecardStore
@@ -1333,24 +1334,28 @@ private fun MultiBackStackNavigation(
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
         Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment =
             if (LocalLandscapeChrome.current) Alignment.CenterEnd else Alignment.BottomCenter) {
-            AppBottomNavBar(
-                hazeState = hazeState,
-                modifier = Modifier
-                    .graphicsLayer { alpha = navBarAlpha },
-                currentDestination = TopLevelTab.toDestination(selectedTab),
-                minimized = isInViewer || (selectedTab == TopLevelTab.SUPPLY && navBarDeco.searchDecoration != null && !navBarDeco.keepSearchDeco),
-                destinations = visibleDestinations,
-                isCalculatorOpen = calculatorState.snapshot.isOpen,
-                onCalculatorClick = { calculatorState.toggleOpen() },
-                supplyNotificationCount = supplyNotificationCount,
-                safetyNotificationCount = safetyNotificationCount,
-                searchDecoration = navBarDeco.searchDecoration,
-                cncDecoration = navBarDeco.cncDecoration,
-                specialtyDecoration = navBarDeco.specialtyDecoration,
-                penDecoration = navBarDeco.penDecoration,
-                extendedControls = navBarDeco.extendedControls,
-                onNavigate = navigateFromBar
-            )
+            // A hidden bar (viewer UI tucked away) holds no theme snow pile.
+            val effectsAnchors = LocalThemeEffectsAnchors.current.takeIf { !isInViewer || viewerUiVisible }
+            CompositionLocalProvider(LocalThemeEffectsAnchors provides effectsAnchors) {
+                AppBottomNavBar(
+                    hazeState = hazeState,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = navBarAlpha },
+                    currentDestination = TopLevelTab.toDestination(selectedTab),
+                    minimized = isInViewer || (selectedTab == TopLevelTab.SUPPLY && navBarDeco.searchDecoration != null && !navBarDeco.keepSearchDeco),
+                    destinations = visibleDestinations,
+                    isCalculatorOpen = calculatorState.snapshot.isOpen,
+                    onCalculatorClick = { calculatorState.toggleOpen() },
+                    supplyNotificationCount = supplyNotificationCount,
+                    safetyNotificationCount = safetyNotificationCount,
+                    searchDecoration = navBarDeco.searchDecoration,
+                    cncDecoration = navBarDeco.cncDecoration,
+                    specialtyDecoration = navBarDeco.specialtyDecoration,
+                    penDecoration = navBarDeco.penDecoration,
+                    extendedControls = navBarDeco.extendedControls,
+                    onNavigate = navigateFromBar
+                )
+            }
         }
 
         CalculatorOverlayHost(
@@ -4264,24 +4269,28 @@ private fun LegacySingleStackNavigation(
         // Nav bar as true overlay — hazeSource extends behind it so frosted glass works correctly
         Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment =
             if (LocalLandscapeChrome.current) Alignment.CenterEnd else Alignment.BottomCenter) {
-            AppBottomNavBar(
-                hazeState = hazeState,
-                modifier = Modifier
-                    .graphicsLayer { alpha = navBarAlpha },
-                currentDestination = currentNavDest,
-                minimized = isInViewer || (currentNavDest == NavDestination.SUPPLY && navBarDeco.searchDecoration != null && !navBarDeco.keepSearchDeco),
-                destinations = visibleDestinations,
-                isCalculatorOpen = calculatorState.snapshot.isOpen,
-                onCalculatorClick = { calculatorState.toggleOpen() },
-                supplyNotificationCount = supplyNotificationCount,
-                safetyNotificationCount = safetyNotificationCount,
-                searchDecoration = navBarDeco.searchDecoration,
-                cncDecoration = navBarDeco.cncDecoration,
-                specialtyDecoration = navBarDeco.specialtyDecoration,
-                penDecoration = navBarDeco.penDecoration,
-                extendedControls = navBarDeco.extendedControls,
-                onNavigate = navigateFromBar
-            )
+            // A hidden bar (viewer UI tucked away) holds no theme snow pile.
+            val effectsAnchors = LocalThemeEffectsAnchors.current.takeIf { !isInViewer || viewerUiVisible }
+            CompositionLocalProvider(LocalThemeEffectsAnchors provides effectsAnchors) {
+                AppBottomNavBar(
+                    hazeState = hazeState,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = navBarAlpha },
+                    currentDestination = currentNavDest,
+                    minimized = isInViewer || (currentNavDest == NavDestination.SUPPLY && navBarDeco.searchDecoration != null && !navBarDeco.keepSearchDeco),
+                    destinations = visibleDestinations,
+                    isCalculatorOpen = calculatorState.snapshot.isOpen,
+                    onCalculatorClick = { calculatorState.toggleOpen() },
+                    supplyNotificationCount = supplyNotificationCount,
+                    safetyNotificationCount = safetyNotificationCount,
+                    searchDecoration = navBarDeco.searchDecoration,
+                    cncDecoration = navBarDeco.cncDecoration,
+                    specialtyDecoration = navBarDeco.specialtyDecoration,
+                    penDecoration = navBarDeco.penDecoration,
+                    extendedControls = navBarDeco.extendedControls,
+                    onNavigate = navigateFromBar
+                )
+            }
         }
 
         CalculatorOverlayHost(

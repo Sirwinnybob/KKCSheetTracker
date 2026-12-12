@@ -1,0 +1,38 @@
+{
+  "id": "christmas-classic",
+  "name": "Christmas Classic",
+  "version": 1,
+  "category": "custom",
+  "light": {
+    "primary": "#1F6B3A",
+    "background": "#FBFDFB",
+    "surface": "#FFFFFF",
+    "secondary": "#B3122E"
+  },
+  "dark": {
+    "primary": "#1F6B3A",
+    "background": "#030805",
+    "surface": "#11241A",
+    "secondary": "#C62839"
+  },
+  "header": {
+    "badgeText": "MERRY CHRISTMAS",
+    "background": "christmas/christmas-classic-garland.svg",
+    "alpha": 0.4,
+    "contentScale": "crop"
+  },
+  "boldMode": true,
+  "effects": {
+    "snow": { "amount": 0.55, "speed": 1.0, "wind": 0.35, "sizeDp": 3.2, "maxPileDp": 10 },
+    "stringLights": {
+      "colors": ["#E53935", "#43A047", "#FFC107", "#1E88E5", "#FFFFFF"],
+      "spacingDp": 40,
+      "twinkle": true
+    },
+    "sleigh": { "everySec": 90 },
+    "countdown": {},
+    "finishBurst": {},
+    "tapLights": { "sound": true },
+    "shakeFlurry": {}
+  }
+}

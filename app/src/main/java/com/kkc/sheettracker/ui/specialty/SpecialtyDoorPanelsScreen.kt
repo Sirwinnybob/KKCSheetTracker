@@ -100,6 +100,7 @@ fun SpecialtyDoorPanelsScreen(
     val selectedRows = selectedOption?.let { option -> viewModel.rowsByOption[option].orEmpty() }.orEmpty()
 
     AppContentScaffold(
+        shieldThemeEffects = true,
         topBar = {
             KKCTopAppBar(
                 title = {

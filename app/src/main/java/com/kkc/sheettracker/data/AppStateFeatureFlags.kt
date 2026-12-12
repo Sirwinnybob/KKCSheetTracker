@@ -16,7 +16,9 @@ data class AppStateFlagsSnapshot(
     val shadowsEnabled: Boolean,
     val blurEnabled: Boolean,
     val lazyLoadingEnabled: Boolean,
-    val scrollPreviewLabelOnly: Boolean
+    val scrollPreviewLabelOnly: Boolean,
+    /** Theme animations (snow, string lights, sparkles) for themes that have them. */
+    val themeEffectsEnabled: Boolean = true
 )
 
 class AppStateFeatureFlags(
@@ -47,7 +49,8 @@ class AppStateFeatureFlags(
             shadowsEnabled = prefs.getBoolean(KEY_LOW_END_SHADOWS_ENABLED, true),
             blurEnabled = prefs.getBoolean(KEY_LOW_END_BLUR_ENABLED, true),
             lazyLoadingEnabled = prefs.getBoolean(KEY_LOW_END_LAZY_LOADING_ENABLED, true),
-            scrollPreviewLabelOnly = prefs.getBoolean(KEY_SCROLL_PREVIEW_LABEL_ONLY, false)
+            scrollPreviewLabelOnly = prefs.getBoolean(KEY_SCROLL_PREVIEW_LABEL_ONLY, false),
+            themeEffectsEnabled = prefs.getBoolean(KEY_THEME_EFFECTS_ENABLED, true)
         )
     }
 
@@ -68,6 +71,7 @@ class AppStateFeatureFlags(
         const val KEY_LOW_END_BLUR_ENABLED = "low_end_blur_enabled"
         const val KEY_LOW_END_LAZY_LOADING_ENABLED = "low_end_lazy_loading_enabled"
         const val KEY_SCROLL_PREVIEW_LABEL_ONLY = "scroll_preview_label_only"
+        const val KEY_THEME_EFFECTS_ENABLED = "theme_effects_enabled"
 
         private val LOW_END_KEYS = setOf(
             KEY_LOW_END_MODE,
@@ -77,6 +81,6 @@ class AppStateFeatureFlags(
             KEY_LOW_END_LAZY_LOADING_ENABLED
         )
 
-        private val WATCHED_KEYS = LOW_END_KEYS + KEY_SCROLL_PREVIEW_LABEL_ONLY
+        private val WATCHED_KEYS = LOW_END_KEYS + KEY_SCROLL_PREVIEW_LABEL_ONLY + KEY_THEME_EFFECTS_ENABLED
     }
 }

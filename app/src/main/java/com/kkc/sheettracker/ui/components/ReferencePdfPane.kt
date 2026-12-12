@@ -63,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.kkc.sheettracker.ui.effects.themeEffectsShield
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -820,7 +821,8 @@ fun ReferencePdfPane(
         }
 
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            // Theme snow falls behind the PDF page, never over it.
+            modifier = Modifier.fillMaxSize().themeEffectsShield(),
             color = emptyCanvasColor,
             shape = MaterialTheme.shapes.medium,
             tonalElevation = 0.dp  // 0 so the container colour matches the PDF matte exactly

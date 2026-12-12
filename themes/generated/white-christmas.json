@@ -1,0 +1,33 @@
+{
+  "id": "white-christmas",
+  "name": "White Christmas",
+  "version": 1,
+  "category": "custom",
+  "light": {
+    "primary": "#1D4E89",
+    "background": "#F7FAFF",
+    "surface": "#FFFFFF",
+    "secondary": "#5AAEE0"
+  },
+  "dark": {
+    "primary": "#24589A",
+    "background": "#02050B",
+    "surface": "#132238",
+    "secondary": "#8FD0FF"
+  },
+  "header": {
+    "badgeText": "WHITE CHRISTMAS",
+    "background": "christmas/white-christmas-pines.svg",
+    "alpha": 0.35,
+    "contentScale": "crop"
+  },
+  "boldMode": true,
+  "effects": {
+    "snow": { "amount": 0.95, "speed": 0.8, "wind": 0.15, "sizeDp": 3.6, "lightColor": "#8FB4DE", "maxPileDp": 14 },
+    "sparkles": { "count": 26, "lightColor": "#5AAEE0", "darkColor": "#CFEBFF" },
+    "sleigh": { "everySec": 120 },
+    "countdown": {},
+    "finishBurst": {},
+    "shakeFlurry": {}
+  }
+}

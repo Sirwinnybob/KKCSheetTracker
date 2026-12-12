@@ -1,0 +1,38 @@
+{
+  "id": "candy-cane",
+  "name": "Candy Cane",
+  "version": 1,
+  "category": "custom",
+  "light": {
+    "primary": "#C8102E",
+    "background": "#FFFBFB",
+    "surface": "#FFFFFF",
+    "secondary": "#2E9E6B"
+  },
+  "dark": {
+    "primary": "#C8102E",
+    "background": "#080304",
+    "surface": "#261317",
+    "secondary": "#3DB582"
+  },
+  "header": {
+    "badgeText": "HO HO HO",
+    "background": "christmas/candy-cane-stripes.svg",
+    "alpha": 0.22,
+    "contentScale": "crop"
+  },
+  "boldMode": true,
+  "effects": {
+    "snow": { "amount": 0.45, "speed": 1.1, "wind": 0.45, "sizeDp": 3.0, "maxPileDp": 9 },
+    "stringLights": {
+      "colors": ["#FFFFFF", "#E0182D", "#FFFFFF", "#2E9E6B"],
+      "spacingDp": 36,
+      "twinkle": true
+    },
+    "sleigh": { "everySec": 100 },
+    "countdown": {},
+    "finishBurst": {},
+    "tapLights": { "sound": true },
+    "shakeFlurry": {}
+  }
+}

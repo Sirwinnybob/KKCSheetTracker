@@ -67,6 +67,7 @@ import com.kkc.sheettracker.data.IdlePowerSaveStore
 import com.kkc.sheettracker.ui.components.LowEndModeFlags
 import com.kkc.sheettracker.ui.components.WebViewBlurGate
 import com.kkc.sheettracker.ui.components.LocalLowEndMode
+import com.kkc.sheettracker.ui.effects.ThemeEffectsHost
 import com.kkc.sheettracker.ui.components.LocalScrollPreviewLabelOnly
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
 import com.kkc.sheettracker.ui.components.LocalIdlePollIntervalOverrideMs
@@ -508,100 +509,108 @@ class MainActivity : ComponentActivity() {
                         LocalIdlePollIntervalOverrideMs provides idleActivityTracker.pollIntervalOverrideMs,
                         LocalIdleReset provides idleActivityTracker::reset
                     ) {
-                        AppNavigation(
-                        scanCoordinator = scanCoordinator,
-                        appStateStore = appStateStore,
-                        jobRepository = jobRepository,
-                        progressStore = progressStore,
-                        isViewOnlyMode = isViewOnlyMode,
-                        appStateFlags = AppStateFeatureFlags(prefs, BuildConfig.DEBUG),
-                        tabletId = tabletId,
-                        basePath = basePath,
-                        isDebugBuild = BuildConfig.DEBUG,
-                        isDarkTheme = isDarkTheme,
-                        followSystemTheme = followSystemTheme,
-                        darkThemeOverride = darkThemeOverride,
-                        useStandardSheets = if (idlePhase != IdlePhase.ACTIVE) false else useStandardSheets,
-                        continuousScrollDefault = continuousScrollDefault,
-                        workMode = workMode,
-                        flexibleModeEnabled = flexibleModeEnabled,
-                        employeeName = employeeName,
-                        supplySubscriptionManager = supplySubscriptionManager,
-                        onEmployeeNameChanged = { name ->
-                            employeeName = name
-                            prefs.edit().putString("employee_name", name).apply()
-                            CrashReporter.updateContext(employeeName = name)
-                            CpuSpikeMonitor.updateContext(employeeName = name)
-                        },
-                        clockInState = clockInState,
-                        onThemeChanged = { dark ->
-                            darkThemeOverride = dark
-                            prefs.edit().putBoolean("dark_theme", dark).apply()
-                        },
-                        onFollowSystemThemeChanged = { follow ->
-                            followSystemTheme = follow
-                            prefs.edit().putBoolean("follow_system_theme", follow).apply()
-                        },
-                        onUseStandardSheetsChanged = { useStd ->
-                            useStandardSheets = useStd
-                            prefs.edit().putBoolean("use_standard_sheets", useStd).apply()
-                        },
-                        onContinuousScrollDefaultChanged = { enabled ->
-                            continuousScrollDefault = enabled
-                            prefs.edit().putBoolean("continuous_scroll_default", enabled).apply()
-                        },
-                        onWorkModeChanged = { mode ->
-                            workMode = mode
-                            prefs.edit().putString("work_mode", mode.name).apply()
-                            CrashReporter.updateContext(workMode = mode.name)
-                            CpuSpikeMonitor.updateContext(workMode = mode.name)
-                        },
-                        onFlexibleModeChanged = { enabled ->
-                            flexibleModeEnabled = enabled
-                            prefs.edit().putBoolean("flexible_mode_enabled", enabled).apply()
-                        },
-                        onReinstallLatest = { updateManager.reinstallLatest() },
-                        onCheckForUpdates = { updateManager.checkForUpdates(checkSelf = true) },
-                        hasPendingUpdates = hasPendingUpdateNotification(updateManager.pendingUpdateApk != null, updateManager.pendingExternalUpdates),
-                        pendingSelfUpdate = updateManager.pendingUpdateApk,
-                        pendingSelfUpdateVersionCode = updateManager.pendingSelfUpdateVersionCode,
-                        pendingExternalUpdates = updateManager.pendingExternalUpdates,
-                        onInstallSelfUpdate = { updateManager.installPendingUpdate() },
-                        onInstallExternalUpdate = { update -> updateManager.installExternalUpdate(update) },
-                        // One app at a time, each confirmed installed before the next; Sheet Tracker last.
-                        onInstallAll = { updateManager.installAll() },
-                        onBasePathChanged = { newPath ->
-                            prefs.edit().putString("base_path", newPath).apply()
-                            recreate()
-                        },
-                        onTabletIdChanged = { newId ->
-                            prefs.edit().putString("tablet_id", newId).apply()
-                            recreate()
-                        },
-                        syncthingApiKey = syncthingApiKey,
-                        syncthingStatus = syncthingStatus,
-                        onSyncthingApiKeySave = { apiKey ->
-                            composeScope.launch {
-                                syncthingSupervisor.saveApiKey(apiKey)
-                            }
-                        },
-                        onSyncthingCheckNow = {
-                            syncthingSupervisor.checkNow()
-                        },
-                        onSyncthingStartNow = {
-                            syncthingSupervisor.startNow()
-                        },
-                        themeCatalog = themeCatalog,
-                        onThemeFollowSyncedDefaultChanged = { follow ->
-                            themeRepository.setFollowSyncedDefault(follow)
-                            reloadThemeCatalog()
-                        },
-                        onThemeOverrideChanged = { themeId ->
-                            themeRepository.setOverrideThemeId(themeId)
-                            reloadThemeCatalog()
-                        },
-                        onThemeCatalogReload = { reloadThemeCatalog() }
-                    )
+                        // Christmas snow and the like: a no-op wrapper unless the theme has effects.
+                        ThemeEffectsHost(
+                            effects = themeCatalog.activeTheme.tokens.effects,
+                            darkTheme = isDarkTheme,
+                            userEnabled = flagsSnapshot.themeEffectsEnabled,
+                            msSinceInteraction = idleActivityTracker::msSinceInteraction
+                        ) {
+                            AppNavigation(
+                            scanCoordinator = scanCoordinator,
+                            appStateStore = appStateStore,
+                            jobRepository = jobRepository,
+                            progressStore = progressStore,
+                            isViewOnlyMode = isViewOnlyMode,
+                            appStateFlags = AppStateFeatureFlags(prefs, BuildConfig.DEBUG),
+                            tabletId = tabletId,
+                            basePath = basePath,
+                            isDebugBuild = BuildConfig.DEBUG,
+                            isDarkTheme = isDarkTheme,
+                            followSystemTheme = followSystemTheme,
+                            darkThemeOverride = darkThemeOverride,
+                            useStandardSheets = if (idlePhase != IdlePhase.ACTIVE) false else useStandardSheets,
+                            continuousScrollDefault = continuousScrollDefault,
+                            workMode = workMode,
+                            flexibleModeEnabled = flexibleModeEnabled,
+                            employeeName = employeeName,
+                            supplySubscriptionManager = supplySubscriptionManager,
+                            onEmployeeNameChanged = { name ->
+                                employeeName = name
+                                prefs.edit().putString("employee_name", name).apply()
+                                CrashReporter.updateContext(employeeName = name)
+                                CpuSpikeMonitor.updateContext(employeeName = name)
+                            },
+                            clockInState = clockInState,
+                            onThemeChanged = { dark ->
+                                darkThemeOverride = dark
+                                prefs.edit().putBoolean("dark_theme", dark).apply()
+                            },
+                            onFollowSystemThemeChanged = { follow ->
+                                followSystemTheme = follow
+                                prefs.edit().putBoolean("follow_system_theme", follow).apply()
+                            },
+                            onUseStandardSheetsChanged = { useStd ->
+                                useStandardSheets = useStd
+                                prefs.edit().putBoolean("use_standard_sheets", useStd).apply()
+                            },
+                            onContinuousScrollDefaultChanged = { enabled ->
+                                continuousScrollDefault = enabled
+                                prefs.edit().putBoolean("continuous_scroll_default", enabled).apply()
+                            },
+                            onWorkModeChanged = { mode ->
+                                workMode = mode
+                                prefs.edit().putString("work_mode", mode.name).apply()
+                                CrashReporter.updateContext(workMode = mode.name)
+                                CpuSpikeMonitor.updateContext(workMode = mode.name)
+                            },
+                            onFlexibleModeChanged = { enabled ->
+                                flexibleModeEnabled = enabled
+                                prefs.edit().putBoolean("flexible_mode_enabled", enabled).apply()
+                            },
+                            onReinstallLatest = { updateManager.reinstallLatest() },
+                            onCheckForUpdates = { updateManager.checkForUpdates(checkSelf = true) },
+                            hasPendingUpdates = hasPendingUpdateNotification(updateManager.pendingUpdateApk != null, updateManager.pendingExternalUpdates),
+                            pendingSelfUpdate = updateManager.pendingUpdateApk,
+                            pendingSelfUpdateVersionCode = updateManager.pendingSelfUpdateVersionCode,
+                            pendingExternalUpdates = updateManager.pendingExternalUpdates,
+                            onInstallSelfUpdate = { updateManager.installPendingUpdate() },
+                            onInstallExternalUpdate = { update -> updateManager.installExternalUpdate(update) },
+                            // One app at a time, each confirmed installed before the next; Sheet Tracker last.
+                            onInstallAll = { updateManager.installAll() },
+                            onBasePathChanged = { newPath ->
+                                prefs.edit().putString("base_path", newPath).apply()
+                                recreate()
+                            },
+                            onTabletIdChanged = { newId ->
+                                prefs.edit().putString("tablet_id", newId).apply()
+                                recreate()
+                            },
+                            syncthingApiKey = syncthingApiKey,
+                            syncthingStatus = syncthingStatus,
+                            onSyncthingApiKeySave = { apiKey ->
+                                composeScope.launch {
+                                    syncthingSupervisor.saveApiKey(apiKey)
+                                }
+                            },
+                            onSyncthingCheckNow = {
+                                syncthingSupervisor.checkNow()
+                            },
+                            onSyncthingStartNow = {
+                                syncthingSupervisor.startNow()
+                            },
+                            themeCatalog = themeCatalog,
+                            onThemeFollowSyncedDefaultChanged = { follow ->
+                                themeRepository.setFollowSyncedDefault(follow)
+                                reloadThemeCatalog()
+                            },
+                            onThemeOverrideChanged = { themeId ->
+                                themeRepository.setOverrideThemeId(themeId)
+                                reloadThemeCatalog()
+                            },
+                            onThemeCatalogReload = { reloadThemeCatalog() }
+                        )
+                        }
                 }
 
                     // Outcomes of CNC moves and mix changes, on whatever screen is open.

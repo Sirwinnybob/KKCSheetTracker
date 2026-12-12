@@ -47,6 +47,8 @@ object CpuSpikeMonitor {
     private const val TAG = "KKC_CPU_SPIKE_MONITOR"
     private const val PREFS_NAME = "kkc_tracker"
     private const val SAMPLE_INTERVAL_MS = 5_000L
+    /** Slack so a snow frame right at a sample boundary still counts for that sample. */
+    private const val THEME_EFFECTS_GRACE_MS = 500L
     private const val MAIN_STACK_MIN_PERCENT = 25.0
     /** A `topThreads` pool at or above this share marks its threads' stacks `inHotPool`. */
     private const val HOT_POOL_MIN_PERCENT = 10.0
@@ -247,7 +249,8 @@ object CpuSpikeMonitor {
                     rssBytes = readRssBytes(),
                     foreground = foreground,
                     viewerInteracting = ViewerInteractionSignal.isViewerInteracting.value,
-                    msSinceUserInput = now - lastInputMs
+                    msSinceUserInput = now - lastInputMs,
+                    themeEffectsAnimating = ThemeEffectsSignal.animatedWithin(wallMs + THEME_EFFECTS_GRACE_MS)
                 )
                 // The detector only reports after a minute of high CPU, by which time most spikes
                 // are nearly over, so collect worker stacks from the first high tick onward.

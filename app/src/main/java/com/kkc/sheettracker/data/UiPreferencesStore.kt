@@ -181,6 +181,16 @@ class UiPreferencesStore(context: Context) {
     fun setScrollPreviewLabelOnly(enabled: Boolean) =
         prefs.edit().putBoolean("scroll_preview_label_only", enabled).apply()
 
+    /**
+     * Theme animations (snow, string lights, sparkles) for themes that define them. Independent of
+     * Low-end device mode, which turns them off on its own when it disables animations.
+     */
+    fun getThemeEffectsEnabled(): Boolean =
+        prefs.getBoolean(AppStateFeatureFlags.KEY_THEME_EFFECTS_ENABLED, true)
+
+    fun setThemeEffectsEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean(AppStateFeatureFlags.KEY_THEME_EFFECTS_ENABLED, enabled).apply()
+
     fun getOpenCncCodeByDefault(): Boolean =
         prefs.getBoolean("open_cnc_code_by_default", false)
 
