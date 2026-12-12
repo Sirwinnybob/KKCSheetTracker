@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import com.kkc.sheettracker.ui.effects.themeEffectsShield
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,6 +73,8 @@ fun AppContentScaffold(
     contentColor: Color = contentColorFor(containerColor),
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     navBarVisible: Boolean = true,
+    /** True for screens people read (sheet and assembly viewers): theme snow falls behind the body. */
+    shieldThemeEffects: Boolean = false,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val landscape = LocalLandscapeChrome.current
@@ -101,7 +104,12 @@ fun AppContentScaffold(
             contentColor = contentColor,
             contentWindowInsets = contentWindowInsets
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(end = sidePad)) { content(padding) }
+            Box(Modifier.fillMaxSize().padding(end = sidePad)) {
+                // Empty and drawn first, so it only marks the body (below the header) for the
+                // snow to fall behind; it takes no touches and draws nothing.
+                if (shieldThemeEffects) Box(Modifier.fillMaxSize().padding(padding).themeEffectsShield())
+                content(padding)
+            }
         }
     }
 }

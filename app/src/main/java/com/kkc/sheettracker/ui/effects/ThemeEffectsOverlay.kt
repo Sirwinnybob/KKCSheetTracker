@@ -26,6 +26,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
@@ -267,20 +268,26 @@ private fun ThemeEffectsLayer(
         // Reading the frame counter here redraws this layer on every animated frame.
         if (frame == Long.MIN_VALUE) return@Canvas
         val t = sim.timeSec
-        effects.sparkles?.let { drawSparkles(sim, it, darkTheme, t) }
-        // Flakes and falling clumps pass behind the navbar, never over it.
+        // Flakes, falling clumps and sparkles pass behind the navbar and behind shielded content
+        // (PDFs, cutlists, sheet viewers: see themeEffectsShield), never over them.
         val bar = sim.barRect
-        if (bar != null) {
-            val barShape = Path().apply {
+        val shields = anchors.shields
+        val behind = if (bar == null && shields.isEmpty()) null else Path().apply {
+            if (bar != null) {
                 val r = min(ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, bar.height / 2f)
                 addRoundRect(RoundRect(bar.left, bar.top, bar.right, bar.bottom, CornerRadius(r, r)))
             }
-            clipPath(barShape, clipOp = ClipOp.Difference) {
+            for (s in shields) addRect(Rect(s.left, s.top, s.right, s.bottom))
+        }
+        if (behind != null) {
+            clipPath(behind, clipOp = ClipOp.Difference) {
+                effects.sparkles?.let { drawSparkles(sim, it, darkTheme, t) }
                 drawFlakes(sim, snowColor)
                 drawChunks(sim, darkTheme, snowColor)
                 drawParticles(sim, snowColor, darkTheme)
             }
         } else {
+            effects.sparkles?.let { drawSparkles(sim, it, darkTheme, t) }
             drawFlakes(sim, snowColor)
             drawChunks(sim, darkTheme, snowColor)
             drawParticles(sim, snowColor, darkTheme)

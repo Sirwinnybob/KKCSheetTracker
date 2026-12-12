@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -33,8 +34,30 @@ class ThemeEffectsAnchors {
     var navKey: Any? = null
         private set
 
+    /**
+     * Areas the snow falls behind (PDF pages, cutlists, sheet and assembly viewers), in root
+     * pixels, keyed by the composable that reported each one. Snow, clumps and sparkles are not
+     * drawn inside them; the header lights, the sleigh and the navbar pile are unaffected.
+     */
+    private val shieldMap = mutableStateMapOf<Any, EffectsRect>()
+
+    /** Current shielded areas; reading this inside a draw block redraws when one moves. */
+    val shields: Collection<EffectsRect> get() = shieldMap.values
+
     private var headerOwner: Any? = null
     private var navOwner: Any? = null
+
+    internal fun reportShield(owner: Any, rect: EffectsRect) {
+        if (rect.width <= 0f || rect.height <= 0f) {
+            shieldMap.remove(owner)
+        } else if (shieldMap[owner] != rect) {
+            shieldMap[owner] = rect
+        }
+    }
+
+    internal fun clearShield(owner: Any) {
+        shieldMap.remove(owner)
+    }
 
     internal fun reportHeader(owner: Any, rect: EffectsRect) {
         headerOwner = owner
@@ -97,5 +120,24 @@ fun Modifier.themeEffectsNavBarAnchor(screenKey: Any?): Modifier {
     return this.onGloballyPositioned { coords ->
         val b = coords.boundsInRoot()
         anchors.reportNavBar(owner, EffectsRect(b.left, b.top, b.right, b.bottom), currentKey)
+    }
+}
+
+/**
+ * Marks this element as something the snow falls behind: PDFs, cutlists, sheet viewers and other
+ * content people read. Invisible and takes no touches; a no-op unless theme effects are running.
+ */
+@Composable
+fun Modifier.themeEffectsShield(): Modifier {
+    val anchors = LocalThemeEffectsAnchors.current ?: return this
+    val owner = remember { Any() }
+    DisposableEffect(anchors) { onDispose { anchors.clearShield(owner) } }
+    return this.onGloballyPositioned { coords ->
+        if (!coords.isAttached) {
+            anchors.clearShield(owner)
+            return@onGloballyPositioned
+        }
+        val b = coords.boundsInRoot()
+        anchors.reportShield(owner, EffectsRect(b.left, b.top, b.right, b.bottom))
     }
 }

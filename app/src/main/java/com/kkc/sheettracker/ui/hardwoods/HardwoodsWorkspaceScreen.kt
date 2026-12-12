@@ -1383,6 +1383,7 @@ fun HardwoodsWorkspaceScreen(
 
     val scaffoldContent: @Composable () -> Unit = {
     AppContentScaffold(
+        shieldThemeEffects = true,
         topBar = {
             KKCTopAppBar(
                 title = {

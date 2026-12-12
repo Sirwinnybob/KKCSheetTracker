@@ -742,6 +742,7 @@ fun AssemblyViewerScreen(
     val topBarAlpha by animateFloatAsState(if (showUi) 1f else 0f, tween(220), label = "topBarAlpha")
 
     AppContentScaffold(
+        shieldThemeEffects = true,
         navBarVisible = showUi,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {

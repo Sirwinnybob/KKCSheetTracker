@@ -1544,6 +1544,7 @@ fun SheetViewerScreen(
         }
     }
     AppContentScaffold(
+        shieldThemeEffects = true,
         navBarVisible = showUi,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
