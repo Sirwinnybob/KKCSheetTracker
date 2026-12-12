@@ -15,7 +15,7 @@ class ThemeEffectsSimulationTest {
     private val heavySnow = KKCSnowEffect(amount = 1f, speed = 2f, wind = 0f, sizeDp = 4f, maxPileDp = 10f)
 
     private fun sim(snow: KKCSnowEffect? = heavySnow, sparkles: Int = 0) =
-        ThemeEffectsSimulation(seed = 42L).apply { configure(snow, sparkles, width, height, density = 1f) }
+        ThemeEffectsSimulation(seed = 42L).apply { configure(snow, sparkles, this@ThemeEffectsSimulationTest.width, this@ThemeEffectsSimulationTest.height, density = 1f) }
 
     private fun ThemeEffectsSimulation.run(seconds: Float, falling: Boolean = true, navBar: EffectsRect? = bar, key: Any? = "dashboard") {
         var t = 0f
@@ -51,7 +51,7 @@ class ThemeEffectsSimulationTest {
     fun snowBuildsUpSlowlyNotInAFewSeconds() {
         // The theme snow most themes use, on a 10" tablet.
         val s = ThemeEffectsSimulation(seed = 42L).apply {
-            configure(KKCSnowEffect(amount = 0.55f, sizeDp = 3.2f), 0, width, height, density = 1f)
+            configure(KKCSnowEffect(amount = 0.55f, sizeDp = 3.2f), 0, this@ThemeEffectsSimulationTest.width, this@ThemeEffectsSimulationTest.height, density = 1f)
         }
         s.run(seconds = 20f)
         val middle = s.pile.copyOfRange(s.pile.size / 4, s.pile.size * 3 / 4)

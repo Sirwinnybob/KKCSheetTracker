@@ -20,7 +20,7 @@ class ChristmasExtrasTest {
     private val bar = EffectsRect(left = 16f, top = 1180f, right = 784f, bottom = 1250f)
 
     private fun sim(snow: KKCSnowEffect? = KKCSnowEffect()) =
-        ThemeEffectsSimulation(seed = 11L).apply { configure(snow, 0, width, height, density = 1f) }
+        ThemeEffectsSimulation(seed = 11L).apply { configure(snow, 0, this@ChristmasExtrasTest.width, this@ChristmasExtrasTest.height, density = 1f) }
 
     private fun ThemeEffectsSimulation.run(seconds: Float, falling: Boolean = true, each: () -> Unit = {}) {
         var t = 0f

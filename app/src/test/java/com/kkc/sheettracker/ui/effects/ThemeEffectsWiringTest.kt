@@ -53,7 +53,7 @@ class ThemeEffectsWiringTest {
         val overlay = source("ui/effects/ThemeEffectsOverlay.kt")
         assertTrue(overlay.contains("if (shake != null && mode == ThemeEffectsMode.RUNNING) {"))
         assertTrue(overlay.contains("onDispose { sensors?.unregisterListener(listener) }"))
-        assertEquals("one place registers the sensor", 1, Regex("registerListener\\(").findAll(overlay).count())
+        assertEquals("one place registers the sensor", 1, Regex("(?<!un)registerListener\\(").findAll(overlay).count())
     }
 
     @Test
