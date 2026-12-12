@@ -1,5 +1,8 @@
 package com.kkc.sheettracker.navigation
 
+import com.kkc.sheettracker.ui.components.KKCGlassBackdrop
+import com.kkc.sheettracker.ui.components.LocalKKCGlass
+import com.kkc.sheettracker.ui.components.rememberKKCGlass
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
@@ -825,6 +828,7 @@ private fun MultiBackStackNavigation(
         tween(286), label = "navBarAlpha"
     )
     val hazeState = remember { HazeState() }
+    val kkcGlass = rememberKKCGlass()
     // Only the selected tab is actually composed (see TabLayer below); this holder preserves each
     // inactive tab's rememberSaveable UI state (scroll position, expanded rows, etc.) across the
     // decompose/recompose that happens when switching away from and back to a tab. Each tab's own
@@ -1008,7 +1012,7 @@ private fun MultiBackStackNavigation(
                 }
             }
     ) {
-        CompositionLocalProvider(LocalNavBarDecoration provides navBarDeco) {
+        CompositionLocalProvider(LocalNavBarDecoration provides navBarDeco, LocalKKCGlass provides kkcGlass) {
         Scaffold(
             contentWindowInsets = WindowInsets.statusBars
         ) { paddingValues ->
@@ -1019,6 +1023,8 @@ private fun MultiBackStackNavigation(
                     .background(MaterialTheme.colorScheme.background)
                     .hazeSource(hazeState)
             ) {
+                // Glass themes: the backdrop the frosted cards blur, under every screen.
+                if (kkcGlass != null) KKCGlassBackdrop(kkcGlass)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -3017,6 +3023,7 @@ private fun LegacySingleStackNavigation(
         tween(286), label = "navBarAlpha"
     )
     val hazeState = remember { HazeState() }
+    val kkcGlass = rememberKKCGlass()
     val navBarDeco = remember { NavBarDecorationState() }
 
     // Safety net for leaving a viewer route (e.g. the hardwoods workspace's Classic cut
@@ -3049,7 +3056,7 @@ private fun LegacySingleStackNavigation(
                 }
             }
     ) {
-        CompositionLocalProvider(LocalNavBarDecoration provides navBarDeco) {
+        CompositionLocalProvider(LocalNavBarDecoration provides navBarDeco, LocalKKCGlass provides kkcGlass) {
         Scaffold(
             contentWindowInsets = WindowInsets.statusBars
         ) { paddingValues ->
@@ -3059,6 +3066,8 @@ private fun LegacySingleStackNavigation(
                     .background(MaterialTheme.colorScheme.background)
                     .hazeSource(hazeState)
             ) {
+                // Glass themes: the backdrop the frosted cards blur, under every screen.
+                if (kkcGlass != null) KKCGlassBackdrop(kkcGlass)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

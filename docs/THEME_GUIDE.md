@@ -47,12 +47,12 @@ default), except the three required palette colors, which make the whole file in
 | `boldMode` | no | Boolean, default `false`. |
 | `light`, `dark` | yes | Each needs `primary`, `background`, `surface`; optional `secondary`. |
 | `status` | no | Status colors, shared by light and dark (see below). |
-| `surface` | no | `cardAlpha`, `headerTintAlpha` (numbers). |
+| `surface` | no | `cardAlpha`, `headerTintAlpha` (numbers), and `glass` for frosted glass cards (see below). |
 | `header` | no | `badgeText`, `badgeLogoPath`, `background`, `alpha` (0-1), `contentScale`. |
 | `frosted` | no | `backgroundAlpha`, `blurDp`. |
 | `shape` | no | `smallDp`, `mediumDp`, `largeDp` corner radii. |
 | `spacingScale` | no | Number, global spacing multiplier. |
-| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles`, and the extras `sleigh`, `countdown`, `finishBurst`, `tapLights`, `shakeFlurry` (see below). |
+| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles`, `rain`, and the extras `sleigh`, `countdown`, `finishBurst`, `tapLights`, `shakeFlurry` (see below). |
 
 ### `status`
 
@@ -71,6 +71,26 @@ its variants; add `completeBorder` only when you want a distinct shade.
   paths relative to the themes folder and must stay inside it. A missing or bad file is ignored
   with a message and the default is used.
 - `contentScale`: `crop` (default), `fit`, or `fillWidth`.
+
+### `surface.glass`
+
+Turns the cards into frosted glass: cards blur and tint whatever is behind them, and a backdrop
+picture is painted under every screen so there is something to blur. Leave `glass` out and cards
+stay solid, exactly as before. An empty `{}` uses the defaults.
+
+| Key | Default | Limits / notes |
+|---|---|---|
+| `tintAlpha` | 0.62 | 0-1. How much of `surface` tints the glass; higher is easier to read. |
+| `blurDp` | 20 | 0-40. Blur radius. |
+| `backdropLight` / `backdropDark` | none | `.svg` paths relative to the themes folder, drawn cropped and pinned to the bottom of the screen. If only one is set it serves both modes. A missing or bad file is ignored with a message and the glass blurs the plain background. |
+| `backdropAlpha` | 1 | 0-1. |
+| `sheen` | true | A soft light along each card's top edge and a thin bright rim. |
+
+Glass is off on a tablet whose Low-end mode turns blur off, and dialogs keep solid cards. Screens
+that paint their own background (Library, Safety, mixes, file viewers) show no backdrop, and board
+columns and job board grid tiles stay solid so status colors read the same.
+
+Code: `ui/theme/KKCThemeTokens.kt` (`KKCThemeGlassTokens`), `ui/components/KKCGlass.kt`.
 
 ### `effects`
 
@@ -92,6 +112,8 @@ clamped, and a malformed effect is ignored without failing the theme.
 | | `twinkle` | true | Bulbs glow brighter and dimmer; false keeps them steady. |
 | `sparkles` | `count` | 20 | 0-60 small glinting stars. |
 | | `lightColor` / `darkColor` | `#78AADC` / `#FFFFFF` | |
+| `rain` | `amount` | 0.6 | 0-1. Slow, quiet rain falling below the header. Water beads up along the header's bottom edge and the tops of cards and the navbar, runs to the low end, drips, and trickles down the card sides. Streaks pass behind cards; drops run over them but never over PDFs. |
+| | `wind` | 0.12 | -0.5 to 0.5, slant of the rain (positive blows right). |
 | `sleigh` | `everySec` | 90 | 20-1800. Santa's sleigh and reindeer fly across the header about this often while snow is falling, with a gold sparkle trail. The first flight comes sooner. |
 | `countdown` | `fromDay` | 1 | 1-24. A tag beside the header title from this day of December: "12 sleeps till Christmas", then "Merry Christmas!" on the 25th. Hidden the rest of the year. On its own it starts no animation. |
 | `finishBurst` | `flakes` | 36 | 1-80. Marking a sheet complete throws up a puff of snow where you tapped. |
@@ -161,8 +183,8 @@ brand hue.
    against the fixed text colors. Fix violations by changing saturation/lightness inside the band,
    never the band itself, and re-run until it prints `PASS`.
 4. Save generated themes to `themes/generated/<id>.json`.
-5. Deploy by copying the file (and any header art folder it points to, such as
-   `themes/generated/christmas/`) into `<Ready Jobs>\.metadata\themes\`. The tablets pick it up
+5. Deploy by copying the file (and any art folder it points to, such as
+   `themes/generated/christmas/` or `themes/generated/oregon-rain/`) into `<Ready Jobs>\.metadata\themes\`. The tablets pick it up
    through sync. To make it the shop default, `active_theme.json` in the same folder holds
    `{ "themeId": "<id>" }`; a tablet's own picker choice overrides it.
 

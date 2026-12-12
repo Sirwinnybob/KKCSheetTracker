@@ -87,12 +87,14 @@ it back.
    since `background` matches the built-in theme's own already-valid white/black.
 
    **Animations (`effects`, optional).** Only when the request asks for them (seasonal themes,
-   snow, lights): add an `effects` object with any of `snow`, `stringLights`, `sparkles`. Christmas
+   snow, lights): add an `effects` object with any of `snow`, `stringLights`, `sparkles`, `rain`. Christmas
    themes can also add `sleigh`, `countdown`, `finishBurst`, `tapLights` (needs `stringLights`)
    and `shakeFlurry`. An
    empty object turns an effect on with defaults; every number is clamped by the app, and the
    validator doesn't check this block. See the `effects` section of `docs/THEME_GUIDE.md` for
    keys, defaults and limits, and `themes/generated/christmas-classic.json` for an example.
+   Frosted glass cards (`surface.glass`) are also only on request; `themes/generated/oregon-rain.json`
+   shows rain with glass cards and backdrop art.
    The app already turns effects off for low-end mode, idle dimming and 3D panes, caps them at
    60 fps and stops snow after 2 idle minutes, so don't try to tune for battery in the JSON.
 

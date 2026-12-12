@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.jobs
 
+import com.kkc.sheettracker.ui.components.kkcCardFill
+import com.kkc.sheettracker.ui.components.activeKKCGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -235,8 +237,15 @@ fun UnifiedJobCard(
     }
 
     val cardShape = MaterialTheme.shapes.medium
-    val quietSurface = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        .compositeOver(MaterialTheme.colorScheme.surface)
+    // Glass themes: the depth modifier makes the card frosted glass, so the card's own fills go
+    // see-through (finished cards keep a light quiet wash over the glass).
+    val glassOn = showDepth && activeKKCGlass() != null
+    val quietSurface = if (glassOn) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
+    }
     ProgressCard(
         modifier = modifier
             // Same corner shape as the ProgressCard inside, so the depth's edge follows the card.
@@ -245,12 +254,12 @@ fun UnifiedJobCard(
                 else if (isFinished) Modifier.kkcCardDepth(cardShape, lifted = false, elevation = 1.dp)
                 else Modifier.kkcCardDepth(cardShape, lifted = lifted)
             )
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (showDepth) kkcCardFill() else MaterialTheme.colorScheme.surface)
             .then(
                 if (isFinished) Modifier
                 else Modifier.border(2.dp, MaterialTheme.colorScheme.primary, cardShape)
             ),
-        containerColorOverride = if (isFinished) quietSurface else null,
+        containerColorOverride = if (isFinished) quietSurface else if (glassOn) Color.Transparent else null,
         subtitleEmphasis = if (!isFinished && openUnits > 0) "$openUnits left" else null,
         progressBarHeight = if (isFinished) 4.dp else 10.dp,
         showStatusEdge = !isFinished,

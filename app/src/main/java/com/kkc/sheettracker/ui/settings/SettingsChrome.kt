@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.settings
 
+import com.kkc.sheettracker.ui.components.kkcCardFill
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -183,7 +184,7 @@ internal fun WorkModeRow(
 @Composable
 private fun ModeTile(mode: WorkMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val container = if (selected) scheme.primary else scheme.surface
+    val container = if (selected) scheme.primary else kkcCardFill(scheme.surface)
     val content = if (selected) scheme.onPrimary else scheme.onSurface
     val logo = workModeLogo(mode)
     // Low-end mode: kkcCardDepth already draws the hairline border in place of the shadow.
@@ -238,7 +239,7 @@ internal fun SettingsRail(
             modifier = Modifier
                 .fillMaxWidth()
                 .kkcCardDepth(CardShape, elevation = 2.dp)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(kkcCardFill())
                 .selectableGroup()
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -363,7 +364,7 @@ internal fun GroupCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .kkcCardDepth(CardShape, elevation = 2.dp)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(kkcCardFill())
                 .padding(vertical = 4.dp),
             content = content
         )

@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.components
 
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -305,6 +306,8 @@ private fun Modifier.railGlass(hazeState: HazeState?, shape: Shape): Modifier {
         }
     }
     return this
+        // Invisible: a rain theme's water gathers on the rail's top edge (HT's rail: rainLedge).
+        .themeEffectsLedge(shape)
         .shadow(if (lowEnd.shadowsDisabled || lowEnd.webViewBlurSuppressed) 0.dp else 3.dp, shape, clip = false)
         .clip(shape)
         .then(fill)

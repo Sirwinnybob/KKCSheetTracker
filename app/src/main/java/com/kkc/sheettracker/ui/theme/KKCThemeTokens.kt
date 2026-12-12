@@ -36,8 +36,35 @@ data class KKCThemePalette(
 @Immutable
 data class KKCThemeSurfaceTokens(
     val cardAlpha: Float,
-    val headerTintAlpha: Float
+    val headerTintAlpha: Float,
+    /** Frosted glass cards over a backdrop picture; null keeps the usual solid cards. */
+    val glass: KKCThemeGlassTokens? = null
 )
+
+/**
+ * The theme JSON's `surface.glass`: cards turn into frosted glass that blurs a full-screen
+ * backdrop picture behind every screen, like Hours Tracker's Oregon Rain cards. Drawn by
+ * `ui/components/KKCGlass.kt`. Low-end mode's blur switch turns it back into solid cards.
+ *
+ * @param tintAlpha how much of the theme's surface color tints the glass (0 clear, 1 solid).
+ * @param blurDp blur radius of the backdrop seen through a card.
+ * @param backdropLightPath / [backdropDarkPath] resolved SVG paths of the backdrop picture; when only
+ *   one is given it is used in both modes. With neither, the glass blurs the plain background.
+ * @param backdropAlpha how strongly the picture is drawn over the theme's background color.
+ * @param sheen draws a thin light edge and a soft highlight along each card's top.
+ */
+@Immutable
+data class KKCThemeGlassTokens(
+    val tintAlpha: Float = 0.62f,
+    val blurDp: Float = 20f,
+    val backdropLightPath: String? = null,
+    val backdropDarkPath: String? = null,
+    val backdropAlpha: Float = 1f,
+    val sheen: Boolean = true
+) {
+    fun backdropPath(darkTheme: Boolean): String? =
+        if (darkTheme) backdropDarkPath ?: backdropLightPath else backdropLightPath ?: backdropDarkPath
+}
 
 @Immutable
 data class KKCThemeHeaderTokens(
