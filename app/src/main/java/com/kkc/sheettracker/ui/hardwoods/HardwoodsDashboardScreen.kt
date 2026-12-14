@@ -86,6 +86,7 @@ import com.kkc.sheettracker.ui.theme.KKCSpacing
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import kotlin.math.roundToInt
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 private data class HardwoodJobDashboardEntry(
     val summary: HardwoodJobSummary,
@@ -289,7 +290,7 @@ private fun HardwoodsOverviewCard(
     val completionFraction = totalCounts.completionFraction
     val heroTint = if (LocalKKCIsDarkTheme.current) KKCAlpha.cardHeroTint else KKCAlpha.lightCardHeroTint
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.themeEffectsLedge(MaterialTheme.shapes.large).fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = heroTint)
@@ -403,7 +404,7 @@ private fun HardwoodsStatCard(
     onClick: (() -> Unit)? = null
 ) {
     Card(
-        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
+        modifier = (if (onClick != null) modifier.clickable(onClick = onClick) else modifier).themeEffectsLedge(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -501,7 +502,7 @@ private fun HardwoodsRecentJobsCard(
     onOpenJob: (HardwoodJob) -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.themeEffectsLedge(MaterialTheme.shapes.medium).fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -744,7 +745,7 @@ private fun HardwoodsFlaggedPartsSheet(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(KKCSpacing.inCardSpacing)) {
                 items(jobsWithIssues, key = { it.job.folderName }) { summary ->
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.themeEffectsLedge(MaterialTheme.shapes.medium).fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {

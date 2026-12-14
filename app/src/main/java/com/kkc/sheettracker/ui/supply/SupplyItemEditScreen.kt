@@ -24,6 +24,7 @@ import com.kkc.sheettracker.data.routeSupplyFieldValues
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 data class SupplyItemEditorChromeState(
     val canSave: Boolean,
@@ -168,7 +169,7 @@ fun SupplyItemEditScreen(
         ) {
             OutlinedCard(
                 onClick = { showCategorySheet = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.themeEffectsLedge(RoundedCornerShape(9.dp)).fillMaxWidth(),
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Row(
@@ -204,7 +205,7 @@ fun SupplyItemEditScreen(
 
             OutlinedCard(
                 onClick = { showStatusSheet = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.themeEffectsLedge(RoundedCornerShape(9.dp)).fillMaxWidth(),
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Row(

@@ -53,6 +53,7 @@ import com.kkc.sheettracker.data.models.HardwoodCutlistRow
 import com.kkc.sheettracker.data.models.HardwoodDocType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,6 +232,7 @@ private fun DoorPanelRowCard(row: HardwoodCutlistRow) {
         tonalElevation = 3.dp,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth()
+                .themeEffectsLedge(MaterialTheme.shapes.large)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = KKCSpacing.cardPaddingSmall, vertical = KKCSpacing.m),

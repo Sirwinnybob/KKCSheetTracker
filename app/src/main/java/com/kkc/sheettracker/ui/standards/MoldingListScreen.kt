@@ -95,6 +95,7 @@ import com.kkc.sheettracker.ui.components.NavBarSearchDecoration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 /**
  * Read-only molding profile library: category tabs + a grid of profile cards.
@@ -424,6 +425,7 @@ private fun MoldingCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable { onClick() }
+            .themeEffectsLedge(cardShape)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(
@@ -505,6 +507,7 @@ private fun FrameStyleSectionHeader(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable { onToggle() }
+            .themeEffectsLedge(RoundedCornerShape(8.dp))
     ) {
         Row(
             modifier = Modifier

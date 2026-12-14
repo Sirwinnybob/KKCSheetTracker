@@ -259,6 +259,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 private data class HardwoodsPartSection(
     val material: String,
@@ -2103,6 +2104,7 @@ fun HardwoodsWorkspaceScreen(
                                         .fillMaxWidth()
                                         .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
                                         .heightIn(min = 48.dp)
+                                        .themeEffectsLedge(RoundedCornerShape(10.dp))
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -2304,7 +2306,8 @@ private fun RemovedHardwoodsPartRow(
     val row = entry.row
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth()
+            .themeEffectsLedge(RoundedCornerShape(10.dp)),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
         shape = RoundedCornerShape(10.dp)
     ) {
@@ -2429,7 +2432,8 @@ private fun HardwoodsPartRow(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onJump()
                 }
-            ),
+            )
+            .themeEffectsLedge(RoundedCornerShape(10.dp)),
         shape = RoundedCornerShape(10.dp),
         color = opaqueRowColor,
         // Opaque fill (composited over the backdrop above), so the shadow can't bleed through.

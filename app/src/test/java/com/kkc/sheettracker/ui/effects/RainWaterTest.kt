@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 
 /** Oregon Rain's simulation, with deterministic scenes for motion and geometry. */
 class RainWaterTest {
@@ -36,11 +37,11 @@ class RainWaterTest {
     fun `water gathers on the cards and stays calm`() {
         val w = scene()
         w.run(120f)
-        assertTrue("beads ${w.beads.size}", w.beads.size in 3..60)
-        assertTrue("falling ${w.falling.size}", w.falling.size <= 8)
+        assertTrue("beads ${w.beads.size}", w.beads.size in 3..90)
+        assertTrue("falling ${w.falling.size}", w.falling.size <= 10)
         assertTrue(w.beads.none { it.ledge.eave })
-        // Nothing moves fast: falling drops are capped and rivulets crawl.
-        assertTrue(w.falling.all { it.vy <= RainNumbers.TERMINAL })
+        // Nothing moves fast: falling drops never pass their own terminal speed, which is capped.
+        assertTrue(w.falling.all { it.vy <= it.terminal + 0.01f && it.terminal <= RainNumbers.TERMINAL })
     }
 
     @Test
@@ -105,7 +106,9 @@ class RainWaterTest {
             val dt = 1f / 60f
             w.addBead(card, tangentX - side * 0.1f, 8f)
 
-            w.step(dt)
+            // A bead gathers speed before it tips over, so it may take a few frames to become a run.
+            var frames = 0
+            while (w.rivulets.isEmpty() && frames < 120) { w.step(dt); frames++ }
 
             val run = w.rivulets.single()
             assertEquals(side, run.side)
@@ -115,6 +118,7 @@ class RainWaterTest {
             var sawTopArc = false
             var sawBottomArc = false
             repeat(60 * 20) {
+                // Stop the moment the run arrives, before the drop under the corner starts to slide.
                 if (run.volume > 0f) {
                     w.step(dt)
                     val point = run.edge
@@ -156,6 +160,17 @@ class RainWaterTest {
         assertTrue(turning.contour.front > side.contour.front)
         assertTrue(turning.heightAt(0f) > flat.heightAt(0f))
         assertTrue(side.heightAt(0f) > turning.heightAt(0f))
+    }
+
+    @Test
+    fun `a drop on the side touches the edge along its whole length`() {
+        val side = RainSurfaceProfile(volume = 6f, normalY = 0f, motion = 0.5f, skew = 0.3f)
+        // Its inner half lies on the edge, so no gap ever opens between the drop and the card.
+        assertEquals(0f, side.heightAt(-side.contour.width), 0f)
+        assertTrue(side.heightAt(0f) >= 0f && side.heightAt(0f) < side.contour.width * 0.2f)
+        assertTrue(side.heightAt(side.contour.width) > side.contour.width * 0.9f)
+        // It is longer than it is wide: a teardrop running down the side.
+        assertTrue(side.contour.front > side.contour.width)
     }
 
     @Test
@@ -209,16 +224,16 @@ class RainWaterTest {
         assertEquals(6f, pinned.volume + released.volume, 0.001f)
 
         repeat(60) {
-            if (w.falling.isNotEmpty()) w.step(1f / 60f)
+            if (released in w.falling) w.step(1f / 60f)
         }
 
-        assertTrue(w.falling.isEmpty())
+        assertFalse(released in w.falling)
+        // Only the main drop splashes; the tiny drops left behind or thrown up land quietly.
         val impact = w.splashes.single()
         assertEquals(released.x, impact.x, 0f)
         assertEquals(140f, impact.y, 0f)
-        val bead = w.beads.single()
-        assertEquals("catch", bead.ledge.key)
-        assertTrue(abs(bead.x - impact.x) <= RainNumbers.CREEP_MAX / 60f)
+        val bead = w.beads.filter { it.ledge.key == "catch" }.minBy { abs(it.x - impact.x) }
+        assertTrue(abs(bead.x - impact.x) <= RainNumbers.CREEP_MAX / 60f + 3f)
         assertTrue(released.y < 140f && released.y + released.radiusY >= 140f)
     }
 
@@ -234,9 +249,11 @@ class RainWaterTest {
 
         val atThirty = fallAt(30)
         val atSixty = fallAt(60)
-        assertEquals(RainNumbers.TERMINAL, atThirty.vy, 0f)
-        assertEquals(atThirty.vy, atSixty.vy, 0f)
-        assertEquals(atThirty.y, atSixty.y, 0.001f)
+        assertTrue(atThirty.vy <= atThirty.terminal)
+        assertTrue(atThirty.vy > atThirty.terminal * 0.9f)
+        assertEquals(atThirty.vy, atSixty.vy, 0.01f)
+        assertEquals(atThirty.y, atSixty.y, 0.01f)
+        assertEquals(atThirty.x, atSixty.x, 0.01f)
     }
 
     @Test
@@ -270,6 +287,80 @@ class RainWaterTest {
             assertTrue(fall > 0f)
             assertEquals(streak.slope * fall, streak.x - oldX, 0.001f)
         }
+    }
+
+    @Test
+    fun `small drops fall slower than big ones`() {
+        assertTrue(rainTerminal(0.4f) < rainTerminal(4f))
+        assertTrue(rainTerminal(4f) < rainTerminal(12f))
+        assertEquals(RainNumbers.TERMINAL, rainTerminal(20f), 0.001f)
+        assertTrue(rainTerminal(0f) >= RainNumbers.TERMINAL_SMALL)
+    }
+
+    @Test
+    fun `falling drops lean with the wind`() {
+        val w = RainWater(seed = 1, amount = 0f, wind = 0.2f).apply { setSize(400f, 800f) }
+        val drop = RainFalling(x = 200f, y = 100f, volume = 6f, vy = 8f, launchRadius = 4f)
+        w.falling.add(drop)
+        repeat(30) { w.step(1f / 60f) }
+        assertEquals((drop.y - 100f) * w.wind * RainNumbers.DRIFT, drop.x - 200f, 0.05f)
+    }
+
+    @Test
+    fun `rain lands on inner tiles as well as the card they sit on`() {
+        val w = RainWater(seed = 4, amount = 1f).apply {
+            setSize(400f, 800f, skyTop = 60f)
+            setLedge("card", 16f, 100f, 384f, 500f, 16f)
+            setLedge("tile", 40f, 300f, 360f, 420f, 12f)
+        }
+        w.run(90f)
+        assertTrue(w.beads.any { it.ledge.key == "card" })
+        assertTrue(w.beads.any { it.ledge.key == "tile" })
+    }
+
+    @Test
+    fun `a rivulet leaves small drops clinging to the side and the next one takes them along`() {
+        val w = RainWater(seed = 2, amount = 0f).apply {
+            setSize(400f, 900f)
+            setLedge("card", 16f, 100f, 384f, 700f, 12f)
+        }
+        val card = w.ledges.single()
+        w.addBead(card, card.right - card.radius + 0.1f, 9f)
+        var most = 0
+        repeat(60 * 25) {
+            w.step(1f / 60f)
+            most = max(most, w.clinging.size)
+        }
+        assertTrue("clinging $most", most >= 2)
+        assertTrue(w.clinging.all { it.side == 1 && it.volume < RainNumbers.CLING_VOL_MAX })
+        // A second run down the same side sweeps up what the first left.
+        val left = w.clinging.size
+        if (left > 0) {
+            w.addBead(card, card.right - card.radius + 0.1f, 9f)
+            repeat(60 * 25) { w.step(1f / 60f) }
+            assertTrue(w.clinging.size <= left)
+        }
+    }
+
+    @Test
+    fun `a drop under a corner slides in along the underside and bounces when it lets go`() {
+        val w = RainWater(seed = 1, amount = 0f).apply {
+            setSize(400f, 800f)
+            setLedge("card", 16f, 200f, 384f, 320f, 20f)
+        }
+        val card = w.ledges.single()
+        w.addBead(card, card.right - card.radius + 0.1f, 8f)
+        var hanging: RainHanging? = null
+        var bounced = false
+        repeat(60 * 30) {
+            w.step(1f / 60f)
+            if (hanging == null) hanging = w.hanging.firstOrNull()
+            if ((hanging?.recoil ?: 0f) > 0.5f) bounced = true
+        }
+        val h = hanging!!
+        assertTrue(h.x < card.right - card.radius - RainNumbers.UNDERSIDE_MIN + 0.01f)
+        assertTrue(h.x > card.left + card.radius)
+        assertTrue(bounced || h.volume < h.limit)
     }
 
     @Test

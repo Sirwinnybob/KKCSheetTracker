@@ -38,6 +38,7 @@ import com.kkc.sheettracker.data.models.SpecialtyJob
 import com.kkc.sheettracker.ui.components.ProgressCard
 import com.kkc.sheettracker.ui.components.StatusChip
 import java.time.Instant
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 private data class SpecialtyInProgressItemUi(
     val key: String,
@@ -97,6 +98,7 @@ fun SpecialtyDashboardScreen(
     ) {
         item(key = "summary") {
             Surface(
+                modifier = Modifier.themeEffectsLedge(MaterialTheme.shapes.large),
                 tonalElevation = 3.dp,
                 shape = MaterialTheme.shapes.large
             ) {
@@ -195,6 +197,7 @@ fun SpecialtyDashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenJob(item.jobFolderName) }
+                        .themeEffectsLedge(MaterialTheme.shapes.large)
                 ) {
                     Column(
                         modifier = Modifier

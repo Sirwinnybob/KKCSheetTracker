@@ -48,6 +48,7 @@ import com.kkc.sheettracker.ui.components.LocalLowEndMode
 import com.kkc.sheettracker.ui.theme.FixedDensityWrapper
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 private val ClockInGreen = Color(0xFF2E7D32)
 private val ClockOutRed = Color(0xFFC62828)
@@ -333,7 +334,8 @@ private fun DisplayCard(
                 } else {
                     m.background(kkcFrostedBaseColor().copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)), RoundedCornerShape(10.dp))
                 }
-            },
+            }
+            .themeEffectsLedge(RoundedCornerShape(10.dp)),
         shape = RoundedCornerShape(10.dp),
         color = Color.Transparent
     ) {
