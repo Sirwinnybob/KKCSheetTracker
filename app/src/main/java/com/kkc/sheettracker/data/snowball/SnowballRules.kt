@@ -251,3 +251,23 @@ class SnowShakeDetector(private val thresholdG: Float = 2.2f, private val window
         return false
     }
 }
+
+/** How a snowball flies in before it hits. Picked from the snowball's seed, so every app agrees. */
+enum class SnowFlight {
+    /** Hard spin, speed lines, chunks flung off the rim. */
+    FASTBALL,
+    /** Spirals in around the target with a glittering trail. */
+    CURVEBALL,
+    /** Icy glow and a frosty tail; stretches just before it hits. */
+    FROST_COMET;
+
+    companion object {
+        fun forSeed(seed: Long): SnowFlight {
+            // Mix the bits first: seeds from one thrower can sit close together.
+            var x = seed * -0x61c8864680b583ebL
+            x = x xor (x ushr 31)
+            val all = values()
+            return all[Math.floorMod(x, all.size.toLong()).toInt()]
+        }
+    }
+}
