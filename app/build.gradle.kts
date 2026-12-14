@@ -20,8 +20,8 @@ android {
         applicationId = "com.kkc.sheettracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 90236
-        versionName = "9.2.36"
+        versionCode = 90237
+        versionName = "9.2.37"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
