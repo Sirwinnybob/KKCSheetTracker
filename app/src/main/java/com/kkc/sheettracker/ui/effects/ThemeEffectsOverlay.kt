@@ -10,6 +10,8 @@ import android.media.SoundPool
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -102,8 +104,9 @@ fun ThemeEffectsHost(
     } else {
         Modifier
     }
-    // A rain theme's water lands on cards, so they report where they are (themeEffectsLedge).
-    val collectLedges = allowed && effects.rain != null
+    // A rain theme's water lands on cards, snow caps sit on them and sky stars keep off them, so
+    // they report where they are (themeEffectsLedge).
+    val collectLedges = allowed && effects.needsLedges
     SideEffect { anchors.collectLedges = collectLedges }
     Box(modifier = Modifier.fillMaxSize().then(tapWatcher), propagateMinConstraints = true) {
         CompositionLocalProvider(LocalThemeEffectsAnchors provides anchors.takeIf { allowed }) {
@@ -140,6 +143,10 @@ private fun ThemeEffectsLayer(
     val rainBehind = remember { Path() }
     val rainShields = remember { Path() }
     val rainDrops = remember { Path() }
+    // Silent Night: snow caps on the cards, sky stars, icicles and the guiding star.
+    val night = remember { NightSky() }
+    val nightPaths = remember(effects) { NightSkyPaths() }
+    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     var size by remember { mutableStateOf(IntSize.Zero) }
     var mode by remember { mutableStateOf(ThemeEffectsMode.OFF) }
     // Bumped once per animated frame; only the Canvas's draw block reads it, so frames redraw the
@@ -242,6 +249,7 @@ private fun ThemeEffectsLayer(
     LaunchedEffect(mode, effects, size, density, wake) {
         if (mode == ThemeEffectsMode.OFF || size == IntSize.Zero) {
             sim.reset()
+            night.reset()
             frame++
             return@LaunchedEffect
         }
@@ -261,6 +269,12 @@ private fun ThemeEffectsLayer(
                         navBar = anchors.navBar,
                         navKey = anchors.navKey,
                         header = anchors.header
+                    )
+                    night.step(
+                        dtSec = dt,
+                        falling = mode == ThemeEffectsMode.RUNNING,
+                        snowing = effects.snow != null,
+                        caps = effects.snowCaps
                     )
                     // Rain only moves while running; resting, the water holds still where it is.
                     if (rain != null && mode == ThemeEffectsMode.RUNNING) {
@@ -289,6 +303,14 @@ private fun ThemeEffectsLayer(
         // Reading the frame counter here redraws this layer on every animated frame.
         if (frame == Long.MIN_VALUE) return@Canvas
         val t = sim.timeSec
+        // The Canvas's own size in px (the layer's `size` above is the IntSize state).
+        val canvasSize = this.size
+        val header = anchors.header
+        // Sky stars sit furthest back: behind the rain, the snow and everything else.
+        effects.stars?.takeIf { darkTheme || it.showInLight }?.let { stars ->
+            night.configureStars(stars, canvasSize.width, canvasSize.height, header?.bottom ?: 0f, density)
+            drawSkyStars(night, stars, anchors, sim.barRect, ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, t)
+        }
         if (rain != null) drawRain(rain, anchors, darkTheme, rainBehind, rainShields, rainDrops)
         // Flakes, falling clumps and sparkles pass behind the navbar and behind shielded content
         // (PDFs, cutlists, sheet viewers: see themeEffectsShield), never over them.
@@ -314,8 +336,22 @@ private fun ThemeEffectsLayer(
             drawChunks(sim, darkTheme, snowColor)
             drawParticles(sim, snowColor, darkTheme)
         }
+        effects.snowCaps?.let {
+            drawSnowCaps(night, it, anchors, nightPaths, darkTheme, top = header?.bottom ?: 0f, bottom = bar?.top ?: canvasSize.height)
+        }
         drawPile(sim, darkTheme, snowColor)
-        val header = anchors.header
+        effects.icicles?.let { icicles ->
+            val side = anchors.sideHeader
+            when {
+                header != null -> drawIcicles(icicles, nightPaths, header.left, header.right, header.bottom, darkTheme)
+                side != null -> drawIcicles(icicles, nightPaths, side.right, canvasSize.width, side.top + statusTop, darkTheme)
+            }
+        }
+        val guiding = effects.guidingStar
+        val starAt = anchors.guidingStar
+        if (guiding != null && starAt != null) {
+            drawGuidingStar(guiding, Offset((starAt.left + starAt.right) / 2f, (starAt.top + starAt.bottom) / 2f), t)
+        }
         val lights = effects.stringLights
         if (lights != null && header != null) drawStringLights(sim, lights, header, t, lights.twinkle)
         if (sim.sleighActive) drawSleigh(sim.sleighX, sim.sleighY, sim.sleighDirection, t)

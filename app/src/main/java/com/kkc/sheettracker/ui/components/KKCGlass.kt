@@ -34,7 +34,7 @@ import coil.request.ImageRequest
 import com.kkc.sheettracker.ui.theme.KKCThemeGlassTokens
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
-import com.kkc.sheettracker.ui.theme.OREGON_RAIN_THEME_ID
+import com.kkc.sheettracker.ui.theme.CLEAN_GLASS_THEME_IDS
 import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
@@ -138,14 +138,14 @@ fun Modifier.kkcGlass(shape: Shape): Modifier {
     val surface = MaterialTheme.colorScheme.surface
     val dark = LocalKKCIsDarkTheme.current
     val tokens = glass.tokens
-    val oregonRain = LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID
-    val style = remember(surface, tokens, oregonRain) {
+    val cleanGlass = LocalKKCThemeTokens.current.id in CLEAN_GLASS_THEME_IDS
+    val style = remember(surface, tokens, cleanGlass) {
         HazeDefaults.style(
             backgroundColor = surface,
             tint = HazeTint(surface.copy(alpha = tokens.tintAlpha)),
             blurRadius = tokens.blurDp.dp,
-            // Haze's noise RenderEffect produces an inset inside Oregon Rain tiles on the SM-X800.
-            noiseFactor = if (oregonRain) 0f else HazeDefaults.noiseFactor
+            // Haze's noise RenderEffect produces an inset inside Oregon Rain and Silent Night tiles on the SM-X800.
+            noiseFactor = if (cleanGlass) 0f else HazeDefaults.noiseFactor
         )
     }
     val frosted = hazeEffect(state = glass.haze, style = style)

@@ -1,0 +1,58 @@
+{
+  "id": "silent-night",
+  "name": "Silent Night",
+  "version": 1,
+  "category": "custom",
+  "light": {
+    "primary": "#24376E",
+    "background": "#F2F5FB",
+    "surface": "#FFFFFF",
+    "secondary": "#9A7A2E"
+  },
+  "dark": {
+    "primary": "#E8C873",
+    "background": "#0A1230",
+    "surface": "#16234D",
+    "secondary": "#BFE3FF"
+  },
+  "surface": {
+    "cardAlpha": 1.0,
+    "headerTintAlpha": 0.0,
+    "glass": {
+      "tintAlpha": 0.68,
+      "blurDp": 20,
+      "backdropDark": "silent-night/silent-night-backdrop-dark.svg",
+      "backdropLight": "silent-night/silent-night-backdrop-light.svg",
+      "backdropAlpha": 1.0,
+      "sheen": true
+    }
+  },
+  "header": {
+    "badgeText": "SILENT NIGHT",
+    "background": "silent-night/silent-night-header-light.svg",
+    "backgroundDark": "silent-night/silent-night-header-dark.svg",
+    "alpha": 1.0,
+    "contentScale": "crop"
+  },
+  "shape": { "smallDp": 8, "mediumDp": 12, "largeDp": 16 },
+  "effects": {
+    "snow": {
+      "amount": 0.55,
+      "speed": 0.8,
+      "wind": 0.15,
+      "sizeDp": 3.2,
+      "lightColor": "#8FB4DE",
+      "darkColor": "#FFFFFF",
+      "pileOnNavBar": true,
+      "maxPileDp": 12
+    },
+    "snowCaps": { "maxDp": 7, "fillSec": 60 },
+    "icicles": { "lengthDp": 14 },
+    "stars": { "count": 70 },
+    "guidingStar": {},
+    "countdown": { "style": "nights" },
+    "sleigh": { "everySec": 120 },
+    "finishBurst": {},
+    "shakeFlurry": {}
+  }
+}

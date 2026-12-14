@@ -60,6 +60,7 @@ import com.kkc.sheettracker.ui.settings.selectedThemeId
 import com.kkc.sheettracker.ui.settings.settingsFieldColors
 import com.kkc.sheettracker.ui.settings.themeSwatch
 import com.kkc.sheettracker.ui.theme.KKCThemeCatalog
+import com.kkc.sheettracker.ui.theme.shopUnlockHint
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -141,9 +142,9 @@ internal fun LookAndFeelPane(
                 }
             }
 
-            if (custom.any { it.id in themeCatalog.lockedThemeIds }) {
+            shopUnlockHint(custom.filter { it.id in themeCatalog.lockedThemeIds }.map { it.name })?.let { hint ->
                 Text(
-                    "Buy Oregon Rain in the Hours Tracker Shop to unlock it here.",
+                    hint,
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)

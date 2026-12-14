@@ -72,8 +72,13 @@ data class KKCThemeHeaderTokens(
     val alpha: Float,
     val contentScale: KKCThemeHeaderContentScale,
     val badgeText: String? = null,
-    val badgeLogoPath: String? = null
-)
+    val badgeLogoPath: String? = null,
+    /** Header art for dark mode (`header.backgroundDark`); [backgroundPath] serves both when unset. */
+    val backgroundDarkPath: String? = null
+) {
+    /** The header art for the current mode. */
+    fun backgroundFor(dark: Boolean): String? = if (dark) backgroundDarkPath ?: backgroundPath else backgroundPath
+}
 
 enum class KKCThemeHeaderContentScale {
     CROP,

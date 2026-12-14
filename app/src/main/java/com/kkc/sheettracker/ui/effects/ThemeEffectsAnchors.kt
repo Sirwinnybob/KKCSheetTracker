@@ -51,8 +51,9 @@ class ThemeEffectsAnchors {
     val shields: Collection<EffectsRect> get() = shieldMap.values
 
     /**
-     * True while a rain theme is running: cards ([themeEffectsLedge]) then report where they are so
-     * water can gather on them. Off for every other theme, so cards add no layout callbacks.
+     * True while a rain theme, or a theme with snow caps or sky stars, is running: cards
+     * ([themeEffectsLedge]) then report where they are so water can gather on them, snow can cap
+     * them and the stars stay off them. Off for every other theme, so cards add no layout callbacks.
      */
     var collectLedges by mutableStateOf(false)
         internal set
@@ -71,6 +72,41 @@ class ThemeEffectsAnchors {
 
     internal fun clearLedge(owner: Any) {
         ledgeMap.remove(owner)
+    }
+
+    /** The landscape side header strip's bounds in root pixels; icicles hang beside its top. */
+    var sideHeader by mutableStateOf<EffectsRect?>(null)
+        private set
+
+    /** Where the guiding star sits (centre, root pixels), beside the header badge. */
+    var guidingStar by mutableStateOf<EffectsRect?>(null)
+        private set
+
+    private var sideHeaderOwner: Any? = null
+    private var guidingStarOwner: Any? = null
+
+    internal fun reportSideHeader(owner: Any, rect: EffectsRect) {
+        sideHeaderOwner = owner
+        if (sideHeader != rect) sideHeader = rect
+    }
+
+    internal fun clearSideHeader(owner: Any) {
+        if (sideHeaderOwner === owner) {
+            sideHeaderOwner = null
+            sideHeader = null
+        }
+    }
+
+    internal fun reportGuidingStar(owner: Any, rect: EffectsRect) {
+        guidingStarOwner = owner
+        if (guidingStar != rect) guidingStar = rect
+    }
+
+    internal fun clearGuidingStar(owner: Any) {
+        if (guidingStarOwner === owner) {
+            guidingStarOwner = null
+            guidingStar = null
+        }
     }
 
     private var headerOwner: Any? = null
@@ -138,6 +174,37 @@ fun Modifier.themeEffectsHeaderAnchor(): Modifier {
     }
 }
 
+/** Reports the landscape side header strip's bounds so icicles can hang beside it. Invisible. */
+@Composable
+fun Modifier.themeEffectsSideHeaderAnchor(): Modifier {
+    val anchors = LocalThemeEffectsAnchors.current ?: return this
+    val owner = remember { Any() }
+    DisposableEffect(anchors) { onDispose { anchors.clearSideHeader(owner) } }
+    return this.onGloballyPositioned { coords ->
+        val b = coords.boundsInRoot()
+        anchors.reportSideHeader(owner, EffectsRect(b.left, b.top, b.right, b.bottom))
+    }
+}
+
+/**
+ * Reports where the guiding star sits beside the header badge, so the overlay can make it glow
+ * and twinkle over the small still star drawn there. Invisible.
+ */
+@Composable
+fun Modifier.themeEffectsGuidingStarAnchor(): Modifier {
+    val anchors = LocalThemeEffectsAnchors.current ?: return this
+    val owner = remember { Any() }
+    DisposableEffect(anchors) { onDispose { anchors.clearGuidingStar(owner) } }
+    return this.onGloballyPositioned { coords ->
+        if (!coords.isAttached) {
+            anchors.clearGuidingStar(owner)
+            return@onGloballyPositioned
+        }
+        val b = coords.boundsInRoot()
+        anchors.reportGuidingStar(owner, EffectsRect(b.left, b.top, b.right, b.bottom))
+    }
+}
+
 /**
  * Reports this navbar's bounds so snow can pile up on it; [screenKey] is the current destination,
  * so switching screens knocks the pile off. Invisible: no layout or drawing change to the bar.
@@ -176,7 +243,8 @@ fun Modifier.themeEffectsShield(): Modifier {
 
 /**
  * Lets a rain theme's water gather on this card's top edge, run down its sides and drip off its
- * bottom corners. Invisible; a no-op (no layout callback) unless a rain theme is running.
+ * bottom corners, and a snow theme cap it with snow. Invisible; a no-op (no layout callback)
+ * unless a theme that needs the cards ([KKCThemeEffects.needsLedges]) is running.
  * [shape] gives the corner radius the water rounds.
  */
 @Composable

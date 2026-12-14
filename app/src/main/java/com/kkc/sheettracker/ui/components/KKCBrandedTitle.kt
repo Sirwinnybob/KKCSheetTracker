@@ -1,12 +1,15 @@
 package com.kkc.sheettracker.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -34,6 +37,8 @@ import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import com.kkc.sheettracker.R
 import com.kkc.sheettracker.ui.effects.ChristmasCountdownTag
+import com.kkc.sheettracker.ui.effects.drawStillGuidingStar
+import com.kkc.sheettracker.ui.effects.themeEffectsGuidingStarAnchor
 import com.kkc.sheettracker.ui.theme.KKCThemeHeaderTokens
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
@@ -71,6 +76,8 @@ fun KKCBrandedTitle(modifier: Modifier = Modifier) {
             modifier = modifier.kkcTopBarItem("branded-title"),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Silent Night: the guiding star shines above the logo at the top of the strip.
+            GuidingStar(Modifier.padding(bottom = 10.dp))
             BrandedTitleParts(
                 kind = kind,
                 logoHeight = 30.dp,
@@ -84,9 +91,23 @@ fun KKCBrandedTitle(modifier: Modifier = Modifier) {
     }
     Row(modifier = modifier.kkcTopBarItem("branded-title"), verticalAlignment = Alignment.CenterVertically) {
         BrandedTitleParts(kind = kind, logoHeight = 34.dp, badgeHeight = 28.dp, gap = { Spacer(Modifier.width(12.dp)) })
+        // Silent Night: the guiding star at the end of the badge, up toward the top of the bar.
+        GuidingStar(Modifier.padding(start = 6.dp).offset(y = (-9).dp))
         // Christmas themes: "12 sleeps till Christmas" beside the badge (portrait only; the
         // landscape strip has no room). Draws nothing unless the theme asks and it's the season.
         ChristmasCountdownTag(Modifier.padding(start = 10.dp))
+    }
+}
+
+/**
+ * The theme's guiding star (Silent Night), when it has one: a small still star that the effects
+ * overlay makes glow and twinkle while the animations run ([themeEffectsGuidingStarAnchor]).
+ */
+@Composable
+private fun GuidingStar(modifier: Modifier = Modifier) {
+    val star = LocalKKCThemeTokens.current.effects.guidingStar ?: return
+    Canvas(modifier = modifier.size(14.dp).themeEffectsGuidingStarAnchor()) {
+        drawStillGuidingStar(center, size.minDimension / 2f * star.scale.coerceAtMost(1f), star.color)
     }
 }
 
