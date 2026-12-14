@@ -70,6 +70,7 @@ import com.kkc.sheettracker.ui.components.LocalLowEndMode
 import com.kkc.sheettracker.ui.effects.ThemeEffectsHost
 import com.kkc.sheettracker.ui.components.LocalScrollPreviewLabelOnly
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
+import com.kkc.sheettracker.ui.snowball.SnowballHost
 import com.kkc.sheettracker.ui.components.LocalIdlePollIntervalOverrideMs
 import com.kkc.sheettracker.ui.components.LocalIdleReset
 import com.kkc.sheettracker.logging.AppLog
@@ -523,6 +524,11 @@ class MainActivity : ComponentActivity() {
                             userEnabled = flagsSnapshot.themeEffectsEnabled,
                             msSinceInteraction = idleActivityTracker::msSinceInteraction
                         ) {
+                            // Snowballs thrown from Hours Tracker land on whoever this tablet is set to.
+                            SnowballHost(
+                                basePath = basePath,
+                                employeeName = if (isViewOnlyMode) "" else employeeName
+                            ) {
                             AppNavigation(
                             scanCoordinator = scanCoordinator,
                             appStateStore = appStateStore,
@@ -622,6 +628,7 @@ class MainActivity : ComponentActivity() {
                                 reloadThemeCatalog()
                             }
                         )
+                            } // SnowballHost
                         }
                 }
 
