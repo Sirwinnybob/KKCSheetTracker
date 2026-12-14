@@ -32,6 +32,16 @@ class KKCGlassWiringTest {
     }
 
     @Test
+    fun translucentJobCardsUseTheOuterDepthWithoutAnInnerShadow() {
+        val job = source("ui/jobs/UnifiedJobCard.kt")
+        assertTrue(job.contains("Modifier.kkcCardDepth(cardShape"))
+        assertTrue(job.contains("else if (glassOn) Color.Transparent"))
+        val statusCard = source("ui/components/StatusBorderedCard.kt")
+        assertTrue(statusCard.contains("elevation = if (shadowsDisabled || containerColor.alpha < 1f)"))
+        assertTrue(statusCard.contains("CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)"))
+    }
+
+    @Test
     fun dialogsKeepSolidCards() {
         val glass = source("ui/components/KKCGlass.kt")
         assertTrue("glass only in the backdrop's own window", glass.contains("it.hostRoot === root"))
