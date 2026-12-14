@@ -43,49 +43,51 @@ class MixesScreenUiTest {
 
     @Test fun healthyCatalogStillOffersHistoryRetryAndPreservesWantedEdits() {
         val session = MixesSession()
-        val material = Material("m.pdf", "Maple", 1, metadata = MaterialMetadata(pages = listOf(PageMetadata(pageNumber = 1, sheetFiles = listOf("a")))))
-        val entry = MixFileEntry("Z:\\a.pgm", "a.pgm", linkedMapOf(), null, 1, null, true, false)
+        val pgms = listOf("R1.pgm")
+        val material = Material("m.pdf", "Maple", 1, metadata = MaterialMetadata(pages = listOf(PageMetadata(pageNumber = 1, sheetFiles = listOf("R1")))))
+        val entry = MixFileEntry("Z:\\R1.pgm", pgms.single(), linkedMapOf(), null, 1, null, true, false)
         val catalog = MixFilesCatalog("J", "Maple", "r", listOf(MixFileRow("Maple.mix", MixFileKind.MIX, null, null, "r", null, false, null, null, listOf(entry))))
+        val history = PgmEditHistoryView(ok = true, stateSource = "ledger")
         runBlocking {
             session.onCatalog(catalog)
-            session.reloadHistory(listOf("a.pgm")) { PgmEditHistoryView(ok = true, stateSource = "ledger") }
-            session.updateSecond(listOf("a.pgm"), SecondPassField.SECOND, true, emptyList())
-            session.reloadHistory(listOf("a.pgm")) { null }
+            session.reloadHistory(pgms) { history }
+            session.updateSecond(pgms, SecondPassField.SECOND, true, emptyList())
+            session.reloadHistory(pgms) { null }
         }
         compose.setContent { MaterialTheme {
             val scope = rememberCoroutineScope()
             val presentation = buildMixesUi(MixesUiInput(listOf(MaterialMixesInput(CncMachines.scm, material, CatalogState.Live(catalog))), "Maple", secondPassDraft = session.secondPass))
             val ui = presentation.copy(secondPassApplyEnabled = presentation.secondPassApplyEnabled && session.secondHistoryConfirmed)
-            MixesWorkspace("History fixture", "Maple", 1, ui, session.secondPass, false, listOf("a.pgm"), null,
+            MixesWorkspace("History fixture", "Maple", 1, ui, session.secondPass, false, pgms, null,
                 onBack = {}, onMaterial = {}, onTab = {}, onNew = {}, onDiscard = {}, onApply = {},
                 onRefresh = {}, onLoadTheirs = {}, onReapply = {}, onDragStart = {}, onDrop = {}, onAdd = {},
                 onSecondPass = { _, _, _ -> }, onSecondDiscard = {}, onSecondApply = {}, secondMessage = session.secondMessage,
                 historyRetryVisible = !session.secondHistoryConfirmed,
-                onHistoryRetry = { scope.launch { session.reloadHistory(listOf("a.pgm")) { PgmEditHistoryView(ok = true, stateSource = "ledger") } } })
+                onHistoryRetry = { scope.launch { session.reloadHistory(pgms) { history } } })
         } }
         compose.onNodeWithText("Apply 2nd pass (1)").assertIsNotEnabled()
-        compose.onNodeWithText("Retry second-pass history").performClick()
+        compose.onNodeWithText("Retry second-pass history").assertIsEnabled().performClick()
         compose.onNodeWithText("Apply 2nd pass (1)").assertIsEnabled()
         compose.onNodeWithText("Retry second-pass history").assertDoesNotExist()
     }
     @get:Rule val compose = createComposeRule()
     @Test fun workspaceShowsMaterialsRowsAndIndependentApplyStates() {
         val material = Material("m.pdf", "Maple", 3, metadata = MaterialMetadata(pages = listOf(
-            PageMetadata(pageNumber = 1, sheetFiles = listOf("a")),
-            PageMetadata(pageNumber = 2, sheetFiles = listOf("b")),
-            PageMetadata(pageNumber = 3, sheetFiles = listOf("c")))))
+            PageMetadata(pageNumber = 1, sheetFiles = listOf("R1")),
+            PageMetadata(pageNumber = 2, sheetFiles = listOf("R2")),
+            PageMetadata(pageNumber = 3, sheetFiles = listOf("R3")))))
         fun entry(pgm: String) = MixFileEntry("Z:\\$pgm", pgm, linkedMapOf(), null, 1, null, true, false)
-        val file = MixFileRow("Maple.mix", MixFileKind.MIX, null, null, "r", null, false, null, null, listOf(entry("a.pgm"), entry("b.pgm")))
+        val file = MixFileRow("Maple.mix", MixFileKind.MIX, null, null, "r", null, false, null, null, listOf(entry("R1.pgm"), entry("R2.pgm")))
         val catalog = MixFilesCatalog("fixture", "Maple", "folder", listOf(file))
         val group = groupMixFiles(catalog).single()
-        var draft by mutableStateOf(MixDrafts.remove(MixDrafts.start(group, listOf("a.pgm")), 2))
+        var draft by mutableStateOf(MixDrafts.remove(MixDrafts.start(group, listOf("R1.pgm")), 2))
         var applied = 0
         var added = 0
-        val baseline = SecondPassDrafts.from(com.kkc.sheettracker.data.mixservice.PgmEditHistoryView(ok = true, stateSource = "ledger"), listOf("a.pgm", "b.pgm", "c.pgm"))
+        val baseline = SecondPassDrafts.from(PgmEditHistoryView(ok = true, stateSource = "ledger"), listOf("R1.pgm", "R2.pgm", "R3.pgm"))
         val completedState = SecondPassState(true, false, false)
-        val appliedHistory = baseline.copy(wanted = baseline.wanted + ("a.pgm" to completedState),
-            current = baseline.current + ("a.pgm" to completedState))
-        val second = SecondPassDrafts.set(appliedHistory, "b.pgm", SecondPassState(true, false, false))
+        val appliedHistory = baseline.copy(wanted = baseline.wanted + ("R1.pgm" to completedState),
+            current = baseline.current + ("R1.pgm" to completedState))
+        val second = SecondPassDrafts.set(appliedHistory, "R2.pgm", SecondPassState(true, false, false))
         var conflict by mutableStateOf(false)
         var mixBusy by mutableStateOf(false)
         var secondBusy by mutableStateOf(false)
@@ -106,8 +108,8 @@ class MixesScreenUiTest {
         // Completed sheets are folded behind one line; open it to see them.
         compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasText("COMPLETED · LOCKED", substring = true))
         compose.onNodeWithText("COMPLETED · LOCKED", substring = true).assertExists().performClick()
-        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · a.pgm"))
-        compose.onNodeWithContentDescription("2ND · a.pgm").assertIsOn().assertIsNotEnabled()
+        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · R1.pgm"))
+        compose.onNodeWithContentDescription("2ND · R1.pgm").assertIsOn().assertIsNotEnabled()
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val shot = File(target.getExternalFilesDir(null), "task7-mixes-${target.resources.configuration.orientation}.png")
         shot.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -121,15 +123,15 @@ class MixesScreenUiTest {
         compose.onNodeWithText("Apply 2nd pass (1)").assertIsEnabled()
         compose.runOnIdle { conflict = false; mixBusy = true }
         compose.onNodeWithText("Discard").assertIsNotEnabled()
-        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · b.pgm"))
-        compose.onNodeWithContentDescription("2ND · b.pgm").assertIsEnabled()
+        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · R2.pgm"))
+        compose.onNodeWithContentDescription("2ND · R2.pgm").assertIsEnabled()
         compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasText("Add"))
         compose.onAllNodesWithText("Add").onFirst().assertIsNotEnabled()
         compose.runOnIdle { mixBusy = false; secondBusy = true }
         compose.onAllNodesWithText("Add").onFirst().assertIsEnabled()
         compose.onNodeWithText("Discard 2nd pass").assertIsNotEnabled()
-        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · b.pgm"))
-        compose.onNodeWithContentDescription("2ND · b.pgm").assertIsNotEnabled()
+        compose.onNodeWithTag("mixes-sheet-list").performScrollToNode(hasContentDescription("2ND · R2.pgm"))
+        compose.onNodeWithContentDescription("2ND · R2.pgm").assertIsNotEnabled()
     }
 
     @Test fun machineGroupsDragAndMenuMoveWithoutSelectingOrReordering() {

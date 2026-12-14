@@ -20,12 +20,13 @@ data class KKCThemeEffects(
     val countdown: KKCCountdownEffect? = null,
     val finishBurst: KKCFinishBurstEffect? = null,
     val tapLights: KKCTapLightsEffect? = null,
-    val shakeFlurry: KKCShakeFlurryEffect? = null
+    val shakeFlurry: KKCShakeFlurryEffect? = null,
+    val rain: KKCRainEffect? = null
 ) {
     /** True when nothing animates. The countdown tag is static text, so it doesn't count. */
     val isEmpty: Boolean
         get() = snow == null && stringLights == null && sparkles == null && sleigh == null &&
-            finishBurst == null && tapLights == null && shakeFlurry == null
+            finishBurst == null && tapLights == null && shakeFlurry == null && rain == null
 
     companion object {
         val None = KKCThemeEffects()
@@ -125,6 +126,21 @@ data class KKCTapLightsEffect(val sound: Boolean = true)
 @Immutable
 data class KKCShakeFlurryEffect(val seconds: Float = 4f)
 
+/**
+ * A calm grey rain. Water beads up along the bottom edge of the top header, drips onto the cards
+ * and the navbar below, gathers on their top edges, runs down their sides and drips again, so it
+ * slowly makes its way down the screen. Streaks pass behind the cards; drops and beads sit on them.
+ * Simulation: `ui/effects/RainWater.kt` (the same water as Hours Tracker's Oregon Rain theme).
+ *
+ * @param amount 0..1, how hard it rains; 0.6 is a steady drizzle.
+ * @param wind -1..1, how far the streaks lean (positive leans to the right).
+ */
+@Immutable
+data class KKCRainEffect(
+    val amount: Float = 0.6f,
+    val wind: Float = 0.12f
+)
+
 /** Limits the parser clamps to, so a typo in a synced theme can't make a tablet crawl. */
 object KKCThemeEffectLimits {
     const val MAX_SNOW_AMOUNT = 1f
@@ -142,4 +158,6 @@ object KKCThemeEffectLimits {
     const val MAX_BURST_FLAKES = 80
     const val MIN_FLURRY_SEC = 1f
     const val MAX_FLURRY_SEC = 10f
+    const val MAX_RAIN_AMOUNT = 1f
+    const val MAX_RAIN_WIND = 0.5f
 }

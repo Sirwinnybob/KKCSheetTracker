@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.supply
 
+import com.kkc.sheettracker.ui.components.kkcCardFill
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import kotlinx.coroutines.flow.collectLatest
@@ -2117,7 +2118,7 @@ private fun SupplyTicketCard(
     val shape = RoundedCornerShape(10.dp)
     // Zebra tint composited onto surface stays fully opaque, so the external shadow can't
     // bleed through under the translucent status band (see CLAUDE.md "Frosted Glass Buttons").
-    val cardColor = kkcZebraTint(zebraIndex).compositeOver(MaterialTheme.colorScheme.surface)
+    val cardColor = kkcZebraTint(zebraIndex).compositeOver(kkcCardFill())
     Column(
         modifier = modifier
             .fillMaxWidth()

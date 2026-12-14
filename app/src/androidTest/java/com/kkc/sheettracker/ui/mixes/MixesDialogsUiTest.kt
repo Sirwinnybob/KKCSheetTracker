@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.mixes
 
+import android.graphics.Bitmap
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,22 +29,38 @@ class MixesDialogsUiTest {
         listOf(file("OLD1_MapleMix.frz", MixFileKind.REVISION).copy(revisionOf = "MapleMix.frz", revisionNumber = 1)))
     private fun screenshot(name: String) {
         compose.waitForIdle()
-        var rendered: android.graphics.Bitmap? = null
-        // Semantics can settle a frame before SurfaceFlinger on the emulator. Wait for actual pixels,
-        // including short panels whose content sits near the top rather than in the middle third.
+        var rendered: Bitmap? = null
+        // Semantics can settle before SurfaceFlinger presents the dialog. Sample full rows so the
+        // pixel check can see text and thin controls regardless of the display size or density.
         compose.waitUntil(5_000) {
             val candidate = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            val tones = mutableSetOf<Int>()
-            for (x in 64 until candidate.width - 64 step 16)
-                for (y in 64 until candidate.height - 64 step 16) tones += candidate.getPixel(x, y)
-            rendered = candidate
-            tones.size > 16
+            val hasContent = hasRenderedContent(candidate)
+            if (hasContent) rendered = candidate else candidate.recycle()
+            hasContent
         }
         val screenshot = requireNotNull(rendered)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        File(context.getExternalFilesDir(null), "task8-$name-${context.resources.configuration.orientation}.png").outputStream().use {
-            screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        try {
+            File(context.getExternalFilesDir(null), "task8-$name-${context.resources.configuration.orientation}.png").outputStream().use {
+                assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            screenshot.recycle()
         }
+    }
+
+    private fun hasRenderedContent(bitmap: Bitmap): Boolean {
+        val margin = 64
+        val row = IntArray(bitmap.width - 2 * margin)
+        val tones = mutableSetOf<Int>()
+        for (y in margin until bitmap.height - margin) {
+            bitmap.getPixels(row, 0, row.size, margin, y, row.size, 1)
+            row.forEach { pixel ->
+                tones += pixel
+                if (tones.size > 16) return true
+            }
+        }
+        return false
     }
 
     @Test fun mismatchRequiresChoiceForEveryPgmAndReturnsExactResolutions() {

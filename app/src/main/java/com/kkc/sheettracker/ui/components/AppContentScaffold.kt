@@ -79,6 +79,7 @@ fun AppContentScaffold(
 ) {
     val landscape = LocalLandscapeChrome.current
     val lowEnd = LocalLowEndMode.current
+    val glassOn = activeKKCGlass() != null
     val sidePad by animateDpAsState(
         targetValue = appNavSidePadding(navBarVisible),
         animationSpec = if (lowEnd.animationsDisabled) snap() else spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow),
@@ -100,7 +101,9 @@ fun AppContentScaffold(
             snackbarHost = snackbarHost,
             floatingActionButton = floatingActionButton,
             floatingActionButtonPosition = floatingActionButtonPosition,
-            containerColor = containerColor,
+            // Glass themes: the plain screen background is the glass backdrop (KKCGlassBackdrop,
+            // drawn behind every screen), so it isn't painted over here.
+            containerColor = if (glassOn && containerColor == MaterialTheme.colorScheme.background) Color.Transparent else containerColor,
             contentColor = contentColor,
             contentWindowInsets = contentWindowInsets
         ) { padding ->

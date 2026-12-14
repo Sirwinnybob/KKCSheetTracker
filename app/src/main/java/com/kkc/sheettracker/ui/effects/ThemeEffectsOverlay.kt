@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -101,6 +102,9 @@ fun ThemeEffectsHost(
     } else {
         Modifier
     }
+    // A rain theme's water lands on cards, so they report where they are (themeEffectsLedge).
+    val collectLedges = allowed && effects.rain != null
+    SideEffect { anchors.collectLedges = collectLedges }
     Box(modifier = Modifier.fillMaxSize().then(tapWatcher), propagateMinConstraints = true) {
         CompositionLocalProvider(LocalThemeEffectsAnchors provides anchors.takeIf { allowed }) {
             content()
@@ -131,6 +135,11 @@ private fun ThemeEffectsLayer(
     val density = LocalDensity.current.density
     val readIdleMs by rememberUpdatedState(msSinceInteraction)
     val sim = remember { ThemeEffectsSimulation() }
+    // Rain water (Oregon Rain): kept while the theme stays, so beads survive a dim or a 3D pane.
+    val rain = remember(effects.rain) { effects.rain?.let { RainScene(it) } }
+    val rainBehind = remember { Path() }
+    val rainShields = remember { Path() }
+    val rainDrops = remember { Path() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var mode by remember { mutableStateOf(ThemeEffectsMode.OFF) }
     // Bumped once per animated frame; only the Canvas's draw block reads it, so frames redraw the
@@ -253,6 +262,18 @@ private fun ThemeEffectsLayer(
                         navKey = anchors.navKey,
                         header = anchors.header
                     )
+                    // Rain only moves while running; resting, the water holds still where it is.
+                    if (rain != null && mode == ThemeEffectsMode.RUNNING) {
+                        rain.sync(
+                            widthPx = size.width.toFloat(),
+                            heightPx = size.height.toFloat(),
+                            density = density,
+                            header = anchors.header,
+                            navBar = anchors.navBar,
+                            cards = anchors.ledges
+                        )
+                        rain.step(dt)
+                    }
                     frame = now
                     ThemeEffectsSignal.noteFrame()
                 }
@@ -268,6 +289,7 @@ private fun ThemeEffectsLayer(
         // Reading the frame counter here redraws this layer on every animated frame.
         if (frame == Long.MIN_VALUE) return@Canvas
         val t = sim.timeSec
+        if (rain != null) drawRain(rain, anchors, darkTheme, rainBehind, rainShields, rainDrops)
         // Flakes, falling clumps and sparkles pass behind the navbar and behind shielded content
         // (PDFs, cutlists, sheet viewers: see themeEffectsShield), never over them.
         val bar = sim.barRect

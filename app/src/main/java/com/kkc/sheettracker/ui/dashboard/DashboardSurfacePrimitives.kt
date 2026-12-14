@@ -25,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.kkc.sheettracker.ui.components.kkcCardDepth
+import com.kkc.sheettracker.ui.components.activeKKCGlass
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -109,9 +110,13 @@ fun DashboardSurfaceCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val lowEnd = LocalLowEndMode.current
+    // Glass themes: kkcCardDepth makes the card frosted glass, so only the tint wash is drawn on it.
+    val glassOn = activeKKCGlass() != null
     val containerColor = if (tinted) {
         val wash = tintOverride?.copy(alpha = 0.14f) ?: DashboardSurfaceDefaults.accentWash(accent)
-        wash.compositeOver(MaterialTheme.colorScheme.surface)
+        if (glassOn) wash else wash.compositeOver(MaterialTheme.colorScheme.surface)
+    } else if (glassOn) {
+        Color.Transparent
     } else {
         DashboardSurfaceDefaults.containerColor(accent)
     }

@@ -11,7 +11,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
@@ -43,6 +49,29 @@ class ThemeEffectsAnchors {
 
     /** Current shielded areas; reading this inside a draw block redraws when one moves. */
     val shields: Collection<EffectsRect> get() = shieldMap.values
+
+    /**
+     * True while a rain theme is running: cards ([themeEffectsLedge]) then report where they are so
+     * water can gather on them. Off for every other theme, so cards add no layout callbacks.
+     */
+    var collectLedges by mutableStateOf(false)
+        internal set
+
+    /**
+     * Cards the rain lands on, in root pixels (not clipped by scrolling lists), keyed by the card.
+     * Read by the overlay's frame loop and draw; both run on the main thread, like the reports.
+     */
+    private val ledgeMap = HashMap<Any, EffectsLedge>()
+
+    val ledges: Map<Any, EffectsLedge> get() = ledgeMap
+
+    internal fun reportLedge(owner: Any, ledge: EffectsLedge) {
+        if (ledge.rect.width <= 0f || ledge.rect.height <= 0f) ledgeMap.remove(owner) else ledgeMap[owner] = ledge
+    }
+
+    internal fun clearLedge(owner: Any) {
+        ledgeMap.remove(owner)
+    }
 
     private var headerOwner: Any? = null
     private var navOwner: Any? = null
@@ -90,6 +119,9 @@ class ThemeEffectsAnchors {
         }
     }
 }
+
+/** A card the rain lands on: its bounds and corner radius, in root pixels. */
+data class EffectsLedge(val rect: EffectsRect, val cornerPx: Float)
 
 /** Null unless the active theme has effects and they may run. */
 val LocalThemeEffectsAnchors = staticCompositionLocalOf<ThemeEffectsAnchors?> { null }
@@ -139,5 +171,31 @@ fun Modifier.themeEffectsShield(): Modifier {
         }
         val b = coords.boundsInRoot()
         anchors.reportShield(owner, EffectsRect(b.left, b.top, b.right, b.bottom))
+    }
+}
+
+/**
+ * Lets a rain theme's water gather on this card's top edge, run down its sides and drip off its
+ * bottom corners. Invisible; a no-op (no layout callback) unless a rain theme is running.
+ * [shape] gives the corner radius the water rounds.
+ */
+@Composable
+fun Modifier.themeEffectsLedge(shape: Shape): Modifier {
+    val anchors = LocalThemeEffectsAnchors.current?.takeIf { it.collectLedges } ?: return this
+    val owner = remember { Any() }
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    DisposableEffect(anchors) { onDispose { anchors.clearLedge(owner) } }
+    return this.onGloballyPositioned { coords ->
+        if (!coords.isAttached) {
+            anchors.clearLedge(owner)
+            return@onGloballyPositioned
+        }
+        val p = coords.positionInRoot()
+        val w = coords.size.width.toFloat()
+        val h = coords.size.height.toFloat()
+        val outline = shape.createOutline(Size(w, h), direction, density)
+        val corner = (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+        anchors.reportLedge(owner, EffectsLedge(EffectsRect(p.x, p.y, p.x + w, p.y + h), corner))
     }
 }

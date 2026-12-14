@@ -1,0 +1,40 @@
+{
+  "id": "oregon-rain",
+  "name": "Oregon Rain",
+  "version": 1,
+  "category": "custom",
+  "light": {
+    "primary": "#4C7A62",
+    "background": "#EDF1F2",
+    "surface": "#FFFFFF",
+    "secondary": "#557A8F"
+  },
+  "dark": {
+    "primary": "#8DB59C",
+    "background": "#121719",
+    "surface": "#20292D",
+    "secondary": "#8FAFC2"
+  },
+  "surface": {
+    "cardAlpha": 1.0,
+    "headerTintAlpha": 0.06,
+    "glass": {
+      "tintAlpha": 0.62,
+      "blurDp": 20,
+      "backdropDark": "oregon-rain/oregon-rain-backdrop-dark.svg",
+      "backdropLight": "oregon-rain/oregon-rain-backdrop-light.svg",
+      "backdropAlpha": 1.0,
+      "sheen": true
+    }
+  },
+  "header": {
+    "badgeText": "OREGON RAIN",
+    "background": "oregon-rain/oregon-rain-firs.svg",
+    "alpha": 0.45,
+    "contentScale": "crop"
+  },
+  "shape": { "smallDp": 8, "mediumDp": 12, "largeDp": 16 },
+  "effects": {
+    "rain": { "amount": 0.6, "wind": 0.12 }
+  }
+}

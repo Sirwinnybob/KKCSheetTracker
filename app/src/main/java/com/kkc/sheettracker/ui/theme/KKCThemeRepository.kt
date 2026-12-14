@@ -50,7 +50,8 @@ data class KKCThemeCatalog(
     val invalidThemes: List<KKCInvalidTheme>,
     val loadMessages: List<String>,
     val followSyncedDefault: Boolean,
-    val overrideThemeId: String?
+    val overrideThemeId: String?,
+    val lockedThemeIds: Set<String> = emptySet()
 )
 
 data class KKCInvalidTheme(
@@ -193,7 +194,8 @@ class KKCThemeRepository(
                     darkStatus = darkStatus,
                     surface = KKCThemeSurfaceTokens(
                         cardAlpha = float(surfaceObj, "cardAlpha") ?: BuiltInKKCThemeTokens.surface.cardAlpha,
-                        headerTintAlpha = float(surfaceObj, "headerTintAlpha") ?: BuiltInKKCThemeTokens.surface.headerTintAlpha
+                        headerTintAlpha = float(surfaceObj, "headerTintAlpha") ?: BuiltInKKCThemeTokens.surface.headerTintAlpha,
+                        glass = glassTokens(obj(surfaceObj, "glass"), file.parentFile ?: themeDir(baseDir), loadMessages)
                     ),
                     header = headerTokens(headerObj, file.parentFile ?: themeDir(baseDir), loadMessages),
                     frosted = KKCThemeFrostedTokens(
@@ -283,6 +285,14 @@ class KKCThemeRepository(
                     ?: KKCShakeFlurryEffect().seconds
             )
         }
+        val rainDefaults = KKCRainEffect()
+        val rain = obj(effectsObj, "rain")?.let {
+            KKCRainEffect(
+                amount = finite(float(it, "amount"))?.coerceIn(0f, KKCThemeEffectLimits.MAX_RAIN_AMOUNT) ?: rainDefaults.amount,
+                wind = finite(float(it, "wind"))
+                    ?.coerceIn(-KKCThemeEffectLimits.MAX_RAIN_WIND, KKCThemeEffectLimits.MAX_RAIN_WIND) ?: rainDefaults.wind
+            )
+        }
         return KKCThemeEffects(
             snow = snow,
             stringLights = stringLights,
@@ -291,7 +301,32 @@ class KKCThemeRepository(
             countdown = countdown,
             finishBurst = finishBurst,
             tapLights = tapLights,
-            shakeFlurry = shakeFlurry
+            shakeFlurry = shakeFlurry,
+            rain = rain
+        )
+    }
+
+    /**
+     * Reads the optional `surface.glass` object. Present (even empty) turns glass cards on; numbers
+     * are clamped, and a missing or bad backdrop file is reported and left out (the glass then
+     * blurs the plain background), never failing the theme.
+     */
+    private fun glassTokens(
+        glassObj: JsonObject?,
+        themeDir: File,
+        loadMessages: MutableList<String>
+    ): KKCThemeGlassTokens? {
+        if (glassObj == null) return null
+        val defaults = KKCThemeGlassTokens()
+        fun backdrop(key: String): String? = string(glassObj, key)?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { resolveThemeSvg(themeDir, it, "Glass backdrop", "Glass cards blur the plain background.", loadMessages) }
+        return KKCThemeGlassTokens(
+            tintAlpha = finite(float(glassObj, "tintAlpha"))?.coerceIn(0f, 1f) ?: defaults.tintAlpha,
+            blurDp = finite(float(glassObj, "blurDp"))?.coerceIn(0f, MAX_GLASS_BLUR_DP) ?: defaults.blurDp,
+            backdropLightPath = backdrop("backdropLight"),
+            backdropDarkPath = backdrop("backdropDark"),
+            backdropAlpha = finite(float(glassObj, "backdropAlpha"))?.coerceIn(0f, 1f) ?: defaults.backdropAlpha,
+            sheen = boolean(glassObj, "sheen") ?: defaults.sheen
         )
     }
 
@@ -337,19 +372,28 @@ class KKCThemeRepository(
         themeDir: File,
         relativePath: String,
         loadMessages: MutableList<String>
+    ): String? = resolveThemeSvg(themeDir, relativePath, "Header background", "Using header gradient fallback.", loadMessages)
+
+    /** An `.svg` path relative to the themes folder that must stay inside it; null (with a message) otherwise. */
+    private fun resolveThemeSvg(
+        themeDir: File,
+        relativePath: String,
+        label: String,
+        fallback: String,
+        loadMessages: MutableList<String>
     ): String? {
         if (!relativePath.endsWith(".svg", ignoreCase = true)) {
-            loadMessages += "Header background '$relativePath' is not an SVG. Using header gradient fallback."
+            loadMessages += "$label '$relativePath' is not an SVG. $fallback"
             return null
         }
         val root = themeDir.canonicalFile
         val file = File(root, relativePath).canonicalFile
         if (!isPathWithinThemeDir(root, file)) {
-            loadMessages += "Header background '$relativePath' points outside the theme folder. Using header gradient fallback."
+            loadMessages += "$label '$relativePath' points outside the theme folder. $fallback"
             return null
         }
         if (!file.isFile) {
-            loadMessages += "Header background '$relativePath' was not found. Using header gradient fallback."
+            loadMessages += "$label '$relativePath' was not found. $fallback"
             return null
         }
         return file.absolutePath
@@ -464,6 +508,8 @@ class KKCThemeRepository(
     companion object {
         const val BUILT_IN_THEME_ID = "kkc-default"
         private const val THEME_DIR = ".metadata/themes"
+        /** Blur beyond this costs a lot on older tablets and looks no different. */
+        private const val MAX_GLASS_BLUR_DP = 40f
         private const val ACTIVE_THEME_FILE = "active_theme.json"
         private val HEX_COLOR = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 

@@ -8,6 +8,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -17,6 +18,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kkc.sheettracker.data.models.SheetStatus
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
+import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
+import com.kkc.sheettracker.ui.theme.OREGON_RAIN_THEME_ID
 
 private data class StatusCardColors(
     val borderColor: Color,
@@ -82,13 +85,19 @@ fun StatusBorderedCard(
 
     // Where low-end mode turns shadows off, cards get a hairline edge instead (as kkcCardDepth does).
     val shadowsDisabled = LocalLowEndMode.current.shadowsDisabled
-    Card(
+    // Oregon Rain's outer glass layer already carries the tile shadow. An inner shadow can
+    // bleed into its translucent content independently of the blur's own noise layer.
+    val overRainGlass = containerColor.alpha < 1f &&
+        LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID && activeKKCGlass() != null
+    // A cold launch may show an opaque card before the synced theme and purchase load.
+    // Recreate its rendering layers when it switches to glass to discard the old elevation.
+    key(overRainGlass) { Card(
         modifier = modifier
             .fillMaxWidth()
             .then(clickableModifier),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = if (shadowsDisabled) {
+        elevation = if (shadowsDisabled || overRainGlass) {
             CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
         } else {
             CardDefaults.cardElevation(
@@ -134,7 +143,7 @@ fun StatusBorderedCard(
                 )
             }
         }
-    }
+    } }
 }
 
 @Composable
