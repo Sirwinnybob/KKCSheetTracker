@@ -42,6 +42,7 @@ import com.kkc.sheettracker.ui.components.icons.LibraryDoorIcon
 import com.kkc.sheettracker.ui.components.icons.LibraryMoldingIcon
 import com.kkc.sheettracker.ui.components.icons.LibrarySafetyIcon
 import com.kkc.sheettracker.ui.components.icons.LibraryStandardsIcon
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 /**
  * Entries on the [StandardsHubScreen]. Molding Library, Safety / SDS, and Archive are live
@@ -147,6 +148,7 @@ private fun StandardsRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (shadowsOff) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else Modifier)
+            .themeEffectsLedge(shape)
     ) {
         Row(
             modifier = Modifier

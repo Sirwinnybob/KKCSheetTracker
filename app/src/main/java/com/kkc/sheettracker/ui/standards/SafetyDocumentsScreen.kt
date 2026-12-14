@@ -78,6 +78,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 /**
  * Safety & SDS Documents screen featuring a 3-tab layout:
@@ -223,6 +224,7 @@ fun SafetyDocumentsScreen(basePath: String, onBack: () -> Unit) {
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             shadowElevation = 2.dp,
                             modifier = Modifier.fillMaxWidth()
+                                    .themeEffectsLedge(RoundedCornerShape(16.dp))
                         ) {
                           Box(
                             modifier = Modifier
@@ -417,6 +419,7 @@ private fun SafetyPdfList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenPdf(file) }
+                        .themeEffectsLedge(MaterialTheme.shapes.medium)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

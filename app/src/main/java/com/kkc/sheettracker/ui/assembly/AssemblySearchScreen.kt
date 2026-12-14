@@ -52,6 +52,7 @@ import com.kkc.sheettracker.ui.components.KKCTopAppBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 
 internal data class AssemblySearchMatches(
@@ -187,7 +188,7 @@ fun AssemblySearchScreen(
                         }
                         items(results) { result ->
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.themeEffectsLedge(MaterialTheme.shapes.medium).fillMaxWidth(),
                                 onClick = { onResultClick(result) }
                             ) {
                                 Column(

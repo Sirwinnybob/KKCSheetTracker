@@ -49,6 +49,7 @@ import com.kkc.sheettracker.data.models.SpecialtyItemCategory
 import com.kkc.sheettracker.data.models.SpecialtyResolvedItem
 import com.kkc.sheettracker.data.models.SpecialtyStation
 import com.kkc.sheettracker.data.requiresStationSplit
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 enum class SpecialtySurfaceMode {
     CNC,
@@ -172,7 +173,8 @@ fun CompactSpecialtySection(
     val onAccent = if (pillStyle.filledContainer) pillStyle.selectedText else MaterialTheme.colorScheme.onPrimary
     val allDone = rowModels.isNotEmpty() && completedCount == rowModels.size
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth()
+            .themeEffectsLedge(MaterialTheme.shapes.large),
         tonalElevation = 0.dp,
         shadowElevation = 2.dp,
         color = MaterialTheme.colorScheme.surface,

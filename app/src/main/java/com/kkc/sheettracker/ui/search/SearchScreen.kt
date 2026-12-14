@@ -29,6 +29,7 @@ import com.kkc.sheettracker.ui.components.KKCTopAppBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 data class SearchResult(
     val jobFolderName: String,
@@ -217,7 +218,7 @@ fun SearchScreen(
 @Composable
 private fun SearchResultCard(result: SearchResult, onClick: () -> Unit) {
     Card(
-        modifier = Modifier
+        modifier = Modifier.themeEffectsLedge(MaterialTheme.shapes.medium)
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,

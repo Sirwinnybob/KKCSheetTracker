@@ -82,6 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 /**
  * User-facing screen for the Ready Jobs archive library: lists archived jobs from the live
@@ -435,7 +436,8 @@ private fun ArchiveJobRow(
                 } else {
                     "Archived job ${entry.jobNumber}, ${entry.jobName}"
                 }
-            },
+            }
+            .themeEffectsLedge(MaterialTheme.shapes.small),
     ) {
         val secondaryTextColor = rowContentColor?.copy(alpha = 0.75f) ?: MaterialTheme.colorScheme.onSurfaceVariant
         // Text stacks on the left; the pills are centered against the whole card, not one line of it.

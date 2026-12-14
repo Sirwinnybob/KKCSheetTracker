@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 /**
  * Compact (64dp) status row from the layout refresh (kkc-layout-direction skill): leading mark,
@@ -72,6 +73,7 @@ fun KKCStatusRow(
                 if (done || shadowsOff) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
                 else Modifier
             )
+            .themeEffectsLedge(shape)
     ) {
         Column {
             Row(

@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.Delete
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp")
 
@@ -694,7 +695,7 @@ fun SupplyItemDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Card(
-                                            modifier = Modifier
+                                            modifier = Modifier.themeEffectsLedge(RoundedCornerShape(9.dp))
                                                 .weight(1f)
                                                 .height(96.dp)
                                                 .clickable { launchCamera() },
@@ -724,7 +725,7 @@ fun SupplyItemDetailScreen(
                                         }
                                         
                                         Card(
-                                            modifier = Modifier
+                                            modifier = Modifier.themeEffectsLedge(RoundedCornerShape(9.dp))
                                                 .weight(1f)
                                                 .height(96.dp)
                                                 .clickable { galleryLauncher.launch("image/*") },
@@ -1010,7 +1011,7 @@ fun SupplyItemDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Card(
-                                            modifier = Modifier
+                                            modifier = Modifier.themeEffectsLedge(RoundedCornerShape(9.dp))
                                                 .weight(1f)
                                                 .height(96.dp)
                                                 .clickable { launchCamera() },
@@ -1040,7 +1041,7 @@ fun SupplyItemDetailScreen(
                                         }
                                         
                                         Card(
-                                            modifier = Modifier
+                                            modifier = Modifier.themeEffectsLedge(RoundedCornerShape(9.dp))
                                                 .weight(1f)
                                                 .height(96.dp)
                                                 .clickable { galleryLauncher.launch("image/*") },

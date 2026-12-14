@@ -91,6 +91,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import kotlin.math.roundToInt
+import com.kkc.sheettracker.ui.effects.themeEffectsLedge
 
 fun buildCncDashboardWidgets(
     dashboard: DashboardUiModel
@@ -1080,7 +1081,7 @@ fun HighDensityInventoryItemRow(
     val shape = RoundedCornerShape(9.dp)
     
     Card(
-        modifier = Modifier
+        modifier = Modifier.themeEffectsLedge(shape)
             .fillMaxWidth()
             .shadow(elevation = 2.dp, shape = shape, clip = false)
             .combinedClickable(
