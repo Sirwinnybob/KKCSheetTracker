@@ -51,9 +51,9 @@ class SnowballRulesTest {
     }
 
     @Test
-    fun `snowballs older than 3 days have melted`() {
+    fun `unseen snowballs remain pending after three days`() {
         val old = ball("old", "Tye", 3 * 24 * 60 + 1)
-        assertEquals(SnowballDecision.Nothing, SnowballRules.decide(listOf(old), emptyList(), now))
+        assertEquals(listOf("old"), (SnowballRules.decide(listOf(old), emptyList(), now) as SnowballDecision.Land).volley.map { it.id })
     }
 
     @Test

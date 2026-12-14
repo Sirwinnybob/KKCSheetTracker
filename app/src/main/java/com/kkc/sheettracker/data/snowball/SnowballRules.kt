@@ -5,7 +5,7 @@ import java.time.ZoneId
 
 /*
  * Snowballs: a coworker buys one in the Hours Tracker shop (15 KK) and throws it at you. It lands
- * on your screen the next time you open or touch Hours Tracker or KKCSheetTracker, and a few swipes
+ * on your screen the next time you touch Hours Tracker or KKCSheetTracker, and a few swipes
  * or a shake wipe it off.
  *
  * Kept in step with KKCSheetTracker's copy of this file (same rules, same file layout), because
@@ -67,9 +67,6 @@ object SnowballRules {
     /** Hits on one person land at least this far apart; later ones wait and land together. */
     const val MIN_GAP_MS = 5 * 60_000L
 
-    /** A snowball nobody saw for this long has melted and never lands. */
-    const val MELT_AFTER_MS = 3 * 24 * 60 * 60_000L
-
     /** At most this many splats in one hit, so even a big volley clears with a few swipes. */
     const val MAX_SPLATS = 5
 
@@ -105,7 +102,7 @@ object SnowballRules {
 
     /**
      * Decides what lands now.
-     * - Snowballs already hit, melted (older than 3 days) or with an unreadable time are ignored.
+     * - Snowballs already hit or with an unreadable time are ignored.
      * - When the last hit was under 5 minutes ago, everything waits until the 5 minutes are up.
      * - Otherwise every waiting snowball lands together in one hit.
      */
@@ -115,7 +112,6 @@ object SnowballRules {
         val waiting = inbox
             .filter { it.id.isNotBlank() && it.id !in hitIds }
             .mapNotNull { s -> thrownAtMs(s)?.let { s to it } }
-            .filter { (_, at) -> nowMs - at < MELT_AFTER_MS }
             .sortedBy { it.second }
             .map { it.first }
             .distinctBy { it.id }
@@ -225,7 +221,6 @@ class SnowWipeTracker(shortSidePx: Float, density: Float) {
     companion object {
         const val SWIPES_TO_CLEAR = 3
         const val WIPE_RADIUS_DP = 44f
-        const val AUTO_MELT_MS = 15_000L
     }
 }
 

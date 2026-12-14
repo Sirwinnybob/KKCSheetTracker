@@ -233,13 +233,6 @@ private fun SnowballOverlay(
         else if (phase == Phase.Leaving) { phase = Phase.Gone; currentOnCleared(!melted) }
     }
 
-    // Melts by itself after 15 s, so it never blocks work for long.
-    LaunchedEffect(phase == Phase.Stuck) {
-        if (phase != Phase.Stuck) return@LaunchedEffect
-        kotlinx.coroutines.delay(SnowWipeTracker.AUTO_MELT_MS)
-        leave(byMelting = true)
-    }
-
     // Shake to clear.
     val context = LocalContext.current
     DisposableEffect(phase == Phase.Stuck) {
