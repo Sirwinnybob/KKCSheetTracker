@@ -35,7 +35,9 @@ internal fun saveButtonState(edit: String, saved: String, allowBlank: Boolean): 
 internal fun storedIpOrNull(text: String): String? = text.trim().ifBlank { null }
 
 internal fun selectedThemeId(catalog: KKCThemeCatalog): String =
-    catalog.overrideThemeId?.takeIf { id -> catalog.themes.any { it.id == id } } ?: catalog.activeTheme.id
+    catalog.overrideThemeId?.takeIf { id ->
+        id !in catalog.lockedThemeIds && catalog.themes.any { it.id == id }
+    } ?: catalog.activeTheme.id
 
 internal fun nflCardLabel(catalog: KKCThemeCatalog): String {
     val id = selectedThemeId(catalog)

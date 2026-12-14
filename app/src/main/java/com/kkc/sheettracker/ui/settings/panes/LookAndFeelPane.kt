@@ -119,10 +119,13 @@ internal fun LookAndFeelPane(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 custom.forEach { theme ->
+                    val locked = theme.id in themeCatalog.lockedThemeIds
                     ThemeSwatchCard(
                         name = theme.name,
                         colors = themeSwatch(theme, isDarkTheme),
                         selected = theme.id == selectedId,
+                        enabled = !locked,
+                        locked = locked,
                         onClick = { pick(theme.id) }
                     )
                 }
@@ -136,6 +139,15 @@ internal fun LookAndFeelPane(
                         onClick = { nflSearch = true }
                     )
                 }
+            }
+
+            if (custom.any { it.id in themeCatalog.lockedThemeIds }) {
+                Text(
+                    "Buy Oregon Rain in the Hours Tracker Shop to unlock it here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
             }
 
             if (nflSearch) {
@@ -194,7 +206,11 @@ internal fun LookAndFeelPane(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    if (themeCatalog.overrideThemeId == null) "Using fleet default" else "Applies only to this tablet",
+                    if (themeCatalog.overrideThemeId == themeCatalog.activeTheme.id) {
+                        "Applies only to this tablet"
+                    } else {
+                        "Using fleet default"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -247,6 +263,8 @@ private fun ThemeSwatchCard(
     selected: Boolean,
     onClick: () -> Unit,
     role: Role = Role.RadioButton,
+    enabled: Boolean = true,
+    locked: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
@@ -255,7 +273,7 @@ private fun ThemeSwatchCard(
             .width(112.dp)
             .clip(shape)
             .border(2.dp, if (selected) scheme.primary else scheme.outlineVariant, shape)
-            .selectable(selected = selected, role = role, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -273,5 +291,14 @@ private fun ThemeSwatchCard(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+        if (locked) {
+            Text(
+                "Locked",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

@@ -50,7 +50,8 @@ data class KKCThemeCatalog(
     val invalidThemes: List<KKCInvalidTheme>,
     val loadMessages: List<String>,
     val followSyncedDefault: Boolean,
-    val overrideThemeId: String?
+    val overrideThemeId: String?,
+    val lockedThemeIds: Set<String> = emptySet()
 )
 
 data class KKCInvalidTheme(

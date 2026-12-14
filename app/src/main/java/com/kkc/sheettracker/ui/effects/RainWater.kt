@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.effects
 
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -7,9 +9,7 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
-// Oregon Rain water. The same file lives in Hours Tracker and KKCSheetTracker (only the package
-// line differs), so the water behaves the same in both apps. Plain Kotlin, no Android, so the unit
-// tests can run it.
+// Oregon Rain water. Plain Kotlin so the simulation can run in JVM tests.
 //
 // Units are dp and seconds, in the window's coordinates. Everything is slow on purpose: water
 // gathers, waits, then moves.
@@ -30,7 +30,7 @@ import kotlin.random.Random
 // Reference model and mockups: rain_sim.py in the Oregon Rain mockup source.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The numbers behind the water. Change them in both apps together. */
+/** The numbers behind the water. */
 object RainNumbers {
     const val GRAVITY = 520f            // dp/s², gentle
     const val TERMINAL = 360f           // dp/s, falling drops never go faster
@@ -48,7 +48,8 @@ object RainNumbers {
     const val CREEP_MAX = 16f
     const val EVAPORATE = 0.035f        // volume per second lost by a small resting bead
     const val GONE_VOL = 0.25f
-    const val RIVULET_MIN_SPEED = 14f   // stick-slip between these speeds
+    const val RIVULET_CORNER_SPEED = 7f // surface tension keeps water moving when the edge flattens
+    const val RIVULET_MIN_SPEED = 14f   // stick-slip between these speeds on the side
     const val RIVULET_MAX_SPEED = 30f
     const val RIVULET_LOSS = 0.06f      // volume per dp left in the trail (capped so it arrives)
     const val TRAIL_LIFE = 3.5f         // seconds a wet trail point stays visible
@@ -73,48 +74,53 @@ object RainNumbers {
 
 fun rainRadius(volume: Float): Float = sqrt(max(0f, volume))
 
-class RainLedge internal constructor(val key: Any) {
-    var left = 0f; internal set
-    var top = 0f; internal set
-    var right = 0f; internal set
-    var bottom = 0f; internal set
-    var radius = 0f; internal set
-    /** The header's bottom edge: water gathers under it and drips. Nothing lands on it. */
-    var eave = false; internal set
-    val width get() = right - left
-
-    /** Top surface y at [x] (the rounded corners fall away), or null outside the ledge. */
-    fun topAt(x: Float): Float? {
-        if (x < left || x > right) return null
-        val inset = radius - min(x - left, right - x)
-        if (inset <= 0f) return top
-        return top + radius - sqrt(max(0f, radius * radius - inset * inset))
-    }
-}
-
 /** Resting on a ledge's top edge. [dx] is from the ledge's left. */
 class RainBead internal constructor(val ledge: RainLedge, var dx: Float, var volume: Float, val wobble: Float) {
     val x get() = ledge.left + dx
 }
 
-/** Running down a side. [dy] is from the ledge's top; [side] is -1 (left) or 1 (right). */
-class RainRivulet internal constructor(val ledge: RainLedge, val side: Int, var dy: Float, var volume: Float, var phase: Float) {
-    /** Wet trail: pairs of (dy, time) in [trail], oldest first. */
+/** Running around either side of a ledge, with distance measured from its top tangent. */
+class RainRivulet internal constructor(
+    val ledge: RainLedge,
+    val side: Int,
+    var distance: Float,
+    var volume: Float,
+    var phase: Float,
+    var speed: Float
+) {
+    /** Wet trail: pairs of (distance, time) in [trail], oldest first. */
     internal val trail = ArrayList<Float>()
     val trailPoints get() = trail.size / 2
-    fun trailY(i: Int) = ledge.top + trail[i * 2]
+    internal fun trailPoint(i: Int) = ledge.runoffAt(side, trail[i * 2])
     fun trailBorn(i: Int) = trail[i * 2 + 1]
-    val x get() = if (side < 0) ledge.left - 0.2f else ledge.right + 0.2f
-    val y get() = ledge.top + dy
+    internal val edge get() = ledge.runoffAt(side, distance)
 }
 
 /** Hanging under a ledge's bottom edge (or under the eave). [dx] is from the ledge's left. */
 class RainHanging internal constructor(val ledge: RainLedge, var dx: Float, var volume: Float, val growth: Float, var limit: Float, var sway: Float) {
     val x get() = ledge.left + dx
     val y get() = ledge.bottom
+    internal val bulbX get() = x + sin(sway) * 0.4f
+    internal val bulbY get() = y + hangingBulbOffset(volume)
 }
 
-class RainFalling internal constructor(var x: Float, var y: Float, var volume: Float, var vy: Float)
+internal fun drawnRainRadius(volume: Float) = rainRadius(volume) * RainNumbers.DRAW_SIZE
+internal fun hangingRadius(volume: Float) = drawnRainRadius(volume) * 0.9f
+internal fun hangingBulbOffset(volume: Float) = hangingRadius(volume) * (1.05f + 0.033f * volume)
+
+class RainFalling internal constructor(
+    val x: Float,
+    var y: Float,
+    val volume: Float,
+    var vy: Float,
+    private val launchRadius: Float
+) {
+    internal var age = 0f
+    private val shapeProgress get() = (age / 0.12f).coerceIn(0f, 1f)
+    private val radius get() = drawnRainRadius(volume) * 0.85f
+    internal val radiusX get() = launchRadius + (radius * 0.9f - launchRadius) * shapeProgress
+    internal val radiusY get() = launchRadius + (radius * (1f + min(1.4f, vy / 260f)) - launchRadius) * shapeProgress
+}
 
 class RainSplash internal constructor(val x: Float, val y: Float, val size: Float) {
     var age = 0f; internal set
@@ -129,6 +135,8 @@ class RainStreak internal constructor() {
     var speed = 0f; internal set
     var length = 0f; internal set
     var alpha = 0f; internal set
+    internal var windResponse = 1f
+    internal var slope = 0f
     /** Near streaks are drawn in front of the cards, the rest behind. */
     val front get() = depth > 0.72f
 }
@@ -171,6 +179,15 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
         s.speed = RainNumbers.RAIN_MIN_SPEED + (RainNumbers.RAIN_MAX_SPEED - RainNumbers.RAIN_MIN_SPEED) * s.depth
         s.length = 10f + 14f * s.depth
         s.alpha = 0.08f + 0.16f * s.depth
+        s.windResponse = 1f
+        if (s.front) {
+            s.speed *= between(1.12f, 1.42f)
+            // The streak represents a short motion trail, so faster drops draw a longer mark.
+            s.length = s.speed * between(0.035f, 0.074f)
+            s.alpha *= between(0.7f, 1f)
+            s.windResponse = between(0.84f, 1.16f)
+        }
+        s.slope = wind * s.windResponse
     }
 
     /** Add or move a ledge (dp, window coordinates). Water on it moves with it. */
@@ -179,7 +196,7 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
         ledge.left = left; ledge.top = top; ledge.right = right; ledge.bottom = bottom
         ledge.radius = min(radius, min((bottom - top) / 2f, (right - left) / 2f)).coerceAtLeast(0f)
         ledge.eave = eave
-        if (eave && kotlin.math.abs(ledge.width - eaveWidth) > 1f) seedEave(ledge)
+        if (eave && abs(ledge.width - eaveWidth) > 1f) seedEave(ledge)
     }
 
     /** A ledge went away; its water goes with it. */
@@ -231,7 +248,7 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
     internal fun addBead(ledge: RainLedge, x: Float, volume: Float) {
         val dx = x - ledge.left
         for (b in beads) {
-            if (b.ledge === ledge && kotlin.math.abs(b.dx - dx) < rainRadius(b.volume) + rainRadius(volume) + RainNumbers.MERGE_GAP) {
+            if (b.ledge === ledge && abs(b.dx - dx) < rainRadius(b.volume) + rainRadius(volume) + RainNumbers.MERGE_GAP) {
                 b.dx = (b.dx * b.volume + dx * volume) / (b.volume + volume)
                 b.volume += volume
                 return
@@ -243,9 +260,9 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
 
     private fun addHanging(ledge: RainLedge, dx: Float, volume: Float) {
         for (h in hanging) {
-            if (h.ledge === ledge && kotlin.math.abs(h.dx - dx) < rainRadius(h.volume) + 4f) { h.volume += volume; return }
+            if (h.ledge === ledge && abs(h.dx - dx) < rainRadius(h.volume) + 4f) { h.volume += volume; return }
         }
-        hanging.add(RainHanging(ledge, dx, volume, 0f, detachLimit(0f), rnd.nextFloat() * 6.28f))
+        hanging.add(RainHanging(ledge, dx, volume, 0f, detachLimit(0f), sway = 0f))
     }
 
     private fun splash(x: Float, y: Float, size: Float) {
@@ -261,9 +278,12 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
         time += dt
 
         // Background rain; now and then a drop lands on a top edge.
+        val gust = 0.1f * sin(time * 0.8f)
         for (s in streaks) {
-            s.y += s.speed * dt
-            s.x += wind * s.speed * dt
+            s.slope = if (s.front) wind * (s.windResponse + gust) else wind
+            val fall = s.speed * dt
+            s.y += fall
+            s.x += s.slope * fall
             if (s.y - s.length > height) resetStreak(s, first = false)
         }
         var topLength = 0f
@@ -282,37 +302,74 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
             }
         }
 
-        // Hanging drops grow, then let go.
-        val hangingIt = hanging.iterator()
-        while (hangingIt.hasNext()) {
-            val h = hangingIt.next()
-            h.volume += h.growth * dt
-            h.sway += dt * 1.3f
-            if (h.volume >= h.limit) {
-                val keep = h.volume * RainNumbers.KEEP_AFTER_DETACH
-                if (falling.size < RainNumbers.MAX_FALLING) {
-                    falling.add(RainFalling(h.x, h.ledge.bottom + rainRadius(h.volume) * 1.2f, h.volume - keep, 8f))
-                }
-                h.volume = keep
-                h.limit = detachLimit(h.growth)
-                if (h.growth == 0f && h.volume < 0.6f) hangingIt.remove()
-            }
-        }
-
-        // Falling drops.
+        // Sweep the visible bottom of each falling drop against the ledges.
         val fallingIt = falling.iterator()
         while (fallingIt.hasNext()) {
             val f = fallingIt.next()
-            val y0 = f.y
-            f.vy = min(RainNumbers.TERMINAL, f.vy + RainNumbers.GRAVITY * dt)
-            f.y += f.vy * dt
-            val hit = ledgeBelow(f.x, y0, f.y + rainRadius(f.volume))
+            val leadingEdge = if (f.age == 0f) f.y else f.y + f.radiusY
+            val oldSpeed = f.vy
+            f.vy = min(RainNumbers.TERMINAL, oldSpeed + RainNumbers.GRAVITY * dt)
+            val accelerationTime = (f.vy - oldSpeed) / RainNumbers.GRAVITY
+            f.y += f.vy * dt - (f.vy - oldSpeed) * accelerationTime * 0.5f
+            f.age += dt
+            val hit = ledgeBelow(f.x, leadingEdge, f.y + f.radiusY)
             if (hit != null) {
                 fallingIt.remove()
                 addBead(hit.first, f.x, f.volume * 0.92f)
                 splash(f.x, hit.second, min(1.6f, 0.6f + f.volume / 10f))
-            } else if (f.y > height + 20f) {
+            } else if (f.y - f.radiusY > height) {
                 fallingIt.remove()
+            }
+        }
+
+        // Newly detached drops start at the visible bulb and advance on the next frame.
+        val hangingIt = hanging.iterator()
+        while (hangingIt.hasNext()) {
+            val h = hangingIt.next()
+            if (h.volume < h.limit) h.volume = min(h.limit, h.volume + h.growth * dt)
+            if (h.volume < h.limit || falling.size >= RainNumbers.MAX_FALLING) {
+                h.sway += dt * 1.3f
+                continue
+            }
+            val keep = h.volume * RainNumbers.KEEP_AFTER_DETACH
+            falling.add(RainFalling(h.bulbX, h.bulbY, h.volume - keep, 8f, hangingRadius(h.volume)))
+            h.volume = keep
+            h.limit = detachLimit(h.growth)
+            if (h.growth == 0f && h.volume < 0.6f) hangingIt.remove()
+        }
+
+        // Rivulets run down the side, stick and slip, and gather under the bottom corner.
+        val rivIt = rivulets.iterator()
+        while (rivIt.hasNext()) {
+            val r = rivIt.next()
+            // Drop trail points that have dried.
+            var dry = 0
+            while (dry < r.trail.size && time - r.trail[dry + 1] >= RainNumbers.TRAIL_LIFE) dry += 2
+            if (dry > 0) r.trail.subList(0, dry).clear()
+            if (r.volume == 0f) {
+                if (r.trail.isEmpty()) rivIt.remove()
+                continue
+            }
+            r.phase += dt * 2.1f
+            val slip = 0.5f + 0.5f * sin(r.phase)
+            val sideSpeed = RainNumbers.RIVULET_MIN_SPEED +
+                (RainNumbers.RIVULET_MAX_SPEED - RainNumbers.RIVULET_MIN_SPEED) * slip * slip
+            val targetSpeed = RainNumbers.RIVULET_CORNER_SPEED +
+                (sideSpeed - RainNumbers.RIVULET_CORNER_SPEED) * abs(r.edge.normalX)
+            r.speed += (targetSpeed - r.speed) * (1f - exp(-dt * 5f))
+            val nextDistance = min(r.ledge.runoffLength, r.distance + r.speed * dt)
+            val travel = max(0f, nextDistance - r.distance)
+            r.distance = nextDistance
+            r.volume = max(1.2f, r.volume - RainNumbers.RIVULET_LOSS * travel * 0.15f)
+            val atBottom = r.distance >= r.ledge.runoffLength
+            if (r.trail.isEmpty() || r.distance - r.trail[r.trail.size - 2] >= RainNumbers.TRAIL_STEP || atBottom) {
+                r.trail.add(r.distance)
+                r.trail.add(time)
+            }
+            if (atBottom) {
+                val dx = if (r.side < 0) r.ledge.radius else r.ledge.width - r.ledge.radius
+                addHanging(r.ledge, dx, r.volume)
+                r.volume = 0f
             }
         }
 
@@ -325,11 +382,12 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
                 val dir = if (b.dx < l.width / 2f) -1 else 1
                 var speed = min(RainNumbers.CREEP_MAX, RainNumbers.CREEP_BASE + RainNumbers.CREEP_PER_RADIUS * rainRadius(b.volume))
                 speed *= 0.55f + 0.45f * (0.5f + 0.5f * sin(time * 1.7f + b.wobble)) // stick-slip
-                b.dx += dir * speed * dt
-                val edge = if (dir < 0) l.radius * 0.5f else l.width - l.radius * 0.5f
-                if ((dir < 0 && b.dx <= edge) || (dir > 0 && b.dx >= edge)) {
+                val distance = l.runoffStart(b.dx, dir) + speed * dt
+                if (distance >= 0f) {
                     beadIt.remove()
-                    rivulets.add(RainRivulet(l, dir, l.radius, b.volume, rnd.nextFloat() * 6.28f))
+                    rivulets.add(RainRivulet(l, dir, min(distance, l.runoffLength), b.volume, b.wobble, speed))
+                } else {
+                    b.dx += dir * speed * dt
                 }
             } else {
                 b.volume -= RainNumbers.EVAPORATE * dt
@@ -347,33 +405,6 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
                 a.volume += c.volume
                 beads.removeAt(i + 1)
             } else i++
-        }
-
-        // Rivulets run down the side, stick and slip, and gather under the bottom corner.
-        val rivIt = rivulets.iterator()
-        while (rivIt.hasNext()) {
-            val r = rivIt.next()
-            // Drop trail points that have dried.
-            var dry = 0
-            while (dry < r.trail.size && time - r.trail[dry + 1] >= RainNumbers.TRAIL_LIFE) dry += 2
-            if (dry > 0) r.trail.subList(0, dry).clear()
-            if (r.volume == 0f) {
-                if (r.trail.isEmpty()) rivIt.remove()
-                continue
-            }
-            r.phase += dt * 2.1f
-            val k = 0.5f + 0.5f * sin(r.phase)
-            val speed = RainNumbers.RIVULET_MIN_SPEED + (RainNumbers.RIVULET_MAX_SPEED - RainNumbers.RIVULET_MIN_SPEED) * k * k
-            val dy = speed * dt
-            r.dy += dy
-            r.volume = max(1.2f, r.volume - RainNumbers.RIVULET_LOSS * dy * 0.15f)
-            if (r.trail.isEmpty() || r.dy - r.trail[r.trail.size - 2] > RainNumbers.TRAIL_STEP) { r.trail.add(r.dy); r.trail.add(time) }
-            val l = r.ledge
-            val height = l.bottom - l.top
-            if (r.dy >= height - l.radius * 0.6f) {
-                addHanging(l, if (r.side < 0) 3f else l.width - 3f, r.volume)
-                r.volume = 0f
-            }
         }
 
         val splashIt = splashes.iterator()

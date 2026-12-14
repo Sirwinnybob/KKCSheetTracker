@@ -45,7 +45,7 @@ object EmployeeDirectory {
         }
     }
 
-    private fun loadFromDisk(baseDir: File): List<EmployeeRecord>? {
+    internal fun loadFromDisk(baseDir: File): List<EmployeeRecord>? {
         val employeesFile = File(File(baseDir, ".time_cards"), "employees.json")
         if (!employeesFile.isFile) return null
 
