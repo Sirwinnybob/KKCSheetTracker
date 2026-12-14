@@ -88,9 +88,7 @@ fun StatusBorderedCard(
             .then(clickableModifier),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        // A translucent card may sit inside a frosted depth layer. Its own shadow would
-        // composite over that glass and show through the card as a dark inner ring.
-        elevation = if (shadowsDisabled || containerColor.alpha < 1f) {
+        elevation = if (shadowsDisabled) {
             CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
         } else {
             CardDefaults.cardElevation(
