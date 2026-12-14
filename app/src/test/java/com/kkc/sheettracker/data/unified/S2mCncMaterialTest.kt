@@ -34,6 +34,51 @@ class S2mCncMaterialTest {
     }
 
     @Test
+    fun siblingPhaseRemakeAppearsUnderDestinationJobWithOriginalTrackerIdentity() {
+        val folder = "365a - EXAMPLE"
+        val cnc = temporary.newFolder(folder, "CNC")
+        val metadata = File(cnc, ".metadata").apply { mkdir() }
+        val published = File(cnc.parentFile, ".metadata").apply { mkdir() }
+        File(published, "deployment_gate.json").writeText("""{"deployed":true}""")
+        val material = "001 REMAKE - 19mm Pre_Finished"
+        File(cnc, "365c - $material.pdf").writeText("unrelated PDF")
+        File(published, "cache_static.json").writeText(
+            """{"jobInfo":{"folderName":"$folder","jobNumber":"365a","jobName":"EXAMPLE"},
+                "cncJob":{"folderName":"$folder","jobNumber":"365a","jobName":"EXAMPLE","materials":[]}}"""
+        )
+        val engine = FileBackedUnifiedMetadataEngine(temporary.root.path, false)
+        fun snapshot() = checkNotNull(engine.getCncSnapshot(folder)).job
+        assertTrue(snapshot().materials.isEmpty())
+        val trackingFile = "365b - $material.pdf"
+        fun export(number: String, remake: Boolean = true, key: String = "$number - $material.pdf") {
+            File(metadata, "$number - $material.json").writeText(
+                """{"source":"s2m","jobNumber":"$number","jobName":"$folder","material":"$material",
+                    "remake":$remake,"trackingFile":"$key","fileFingerprint":"s2m-R22",
+                    "pages":[{"pageNumber":1,"sheetId":"R220101N"}]}"""
+            )
+        }
+        export("365b")
+        export("365c", remake = false)
+        export("365d", key = "999a - $material.pdf")
+        export("366b")
+        export("365b-27")
+        export("365bb")
+
+        val job = snapshot()
+        assertEquals("365a", job.jobNumber)
+        val sheet = job.materials.single()
+        assertEquals(material, sheet.materialName)
+        assertEquals(trackingFile, sheet.pdfFilename)
+        assertEquals("s2m-R22", sheet.fileFingerprint)
+        assertTrue(sheet.metadata!!.remake)
+        assertEquals("Remake", sheet.metadata.remakeLabel)
+        val progress = ProgressStore(temporary.root, "test-tablet", File(temporary.root, "local"))
+        progress.markSheetComplete(folder, sheet.pdfFilename, 1, sheet.fileFingerprint)
+        assertTrue(progress.isSheetComplete(folder, trackingFile, 1, "s2m-R22"))
+        assertFalse(progress.isSheetComplete(folder, "365a - $material.pdf", 1, "s2m-R22"))
+    }
+
+    @Test
     fun yearNumberedFolderDiscoveryKeepsMaterialAndProgressKeysIntact() {
         val folder = "007A-27 - EXAMPLE JOB - KITCHEN"
         val cnc = temporary.newFolder(folder, "CNC")
@@ -47,6 +92,13 @@ class S2mCncMaterialTest {
         )
         val remake = "007-27 - REMAKE - Birch.pdf"
         File(cnc, remake).writeText("fixture PDF")
+        val phaseRemake = "007b-27 - REMAKE - Oak.pdf"
+        for (key in listOf(phaseRemake, "007b-28 - REMAKE - Oak.pdf", "007b - REMAKE - Oak.pdf")) {
+            File(cncMetadata, key.removeSuffix(".pdf") + ".json").writeText(
+                """{"source":"s2m","jobNumber":"${key.substringBefore(" - ")}","material":"REMAKE - Oak",
+                    "remake":true,"trackingFile":"$key","fileFingerprint":"oak-run","pages":[{"pageNumber":1}]}"""
+            )
+        }
         for (other in listOf("007 - Legacy.pdf", "007-28 - Other year.pdf", "007b-27 - Other phase.pdf")) {
             File(cnc, other).writeText("fixture PDF")
         }
@@ -58,7 +110,7 @@ class S2mCncMaterialTest {
 
         val snapshot = checkNotNull(engine.getCncSnapshot(job.folderName)).job
         assertEquals("007A-27", snapshot.jobNumber)
-        assertEquals(setOf(trackingFile, remake), snapshot.materials.map { it.pdfFilename }.toSet())
+        assertEquals(setOf(trackingFile, remake, phaseRemake), snapshot.materials.map { it.pdfFilename }.toSet())
         val maple = snapshot.materials.single { it.pdfFilename == trackingFile }
         val progress = ProgressStore(temporary.root, "year-tablet", File(temporary.root, "local"))
         progress.markSheetComplete(folder, maple.pdfFilename, 1, maple.fileFingerprint)

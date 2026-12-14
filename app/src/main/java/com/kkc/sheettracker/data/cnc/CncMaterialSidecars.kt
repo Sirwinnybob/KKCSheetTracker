@@ -3,6 +3,7 @@ package com.kkc.sheettracker.data.cnc
 import com.google.gson.Gson
 import com.kkc.sheettracker.data.JOB_FOLDER_SEPARATOR
 import com.kkc.sheettracker.data.baseJobNumber
+import com.kkc.sheettracker.data.isStrictJobNumber
 import com.kkc.sheettracker.data.models.Material
 import com.kkc.sheettracker.data.models.MaterialMetadata
 import java.io.File
@@ -18,6 +19,22 @@ internal fun cncMaterialName(stem: String, jobNumber: String): String? {
         !prefix.equals(baseJobNumber(jobNumber), ignoreCase = true)
     ) return null
     return stem.substringAfter(JOB_FOLDER_SEPARATOR, "").takeIf(String::isNotBlank)
+}
+
+// Process Everything can export a remake under another phase into the destination
+// job's CNC folder. Keep the year in the base and retain the exported tracker key.
+private fun isSiblingPhaseStem(stem: String, jobNumber: String): Boolean {
+    val prefix = stem.substringBefore(JOB_FOLDER_SEPARATOR)
+    return isStrictJobNumber(prefix) && isStrictJobNumber(jobNumber) &&
+        baseJobNumber(prefix) == baseJobNumber(jobNumber) &&
+        cncMaterialName(stem, prefix) != null
+}
+
+private fun S2mCncSidecar.isPhaseRemake(): Boolean {
+    val stem = file.nameWithoutExtension
+    return metadata.remake &&
+        metadata.jobNumber.equals(stem.substringBefore(JOB_FOLDER_SEPARATOR), ignoreCase = true) &&
+        metadata.trackingFile.equals("$stem.pdf", ignoreCase = true)
 }
 
 internal fun cncMaterialStemKey(filename: String): String =
@@ -46,8 +63,9 @@ internal class CncMaterialSidecars {
 
     fun read(cncDir: File, jobNumber: String): List<S2mCncSidecar> {
         val candidates = File(cncDir, ".metadata").listFiles { file ->
-            file.extension.equals("json", ignoreCase = true) &&
-                cncMaterialName(file.nameWithoutExtension, jobNumber) != null && file.isFile
+            if (!file.extension.equals("json", ignoreCase = true)) return@listFiles false
+            val stem = file.nameWithoutExtension
+            (cncMaterialName(stem, jobNumber) != null || isSiblingPhaseStem(stem, jobNumber)) && file.isFile
         }.orEmpty().sortedBy { it.name }
         if (candidates.isEmpty()) {
             byDirectory.remove(cncDir)
@@ -59,7 +77,11 @@ internal class CncMaterialSidecars {
                 previous?.get(file)?.takeIf { it.stamp == stamp }
                     ?: Entry(stamp, readS2m(file)?.let { S2mCncSidecar(file, it, stamp) })
             }
-        }.orEmpty().values.mapNotNull { it.sidecar }
+        }.orEmpty().values.mapNotNull { entry ->
+            entry.sidecar?.takeIf {
+                cncMaterialName(it.file.nameWithoutExtension, jobNumber) != null || it.isPhaseRemake()
+            }
+        }
     }
 
     fun clear() = byDirectory.clear()
