@@ -35,14 +35,19 @@ class LiveMixViewerOrderTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.cacheDir, "absent-live-mix.pdf")
         compose.setContent { MaterialTheme {
-            val order = viewerOrderForState(material, state.value, "MIX.FRZ")
+            val order = viewerOrderForState(material, state.value, "MIX.FRZ", frzSupported = true)
             ObserveViewerOrder(material, order, current, displayed) { pages, page -> displayed = pages; current = page }
             SheetNavigatorSheet(displayed, current, material.metadata!!.pages, emptyMap(), mutableMapOf(),
                 mutableMapOf(11 to null, 3 to null, 6 to null), file, "", onSelectPage = { current = it }, onDismiss = {},
                 unmatchedPgms = (order as? ViewerOrder.Mix)?.unmatched.orEmpty(),
                 orderNotice = if (state.value is CatalogState.Offline) "Offline · showing saved mix order." else null)
         } }
-        compose.onNodeWithTag("mix-unmatched-0").assertTextEquals("Unmatched · lost.pgm").assertHasNoClickAction()
+        // The navigator opens at half height, and its lazy list only composes rows near the viewport.
+        compose.onNodeWithContentDescription("Drag handle").performClick()
+        val navigatorList = compose.onNode(hasScrollToIndexAction())
+        val unmatched = compose.onNodeWithTag("mix-unmatched-0")
+        navigatorList.performScrollToNode(hasTestTag("mix-unmatched-0"))
+        unmatched.assertIsDisplayed().assertTextEquals("Unmatched · lost.pgm").assertHasNoClickAction()
         compose.runOnIdle { state.value = CatalogState.Live(catalog("R6.pgm", "R11.pgm", "R3.pgm", "lost.pgm")) }
         compose.runOnIdle { assertEquals(listOf(6, 11, 3), displayed); assertEquals(11, current) }
         compose.runOnIdle { state.value = CatalogState.Live(catalog("R6.pgm", "R3.pgm", "lost.pgm")) }
@@ -50,17 +55,15 @@ class LiveMixViewerOrderTest {
         compose.runOnIdle { state.value = CatalogState.Offline(catalog("R6.pgm", "R3.pgm", "lost.pgm")) }
         compose.onNodeWithText("Offline · showing saved mix order.").assertExists()
         compose.runOnIdle { assertEquals(listOf(6, 3), displayed); assertEquals(3, current) }
-        // Expand the ordinary half-open navigator so its final row is inside the viewport.
-        compose.onNodeWithContentDescription("Drag handle").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("mix-unmatched-0").performScrollTo().assertIsDisplayed()
+        navigatorList.performScrollToNode(hasTestTag("mix-unmatched-0"))
+        unmatched.assertIsDisplayed().assertTextEquals("Unmatched · lost.pgm").assertHasNoClickAction()
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.takeScreenshot().let { bitmap ->
             File(context.getExternalFilesDir(null), "task-9-live-navigator.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         compose.runOnIdle { state.value = CatalogState.Live(catalog("lost.pgm")) }
         compose.runOnIdle { assertEquals(emptyList<Int>(), displayed) }
-        compose.onNodeWithTag("mix-unmatched-0").assertExists().assertHasNoClickAction()
+        unmatched.assertIsDisplayed().assertHasNoClickAction()
         assertFalse(file.exists())
     }
 

@@ -1,5 +1,8 @@
 package com.kkc.sheettracker.perf
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,14 +120,21 @@ class HotStackAggregatorTest {
 
     @Test
     fun liveCaptureSkipsCallerAndMainAndSeesARunnableThread() {
-        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
-        val busy = Thread({ while (!stop.get()) { Math.sqrt(System.nanoTime().toDouble()) } }, "hot-test-busy")
+        val stop = AtomicBoolean(false)
+        val started = CountDownLatch(1)
+        val busy = Thread({
+            started.countDown()
+            while (!stop.get()) {
+                Math.sqrt(System.nanoTime().toDouble())
+            }
+        }, "hot-test-busy")
         busy.start()
         try {
+            assertTrue("Busy worker did not start", started.await(2, TimeUnit.SECONDS))
             val caller = Thread.currentThread()
             val snapshots = HotStackSource.capture(exclude = caller, mainThread = null)
             assertTrue(snapshots.none { it.name == caller.name })
-            assertTrue(snapshots.any { it.name == "hot-test-busy" && it.frames.isNotEmpty() })
+            assertTrue(snapshots.any { it.name == busy.name && it.runnable && it.frames.isNotEmpty() })
         } finally {
             stop.set(true)
             busy.join(1000)

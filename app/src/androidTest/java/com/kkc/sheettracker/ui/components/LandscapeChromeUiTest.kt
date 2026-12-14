@@ -2,7 +2,7 @@ package com.kkc.sheettracker.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -341,7 +341,7 @@ class LandscapeChromeUiTest {
         MaterialTheme {
             CompositionLocalProvider(LocalLandscapeChrome provides landscape) {
                 Box(
-                    Modifier.requiredSize(if (landscape) 800.dp else 720.dp, if (landscape) 600.dp else 800.dp).testTag("rail-viewport"),
+                    Modifier.fillMaxSize().testTag("rail-viewport"),
                     contentAlignment = if (landscape) Alignment.CenterEnd else Alignment.BottomCenter
                 ) {
                     AppBottomNavBar(

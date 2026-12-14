@@ -126,15 +126,21 @@ class SyncthingSupervisorTest {
     fun `start now opens syncthing app even when background gate would block`() = runBlocking {
         val controller = FakeSyncController(running = false, comesUpOnLaunch = true)
         val supervisor = visibleLaunchSupervisor(controller, gate = { false }, cooldownMs = 60_000L)
-        supervisor.saveApiKey("api-key")
-        supervisor.startMonitoring()
-        waitUntil(2_000L) { supervisor.apiKey.value == "api-key" }
+        try {
+            supervisor.startMonitoring()
+            waitUntil(2_000L) { supervisor.apiKey.value == "api-key" }
 
-        supervisor.startNow()
-        waitUntil(2_000L) { controller.launchCalls > 0 && supervisor.status.value.status == SyncthingServiceStatus.RUNNING }
+            supervisor.startNow()
+            // The watchdog can observe recovery before the manual launch returns to Sheet Tracker.
+            waitUntil(2_000L) {
+                controller.returnCalls > 0 && supervisor.status.value.status == SyncthingServiceStatus.RUNNING
+            }
 
-        assertTrue(controller.returnCalls >= 1)
-        supervisor.close()
+            assertEquals(1, controller.launchCalls)
+            assertEquals(1, controller.returnCalls)
+        } finally {
+            supervisor.close()
+        }
     }
 
     @Test
