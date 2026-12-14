@@ -8,6 +8,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -88,7 +89,9 @@ fun StatusBorderedCard(
     // bleed into its translucent content independently of the blur's own noise layer.
     val overRainGlass = containerColor.alpha < 1f &&
         LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID && activeKKCGlass() != null
-    Card(
+    // A cold launch may show an opaque card before the synced theme and purchase load.
+    // Recreate its rendering layers when it switches to glass to discard the old elevation.
+    key(overRainGlass) { Card(
         modifier = modifier
             .fillMaxWidth()
             .then(clickableModifier),
@@ -140,7 +143,7 @@ fun StatusBorderedCard(
                 )
             }
         }
-    }
+    } }
 }
 
 @Composable

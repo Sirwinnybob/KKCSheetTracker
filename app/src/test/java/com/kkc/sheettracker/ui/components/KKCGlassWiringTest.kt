@@ -41,6 +41,7 @@ class KKCGlassWiringTest {
         assertTrue(statusCard.contains("val overRainGlass = containerColor.alpha < 1f"))
         assertTrue(statusCard.contains("LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID && activeKKCGlass() != null"))
         assertTrue(statusCard.contains("elevation = if (shadowsDisabled || overRainGlass)"))
+        assertTrue(Regex("key\\(overRainGlass\\) \\{\\s*Card\\(").containsMatchIn(statusCard))
     }
 
     @Test
