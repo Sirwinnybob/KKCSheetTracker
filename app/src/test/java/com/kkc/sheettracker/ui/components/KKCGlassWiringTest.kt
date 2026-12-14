@@ -32,11 +32,15 @@ class KKCGlassWiringTest {
     }
 
     @Test
-    fun oregonRainKeepsBackdropBlurWithoutTheNoiseLayer() {
+    fun oregonRainKeepsBackdropBlurWithoutNoiseOrAnInnerShadow() {
         val glass = source("ui/components/KKCGlass.kt")
         assertTrue(glass.contains("LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID"))
         assertTrue(glass.contains("noiseFactor = if (oregonRain) 0f else HazeDefaults.noiseFactor"))
         assertTrue(glass.contains("blurRadius = tokens.blurDp.dp"))
+        val statusCard = source("ui/components/StatusBorderedCard.kt")
+        assertTrue(statusCard.contains("val overRainGlass = containerColor.alpha < 1f"))
+        assertTrue(statusCard.contains("LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID && activeKKCGlass() != null"))
+        assertTrue(statusCard.contains("elevation = if (shadowsDisabled || overRainGlass)"))
     }
 
     @Test
