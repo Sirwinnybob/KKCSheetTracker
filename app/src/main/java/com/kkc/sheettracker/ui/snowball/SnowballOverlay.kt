@@ -118,7 +118,7 @@ data class SnowballHitUi(
 
 enum class SnowballReturnStatus { Ready, Throwing, Sent, Failed }
 
-/** Bottom pill shown after wiping or shaking a snowball off: 5 coins, doesn't count toward daily limit. */
+/** Bottom pill shown after wiping or shaking a snowball off: 5 coins. */
 @Immutable
 data class SnowballReturnPromptUi(
     val key: String,

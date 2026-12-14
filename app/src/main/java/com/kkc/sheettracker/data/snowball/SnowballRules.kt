@@ -1,7 +1,6 @@
 package com.kkc.sheettracker.data.snowball
 
 import java.time.Instant
-import java.time.ZoneId
 
 /*
  * Snowballs: a coworker buys one in the Hours Tracker shop (15 KK) and throws it at you. It lands
@@ -57,12 +56,9 @@ object SnowballRules {
     const val ITEM_ID = "consumable_snowball"
     const val PRICE = 15
 
-    /** Return throw after wiping/shaking a hit off: 5 coins, exempt from [DAILY_LIMIT]. */
+    /** Return throw after wiping/shaking a hit off costs 5 coins. */
     const val RETURN_ITEM_ID = "consumable_snowball_return"
     const val RETURN_PRICE = 5
-
-    /** Each person can throw this many a day (their local calendar day). */
-    const val DAILY_LIMIT = 5
 
     /** Hits on one person land at least this far apart; later ones wait and land together. */
     const val MIN_GAP_MS = 5 * 60_000L
@@ -124,21 +120,6 @@ object SnowballRules {
         }
         return SnowballDecision.Land(waiting)
     }
-
-    /** How many snowballs the thrower has thrown today, from the times of their throws. */
-    fun throwsToday(throwTimesIso: List<String>, nowMs: Long, zone: ZoneId): Int {
-        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-        return throwTimesIso.count { iso ->
-            try {
-                Instant.parse(iso).atZone(zone).toLocalDate() == today
-            } catch (e: Exception) {
-                false
-            }
-        }
-    }
-
-    fun throwsLeftToday(throwTimesIso: List<String>, nowMs: Long, zone: ZoneId): Int =
-        (DAILY_LIMIT - throwsToday(throwTimesIso, nowMs, zone)).coerceAtLeast(0)
 
     /**
      * Who threw this volley, for the label: "Tye got you!", "Tye got you 3 times!",

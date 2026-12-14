@@ -6,11 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
-import java.time.ZoneId
 
 class SnowballRulesTest {
     private val now = Instant.parse("2026-12-14T20:00:00Z").toEpochMilli() // 12:00 noon in LA
-    private val la = ZoneId.of("America/Los_Angeles")
 
     private fun ball(id: String, from: String, minutesAgo: Long) =
         Snowball(id, "p$from", from, Instant.ofEpochMilli(now - minutesAgo * 60_000).toString(), id.hashCode().toLong())
@@ -74,21 +72,6 @@ class SnowballRulesTest {
     }
 
     @Test
-    fun `five throws a day reset at local midnight`() {
-        val today = listOf("2026-12-14T16:00:00Z", "2026-12-14T19:59:00Z") // 8 AM and 11:59 AM in LA
-        val yesterday = listOf("2026-12-14T07:00:00Z") // 11 PM on Dec 13 in LA
-        assertEquals(2, SnowballRules.throwsToday(today + yesterday + "garbage", now, la))
-        assertEquals(3, SnowballRules.throwsLeftToday(today + yesterday, now, la))
-        val four = today + "2026-12-14T19:00:00Z" + "2026-12-14T19:30:00Z"
-        assertEquals(1, SnowballRules.throwsLeftToday(four, now, la))
-        val five = four + "2026-12-14T19:45:00Z"
-        val midnight = Instant.parse("2026-12-15T08:00:00Z").toEpochMilli()
-        assertEquals(0, SnowballRules.throwsLeftToday(five, midnight - 1, la))
-        assertEquals(0, SnowballRules.throwsLeftToday(five + "2026-12-14T19:50:00Z", now, la))
-        assertEquals(5, SnowballRules.throwsLeftToday(five, midnight, la))
-    }
-
-    @Test
     fun `label names everyone who threw`() {
         assertEquals("Tye got you!", SnowballRules.whoGotYou(listOf(ball("a", "Tye", 1))))
         assertEquals("Tye got you 3 times!", SnowballRules.whoGotYou(listOf(ball("a", "Tye", 3), ball("b", "Tye", 2), ball("c", "Tye", 1))))
@@ -143,7 +126,7 @@ class SnowballRulesTest {
     }
 
     @Test
-    fun `return throw costs 5 coins, targets latest non-self thrower, and stays exempt from daily limit`() {
+    fun `return throw costs 5 coins and targets latest non-self thrower`() {
         assertEquals(5, SnowballRules.RETURN_PRICE)
         assertFalse(SnowballRules.RETURN_ITEM_ID == SnowballRules.ITEM_ID)
 
