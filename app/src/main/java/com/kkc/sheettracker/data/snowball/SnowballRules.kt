@@ -62,7 +62,7 @@ object SnowballRules {
     const val RETURN_PRICE = 5
 
     /** Each person can throw this many a day (their local calendar day). */
-    const val DAILY_LIMIT = 3
+    const val DAILY_LIMIT = 5
 
     /** Hits on one person land at least this far apart; later ones wait and land together. */
     const val MIN_GAP_MS = 5 * 60_000L

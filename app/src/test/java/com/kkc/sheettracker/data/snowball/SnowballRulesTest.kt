@@ -74,12 +74,18 @@ class SnowballRulesTest {
     }
 
     @Test
-    fun `three throws a day, counted on the local calendar day`() {
+    fun `five throws a day reset at local midnight`() {
         val today = listOf("2026-12-14T16:00:00Z", "2026-12-14T19:59:00Z") // 8 AM and 11:59 AM in LA
         val yesterday = listOf("2026-12-14T07:00:00Z") // 11 PM on Dec 13 in LA
         assertEquals(2, SnowballRules.throwsToday(today + yesterday + "garbage", now, la))
-        assertEquals(1, SnowballRules.throwsLeftToday(today + yesterday, now, la))
-        assertEquals(0, SnowballRules.throwsLeftToday(today + "2026-12-14T19:00:00Z" + "2026-12-14T19:30:00Z", now, la))
+        assertEquals(3, SnowballRules.throwsLeftToday(today + yesterday, now, la))
+        val four = today + "2026-12-14T19:00:00Z" + "2026-12-14T19:30:00Z"
+        assertEquals(1, SnowballRules.throwsLeftToday(four, now, la))
+        val five = four + "2026-12-14T19:45:00Z"
+        val midnight = Instant.parse("2026-12-15T08:00:00Z").toEpochMilli()
+        assertEquals(0, SnowballRules.throwsLeftToday(five, midnight - 1, la))
+        assertEquals(0, SnowballRules.throwsLeftToday(five + "2026-12-14T19:50:00Z", now, la))
+        assertEquals(5, SnowballRules.throwsLeftToday(five, midnight, la))
     }
 
     @Test
