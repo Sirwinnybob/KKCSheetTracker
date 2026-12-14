@@ -21,12 +21,21 @@ data class KKCThemeEffects(
     val finishBurst: KKCFinishBurstEffect? = null,
     val tapLights: KKCTapLightsEffect? = null,
     val shakeFlurry: KKCShakeFlurryEffect? = null,
-    val rain: KKCRainEffect? = null
+    val rain: KKCRainEffect? = null,
+    val snowCaps: KKCSnowCapsEffect? = null,
+    val icicles: KKCIciclesEffect? = null,
+    val stars: KKCSkyStarsEffect? = null,
+    val guidingStar: KKCGuidingStarEffect? = null
 ) {
     /** True when nothing animates. The countdown tag is static text, so it doesn't count. */
     val isEmpty: Boolean
         get() = snow == null && stringLights == null && sparkles == null && sleigh == null &&
-            finishBurst == null && tapLights == null && shakeFlurry == null && rain == null
+            finishBurst == null && tapLights == null && shakeFlurry == null && rain == null &&
+            snowCaps == null && icicles == null && stars == null && guidingStar == null
+
+    /** Cards report where they are (themeEffectsLedge) for rain to land on, snow caps and the sky stars. */
+    val needsLedges: Boolean
+        get() = rain != null || snowCaps != null || stars != null
 
     companion object {
         val None = KKCThemeEffects()
@@ -107,9 +116,18 @@ data class KKCSleighEffect(val everySec: Float = 90f)
  * A small tag beside the header badge counting down to Christmas: "12 sleeps till Christmas"
  * from [fromDay] December through the 24th, "Merry Christmas!" on the 25th, hidden otherwise.
  * Static text, so it shows even when the animations are switched off.
+ *
+ * @param style how the days are counted: [KKCCountdownStyle.SLEEPS] ("12 sleeps till Christmas")
+ *   or [KKCCountdownStyle.NIGHTS] ("12 nights until Christmas", Silent Night's wording).
  */
 @Immutable
-data class KKCCountdownEffect(val fromDay: Int = 1)
+data class KKCCountdownEffect(
+    val fromDay: Int = 1,
+    val style: KKCCountdownStyle = KKCCountdownStyle.SLEEPS
+)
+
+/** The countdown tag's wording; the theme JSON's `countdown.style` ("sleeps" or "nights"). */
+enum class KKCCountdownStyle { SLEEPS, NIGHTS }
 
 /** A puff of snow bursts up from where the sheet was marked complete. */
 @Immutable
@@ -141,6 +159,54 @@ data class KKCRainEffect(
     val wind: Float = 0.12f
 )
 
+/**
+ * Snow settles on the top edge of every card in soft drifts that build up over [fillSec] seconds of
+ * snowfall to at most [maxDp], like Hours Tracker's Silent Night. Drawn over the card's top edge,
+ * never over its content. Needs `snow` to build (the caps grow only while snow falls).
+ *
+ * @param maxDp height of the tallest drift once the caps are full.
+ * @param fillSec seconds of snowfall until the caps are full.
+ */
+@Immutable
+data class KKCSnowCapsEffect(
+    val maxDp: Float = 7f,
+    val fillSec: Float = 60f
+)
+
+/**
+ * A row of icicles hanging from the bottom edge of the top header (in landscape, along the top of
+ * the screen beside the side header). Still: they don't drip or move.
+ *
+ * @param lengthDp the longest icicle.
+ */
+@Immutable
+data class KKCIciclesEffect(val lengthDp: Float = 14f)
+
+/**
+ * Small stars that twinkle in the open night sky between the cards (never over a card, the header,
+ * the navbar or shielded content). Dark mode only unless [showInLight]: on a pale sky they'd vanish.
+ *
+ * @param count stars on a 10" portrait tablet; scaled to the screen's area.
+ */
+@Immutable
+data class KKCSkyStarsEffect(
+    val count: Int = 70,
+    val color: Color = Color(0xFFFFF6DA),
+    val showInLight: Boolean = false
+)
+
+/**
+ * A guiding star at the end of the header badge (above the logo in landscape) that glows and
+ * twinkles. A small still star stays there when the animations are off.
+ *
+ * @param scale 1 is about 46dp from ray tip to ray tip, with a long ray pointing down.
+ */
+@Immutable
+data class KKCGuidingStarEffect(
+    val scale: Float = 1f,
+    val color: Color = Color(0xFFFFF6DA)
+)
+
 /** Limits the parser clamps to, so a typo in a synced theme can't make a tablet crawl. */
 object KKCThemeEffectLimits {
     const val MAX_SNOW_AMOUNT = 1f
@@ -160,4 +226,12 @@ object KKCThemeEffectLimits {
     const val MAX_FLURRY_SEC = 10f
     const val MAX_RAIN_AMOUNT = 1f
     const val MAX_RAIN_WIND = 0.5f
+    const val MAX_CAP_DP = 14f
+    const val MIN_CAP_FILL_SEC = 5f
+    const val MAX_CAP_FILL_SEC = 600f
+    const val MIN_ICICLE_DP = 4f
+    const val MAX_ICICLE_DP = 30f
+    const val MAX_STARS = 150
+    const val MIN_GUIDING_STAR_SCALE = 0.5f
+    const val MAX_GUIDING_STAR_SCALE = 2f
 }

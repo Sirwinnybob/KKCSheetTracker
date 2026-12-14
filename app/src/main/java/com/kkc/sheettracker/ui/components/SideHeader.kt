@@ -76,6 +76,7 @@ import coil.ImageLoader
 import coil.compose.rememberAsyncImagePainter
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
+import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import java.io.File
 import java.text.SimpleDateFormat
@@ -399,7 +400,7 @@ fun Modifier.sideHeaderBackground(): Modifier {
     val tokens = LocalKKCThemeTokens.current
     val surface = MaterialTheme.colorScheme.surface
     val tint = MaterialTheme.colorScheme.primary.copy(alpha = tokens.surface.headerTintAlpha).compositeOver(surface)
-    val backgroundPath = tokens.header.backgroundPath
+    val backgroundPath = tokens.header.backgroundFor(LocalKKCIsDarkTheme.current)
     if (backgroundPath.isNullOrBlank()) {
         return background(Brush.verticalGradient(listOf(tint, surface, tint)))
     }

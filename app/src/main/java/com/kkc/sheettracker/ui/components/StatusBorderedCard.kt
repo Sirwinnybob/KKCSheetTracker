@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.kkc.sheettracker.data.models.SheetStatus
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
-import com.kkc.sheettracker.ui.theme.OREGON_RAIN_THEME_ID
+import com.kkc.sheettracker.ui.theme.CLEAN_GLASS_THEME_IDS
 
 private data class StatusCardColors(
     val borderColor: Color,
@@ -85,10 +85,10 @@ fun StatusBorderedCard(
 
     // Where low-end mode turns shadows off, cards get a hairline edge instead (as kkcCardDepth does).
     val shadowsDisabled = LocalLowEndMode.current.shadowsDisabled
-    // Oregon Rain's outer glass layer already carries the tile shadow. An inner shadow can
+    // Oregon Rain's and Silent Night's outer glass layer already carries the tile shadow. An inner shadow can
     // bleed into its translucent content independently of the blur's own noise layer.
     val overRainGlass = containerColor.alpha < 1f &&
-        LocalKKCThemeTokens.current.id == OREGON_RAIN_THEME_ID && activeKKCGlass() != null
+        LocalKKCThemeTokens.current.id in CLEAN_GLASS_THEME_IDS && activeKKCGlass() != null
     // A cold launch may show an opaque card before the synced theme and purchase load.
     // Recreate its rendering layers when it switches to glass to discard the old elevation.
     key(overRainGlass) { Card(

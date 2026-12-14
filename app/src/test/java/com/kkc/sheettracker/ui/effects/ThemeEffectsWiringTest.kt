@@ -32,6 +32,32 @@ class ThemeEffectsWiringTest {
     }
 
     @Test
+    fun silentNightPiecesReportWhereTheyHang() {
+        val header = source("ui/components/HeaderGradient.kt")
+        assertTrue("icicles beside the landscape strip", header.contains("modifier = modifier.themeEffectsSideHeaderAnchor()"))
+        val title = source("ui/components/KKCBrandedTitle.kt")
+        assertTrue("guiding star beside the badge", title.contains(".themeEffectsGuidingStarAnchor()"))
+        assertTrue("a still star stays when animations are off", title.contains("drawStillGuidingStar("))
+        val overlay = source("ui/effects/ThemeEffectsOverlay.kt")
+        assertTrue("cards report for caps and stars too", overlay.contains("val collectLedges = allowed && effects.needsLedges"))
+        assertTrue(overlay.contains("night.reset()"))
+        assertTrue(overlay.contains("drawSnowCaps("))
+        assertTrue(overlay.contains("drawSkyStars("))
+        assertTrue(overlay.contains("drawIcicles("))
+        assertTrue(overlay.contains("drawGuidingStar("))
+        assertTrue("both header arts follow dark mode", source("ui/components/SideHeader.kt").contains("tokens.header.backgroundFor(LocalKKCIsDarkTheme.current)"))
+        assertTrue(header.contains("tokens.header.backgroundFor(LocalKKCIsDarkTheme.current)"))
+    }
+
+    @Test
+    fun theShopLocksBothShopThemes() {
+        val main = source("MainActivity.kt")
+        assertEquals(2, Regex("rawThemeCatalog.withShopThemeAccess\\(purchased\\)").findAll(main).count())
+        assertEquals(2, Regex("rememberShopThemePurchases\\(lifecycle, basePath").findAll(main).count())
+        assertTrue(source("ui/settings/panes/LookAndFeelPane.kt").contains("shopUnlockHint("))
+    }
+
+    @Test
     fun theCpuSpikeMonitorKnowsWhenSnowIsDrawing() {
         assertTrue(source("perf/CpuSpikeMonitor.kt").contains("themeEffectsAnimating = ThemeEffectsSignal.animatedWithin("))
         assertTrue(source("ui/effects/ThemeEffectsOverlay.kt").contains("ThemeEffectsSignal.noteFrame()"))

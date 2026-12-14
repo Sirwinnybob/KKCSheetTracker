@@ -36,9 +36,11 @@ import coil.ImageLoader
 import coil.compose.rememberAsyncImagePainter
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
+import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import com.kkc.sheettracker.ui.components.icons.NavSettingsSelected
 import com.kkc.sheettracker.ui.effects.themeEffectsHeaderAnchor
+import com.kkc.sheettracker.ui.effects.themeEffectsSideHeaderAnchor
 import java.io.File
 
 /**
@@ -162,7 +164,7 @@ fun headerGradientBrush(): Brush {
 @Composable
 fun Modifier.headerBackground(): Modifier {
     val tokens = LocalKKCThemeTokens.current
-    val backgroundPath = tokens.header.backgroundPath
+    val backgroundPath = tokens.header.backgroundFor(LocalKKCIsDarkTheme.current)
     if (backgroundPath.isNullOrBlank()) {
         return background(headerGradientBrush())
     }
@@ -212,9 +214,10 @@ fun KKCTopAppBar(
 ) {
     if (LocalKKCSideHeader.current) {
         // Landscape: same title/actions, stacked in the left header column.
+        // themeEffectsSideHeaderAnchor: invisible; a Silent Night theme's icicles hang beside its top.
         KKCSideHeader(
             title = title,
-            modifier = modifier,
+            modifier = modifier.themeEffectsSideHeaderAnchor(),
             navigationIcon = navigationIcon,
             actions = actions,
             contentColor = colors.titleContentColor

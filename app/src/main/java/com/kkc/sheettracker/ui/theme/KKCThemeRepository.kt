@@ -267,7 +267,13 @@ class KKCThemeRepository(
             )
         }
         val countdown = obj(effectsObj, "countdown")?.let {
-            KKCCountdownEffect(fromDay = int(it, "fromDay")?.coerceIn(1, 24) ?: KKCCountdownEffect().fromDay)
+            KKCCountdownEffect(
+                fromDay = int(it, "fromDay")?.coerceIn(1, 24) ?: KKCCountdownEffect().fromDay,
+                style = when (string(it, "style")?.trim()?.lowercase()) {
+                    "nights" -> KKCCountdownStyle.NIGHTS
+                    else -> KKCCountdownStyle.SLEEPS
+                }
+            )
         }
         val finishBurst = obj(effectsObj, "finishBurst")?.let {
             KKCFinishBurstEffect(
@@ -293,6 +299,39 @@ class KKCThemeRepository(
                     ?.coerceIn(-KKCThemeEffectLimits.MAX_RAIN_WIND, KKCThemeEffectLimits.MAX_RAIN_WIND) ?: rainDefaults.wind
             )
         }
+        val capsDefaults = KKCSnowCapsEffect()
+        val snowCaps = obj(effectsObj, "snowCaps")?.let {
+            KKCSnowCapsEffect(
+                maxDp = finite(float(it, "maxDp"))?.coerceIn(0f, KKCThemeEffectLimits.MAX_CAP_DP) ?: capsDefaults.maxDp,
+                fillSec = finite(float(it, "fillSec"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_CAP_FILL_SEC, KKCThemeEffectLimits.MAX_CAP_FILL_SEC)
+                    ?: capsDefaults.fillSec
+            )
+        }
+        val icicles = obj(effectsObj, "icicles")?.let {
+            KKCIciclesEffect(
+                lengthDp = finite(float(it, "lengthDp"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_ICICLE_DP, KKCThemeEffectLimits.MAX_ICICLE_DP)
+                    ?: KKCIciclesEffect().lengthDp
+            )
+        }
+        val starsDefaults = KKCSkyStarsEffect()
+        val stars = obj(effectsObj, "stars")?.let {
+            KKCSkyStarsEffect(
+                count = int(it, "count")?.coerceIn(0, KKCThemeEffectLimits.MAX_STARS) ?: starsDefaults.count,
+                color = color(it, "color") ?: starsDefaults.color,
+                showInLight = boolean(it, "showInLight") ?: starsDefaults.showInLight
+            )
+        }
+        val guidingDefaults = KKCGuidingStarEffect()
+        val guidingStar = obj(effectsObj, "guidingStar")?.let {
+            KKCGuidingStarEffect(
+                scale = finite(float(it, "scale"))
+                    ?.coerceIn(KKCThemeEffectLimits.MIN_GUIDING_STAR_SCALE, KKCThemeEffectLimits.MAX_GUIDING_STAR_SCALE)
+                    ?: guidingDefaults.scale,
+                color = color(it, "color") ?: guidingDefaults.color
+            )
+        }
         return KKCThemeEffects(
             snow = snow,
             stringLights = stringLights,
@@ -302,7 +341,11 @@ class KKCThemeRepository(
             finishBurst = finishBurst,
             tapLights = tapLights,
             shakeFlurry = shakeFlurry,
-            rain = rain
+            rain = rain,
+            snowCaps = snowCaps,
+            icicles = icicles,
+            stars = stars,
+            guidingStar = guidingStar
         )
     }
 
@@ -346,6 +389,8 @@ class KKCThemeRepository(
         } else {
             resolveHeaderBackground(themeDir, background, loadMessages)
         }
+        val backgroundDark = string(obj, "backgroundDark")?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { resolveHeaderBackground(themeDir, it, loadMessages) }
         val badgeText = string(obj, "badgeText")?.trim()?.takeIf { it.isNotBlank() }
         val badgeLogo = string(obj, "badgeLogoPath")?.trim()
         val resolvedBadgeLogoPath = if (badgeLogo.isNullOrBlank()) {
@@ -358,7 +403,8 @@ class KKCThemeRepository(
             alpha = (float(obj, "alpha") ?: BuiltInKKCThemeTokens.header.alpha).coerceIn(0f, 1f),
             contentScale = headerContentScale(string(obj, "contentScale")),
             badgeText = badgeText,
-            badgeLogoPath = resolvedBadgeLogoPath
+            badgeLogoPath = resolvedBadgeLogoPath,
+            backgroundDarkPath = backgroundDark
         )
     }
 

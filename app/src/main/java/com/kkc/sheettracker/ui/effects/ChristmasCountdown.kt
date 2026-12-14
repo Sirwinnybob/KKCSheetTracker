@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kkc.sheettracker.ui.theme.KKCCountdownEffect
+import com.kkc.sheettracker.ui.theme.KKCCountdownStyle
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -23,8 +24,9 @@ import java.time.Month
 
 /**
  * The countdown tag's text for [today], or null when it shouldn't show: "12 sleeps till Christmas"
- * from [KKCCountdownEffect.fromDay] December to the 24th ("1 sleep" on Christmas Eve), "Merry
- * Christmas!" on the 25th, and nothing the rest of the year.
+ * (or "12 nights until Christmas" in the [KKCCountdownStyle.NIGHTS] style) from
+ * [KKCCountdownEffect.fromDay] December to the 24th ("1 sleep" / "1 night" on Christmas Eve),
+ * "Merry Christmas!" on the 25th, and nothing the rest of the year.
  */
 fun christmasCountdownLabel(today: LocalDate, countdown: KKCCountdownEffect): String? {
     if (today.month != Month.DECEMBER) return null
@@ -32,8 +34,13 @@ fun christmasCountdownLabel(today: LocalDate, countdown: KKCCountdownEffect): St
     return when {
         day == 25 -> "Merry Christmas!"
         day in countdown.fromDay.coerceIn(1, 24)..24 -> {
-            val sleeps = 25 - day
-            if (sleeps == 1) "1 sleep till Christmas" else "$sleeps sleeps till Christmas"
+            val left = 25 - day
+            when (countdown.style) {
+                KKCCountdownStyle.SLEEPS ->
+                    if (left == 1) "1 sleep till Christmas" else "$left sleeps till Christmas"
+                KKCCountdownStyle.NIGHTS ->
+                    if (left == 1) "1 night until Christmas" else "$left nights until Christmas"
+            }
         }
         else -> null
     }

@@ -97,8 +97,8 @@ import com.kkc.sheettracker.ui.theme.KKCThemeRepository
 import com.kkc.sheettracker.ui.theme.KKCTheme
 import com.kkc.sheettracker.ui.theme.SharedPreferencesKKCThemePreferenceStore
 import com.kkc.sheettracker.ui.theme.ThemeCatalogState
-import com.kkc.sheettracker.ui.theme.rememberOregonRainPurchase
-import com.kkc.sheettracker.ui.theme.withOregonRainAccess
+import com.kkc.sheettracker.ui.theme.rememberShopThemePurchases
+import com.kkc.sheettracker.ui.theme.withShopThemeAccess
 import com.kkc.sheettracker.ui.components.EmergencyUpdateOverlay
 import com.kkc.sheettracker.ui.viewer.awaitPendingMarkupSaves
 import com.kkc.sheettracker.update.ExternalAppUpdate
@@ -311,8 +311,8 @@ class MainActivity : ComponentActivity() {
                 val themeScope = rememberCoroutineScope()
                 val themeState = remember(themeRepository) { ThemeCatalogState(themeScope, themeRepository::loadCatalog) }
                 val rawThemeCatalog by themeState.catalog.collectAsState()
-                val purchased = rememberOregonRainPurchase(lifecycle, basePath, prefs.getString("employee_name", "").orEmpty())
-                val themeCatalog = remember(rawThemeCatalog, purchased) { rawThemeCatalog.withOregonRainAccess(purchased) }
+                val purchased = rememberShopThemePurchases(lifecycle, basePath, prefs.getString("employee_name", "").orEmpty())
+                val themeCatalog = remember(rawThemeCatalog, purchased) { rawThemeCatalog.withShopThemeAccess(purchased) }
                 KKCTheme(darkTheme = isDarkTheme, themeTokens = themeCatalog.activeTheme.tokens) {
                     PersistentNavigationBarHider()
                     Surface(
@@ -477,8 +477,8 @@ class MainActivity : ComponentActivity() {
             val themeState = remember(themeRepository) { ThemeCatalogState(composeScope, themeRepository::loadCatalog) }
             val rawThemeCatalog by themeState.catalog.collectAsState()
             var purchaseReload by remember { mutableStateOf(0) }
-            val purchased = rememberOregonRainPurchase(lifecycle, basePath, employeeName, purchaseReload)
-            val themeCatalog = remember(rawThemeCatalog, purchased) { rawThemeCatalog.withOregonRainAccess(purchased) }
+            val purchased = rememberShopThemePurchases(lifecycle, basePath, employeeName, purchaseReload)
+            val themeCatalog = remember(rawThemeCatalog, purchased) { rawThemeCatalog.withShopThemeAccess(purchased) }
             fun reloadThemeCatalog() {
                 themeState.reload()
             }

@@ -48,11 +48,11 @@ default), except the three required palette colors, which make the whole file in
 | `light`, `dark` | yes | Each needs `primary`, `background`, `surface`; optional `secondary`. |
 | `status` | no | Status colors, shared by light and dark (see below). |
 | `surface` | no | `cardAlpha`, `headerTintAlpha` (numbers), and `glass` for frosted glass cards (see below). |
-| `header` | no | `badgeText`, `badgeLogoPath`, `background`, `alpha` (0-1), `contentScale`. |
+| `header` | no | `badgeText`, `badgeLogoPath`, `background`, `backgroundDark`, `alpha` (0-1), `contentScale`. |
 | `frosted` | no | `backgroundAlpha`, `blurDp`. |
 | `shape` | no | `smallDp`, `mediumDp`, `largeDp` corner radii. |
 | `spacingScale` | no | Number, global spacing multiplier. |
-| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles`, `rain`, and the extras `sleigh`, `countdown`, `finishBurst`, `tapLights`, `shakeFlurry` (see below). |
+| `effects` | no | Decorative animations: `snow`, `stringLights`, `sparkles`, `rain`, the night-sky pieces `snowCaps`, `icicles`, `stars`, `guidingStar`, and the extras `sleigh`, `countdown`, `finishBurst`, `tapLights`, `shakeFlurry` (see below). |
 
 ### `status`
 
@@ -67,6 +67,8 @@ its variants; add `completeBorder` only when you want a distinct shade.
 ### `header`
 
 - `badgeText` replaces the default "KKC Dashboard" header title, drawn in `primary`.
+- `backgroundDark` (optional, `.svg`) is used instead of `background` in dark mode; leave it out and
+  `background` serves both modes.
 - `badgeLogoPath` is `.svg`, `.png`, `.jpg` or `.jpeg`; `background` is `.svg` only. Both are
   paths relative to the themes folder and must stay inside it. A missing or bad file is ignored
   with a message and the default is used.
@@ -116,6 +118,15 @@ clamped, and a malformed effect is ignored without failing the theme.
 | | `wind` | 0.12 | -0.5 to 0.5, slant of the rain (positive blows right). |
 | `sleigh` | `everySec` | 90 | 20-1800. Santa's sleigh and reindeer fly across the header about this often while snow is falling, with a gold sparkle trail. The first flight comes sooner. |
 | `countdown` | `fromDay` | 1 | 1-24. A tag beside the header title from this day of December: "12 sleeps till Christmas", then "Merry Christmas!" on the 25th. Hidden the rest of the year. On its own it starts no animation. |
+| | `style` | `sleeps` | `sleeps` or `nights` ("11 nights until Christmas"). |
+| `snowCaps` | `maxDp` | 7 | 0-14. Snow slowly builds up on the top edge of each card while snow is falling, and stays put while resting. Needs `snow`. |
+| | `fillSec` | 60 | 5-600, seconds of snowfall to reach full height. |
+| `icicles` | `lengthDp` | 14 | 4-30. A band of ice with icicles of different lengths along the header's bottom edge (beside the side strip in landscape). They don't move. |
+| `stars` | `count` | 70 | 0-150, on a 10" portrait tablet (scaled to the screen). Stars twinkle in the open sky between and around cards, never over a card, the header or the navbar. |
+| | `color` | `#FFF6DA` | Color of the brightest stars' glints. |
+| | `showInLight` | false | Dark mode only unless true. |
+| `guidingStar` | `scale` | 1 | 0.5-2. A star beside the header badge (above the logo in the landscape strip) that glows, sways a little and casts a long ray down. Still when animations are off. |
+| | `color` | `#FFF6DA` | |
 | `finishBurst` | `flakes` | 36 | 1-80. Marking a sheet complete throws up a puff of snow where you tapped. |
 | `tapLights` | `sound` | true | Tapping a bulb makes it flash, the flash runs down the string, and it twinkles; `sound` plays a short sleigh bell. Needs `stringLights`. |
 | `shakeFlurry` | `seconds` | 4 | 1-10. Shaking the tablet sets off a short, heavy flurry. The motion sensor is only read while snow is running. |
@@ -131,6 +142,9 @@ clamped, and a malformed effect is ignored without failing the theme.
   "shakeFlurry": {}
 }
 ```
+
+`themes/generated/silent-night.json` shows the night-sky pieces with glass cards, a night village
+backdrop and separate light and dark header art.
 
 When they run: effects never block touches (a tap still reaches the button under it; tap-a-light
 only watches where it landed) and never sit under status colors' meaning. They are
@@ -187,6 +201,10 @@ brand hue.
    `themes/generated/christmas/` or `themes/generated/oregon-rain/`) into `<Ready Jobs>\.metadata\themes\`. The tablets pick it up
    through sync. To make it the shop default, `active_theme.json` in the same folder holds
    `{ "themeId": "<id>" }`; a tablet's own picker choice overrides it.
+6. Shop themes: Oregon Rain (`oregon-rain`) and Silent Night (`silent-night`) show up locked in
+   the picker until the signed-in employee has bought them in the Hours Tracker Shop
+   (`accent_oregonrain`, `accent_silentnight`). The list is `SHOP_THEME_ITEMS` in
+   `ui/theme/ShopThemeAccess.kt`; a shop theme set as the shop default is never locked.
 
 You can also ask Claude to do steps 1-4 with the `kkc-theme-generator` skill ("make a theme for
 the Kansas City Chiefs").
