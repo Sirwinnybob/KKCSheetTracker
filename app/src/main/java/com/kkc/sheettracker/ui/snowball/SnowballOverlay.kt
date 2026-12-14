@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kkc.sheettracker.data.snowball.SnowShakeDetector
+import com.kkc.sheettracker.data.snowball.SnowFlight
 import com.kkc.sheettracker.data.snowball.SnowSplatShape
 import com.kkc.sheettracker.data.snowball.SnowWipeTracker
 import com.kkc.sheettracker.data.snowball.SnowballRules
@@ -193,6 +194,7 @@ private fun SnowballOverlay(
     val currentOnJolt by rememberUpdatedState(onJolt)
 
     var phase by remember { mutableStateOf(Phase.Incoming) }
+    val flight = remember(hit.key) { SnowFlight.forSeed(hit.seeds.firstOrNull() ?: 0L) }
     // ms since the overlay appeared; the snowball lands at `impactAt`.
     val impactAt = if (reduceMotion) 0L else APPROACH_MS
     var t by remember { mutableLongStateOf(0L) }
@@ -314,7 +316,7 @@ private fun SnowballOverlay(
         if (!landed) {
             Canvas(Modifier.fillMaxSize()) {
                 val shape = splatsFor(hit, size, density).first()
-                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density)
+                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density, flight)
             }
         }
         if (landed) {
@@ -546,7 +548,7 @@ private val SnowWhite = Color(0xFFF4F8FC)
 private val SnowShade = Color(0xFFC9D8E5)
 private val SnowDeep = Color(0xFFB7CADB)
 private val SnowShadow = Color(0xFF6F8BA3)
-private val Night = Color(0xFF0B1620)
+internal val Night = Color(0xFF0B1620)
 
 private fun DrawScope.drawFrostVeil(a: Float, slidePx: Float, density: Float) {
     if (a <= 0f) return
@@ -611,42 +613,17 @@ private fun DrawScope.drawSplat(
 }
 
 /** The approach: [u] goes 0..1 over the 2.2 s before impact. */
-private fun DrawScope.drawIncoming(s: SnowSplatShape, u: Float, density: Float) {
-    val k = u.pow(2.6f) // slow start, fast finish
+private fun DrawScope.drawIncoming(s: SnowSplatShape, u: Float, density: Float, flight: SnowFlight) {
     val cx = s.cx * density
     val cy = s.cy * density
-    // The room dims.
-    drawRect(Night.copy(alpha = 0.28f * ease(u / 0.35f)))
-    // The shadow: a soft dark oval that grows and darkens as the ball gets close.
-    val sr = (40f + 420f * u.pow(1.6f)) * density
-    val sc = Offset(cx, cy + 30f * density)
-    val shadowA = 0.10f + 0.45f * u.pow(1.4f)
-    scale(1f, 0.82f, sc) {
-        drawCircle(
-            Brush.radialGradient(
-                0f to Night.copy(alpha = shadowA),
-                0.55f to Night.copy(alpha = shadowA * 0.75f),
-                1f to Night.copy(alpha = 0f),
-                center = sc, radius = sr * 1.15f
-            ),
-            radius = sr * 1.15f, center = sc
-        )
+    when (flight) {
+        SnowFlight.FASTBALL -> drawFastball(cx, cy, u, density)
+        SnowFlight.CURVEBALL -> drawCurveball(cx, cy, u, density)
+        SnowFlight.FROST_COMET -> drawFrostComet(cx, cy, u, density)
     }
-    // Dusty trail.
-    for (j in 1 until 14) {
-        val kk = (u - j * 0.025f).coerceAtLeast(0f).pow(2.6f)
-        val p = ballPos(cx, cy, kk, density)
-        val tr = (10f + 330f * kk) * 0.5f * density
-        val a = 0.10f * (1f - j / 14f) * min(1f, u * 3f)
-        if (tr > 0f && a > 0f) {
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = a), Color.White.copy(alpha = 0f)), p, tr * 1.3f), tr * 1.3f, p)
-        }
-    }
-    val br = (10f + 330f * k) * density
-    drawBigSnowball(ballPos(cx, cy, k, density), br, u * 220f)
 }
 
-private fun ballPos(cx: Float, cy: Float, k: Float, density: Float): Offset {
+internal fun ballPos(cx: Float, cy: Float, k: Float, density: Float): Offset {
     val x = cx + 160f * density * (1f - k)
     val y = cy - (cy + 160f * density) * (1f - k).pow(1.4f)
     return Offset(x, y)
@@ -660,7 +637,7 @@ private object BigBall {
     val dents = List(14) { Triple(rnd.nextFloat() * 2f * PI.toFloat(), 0.1f + rnd.nextFloat() * 0.7f, 0.06f + rnd.nextFloat() * 0.08f) }
 }
 
-private fun DrawScope.drawBigSnowball(c: Offset, r: Float, rotDeg: Float) {
+internal fun DrawScope.drawBigSnowball(c: Offset, r: Float, rotDeg: Float) {
     val rot = rotDeg / 180f * PI.toFloat()
     val path = Path()
     path.addOval(Rect(c, r * 0.93f))
@@ -688,7 +665,7 @@ private fun DrawScope.drawBigSnowball(c: Offset, r: Float, rotDeg: Float) {
 }
 
 /** A blurred-looking dot (a radial fade instead of a blur, which older tablets can't draw). */
-private fun DrawScope.softDot(color: Color, alpha: Float, radius: Float, center: Offset) {
+internal fun DrawScope.softDot(color: Color, alpha: Float, radius: Float, center: Offset) {
     if (radius <= 0f) return
     drawCircle(
         Brush.radialGradient(
