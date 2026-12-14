@@ -1,7 +1,12 @@
 package com.kkc.sheettracker.data.snowball
 
+import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.kkc.sheettracker.data.EmployeeRecord
 import java.io.File
+import java.time.Instant
+import java.util.UUID
+import kotlin.random.Random
 
 /**
  * Snowball files straight on the synced `.time_cards` folder, the same folder Hours Tracker writes
@@ -30,6 +35,78 @@ class FileSnowballStore(baseDir: File) : SnowballStore {
     override fun listHits(pin: String) = list(pin, SnowballRules.HITS_DIR)
     override fun writeHit(pin: String, fileName: String, json: String) = write(pin, SnowballRules.HITS_DIR, fileName, json)
     override fun writeInbox(pin: String, fileName: String, json: String) = write(pin, SnowballRules.INBOX_DIR, fileName, json)
+
+    fun writeCharge(pin: String, fileName: String, json: String) = write(pin, SnowballRules.CHARGES_DIR, fileName, json)
+}
+
+/**
+ * Coins [pin] currently has available after subtracting any write-once `snowball_charges` receipts
+ * that Hours Tracker hasn't folded into `profile.json` yet.
+ */
+fun availableSnowballCoins(baseDir: File, pin: String, gson: Gson = Gson()): Int {
+    val cleanPin = pin.trim()
+    if (cleanPin.isEmpty()) return 0
+    val timeCards = File(baseDir, ".time_cards")
+    return runCatching {
+        val empDir = File(timeCards, cleanPin).canonicalFile
+        if (empDir.parentFile != timeCards.canonicalFile || empDir.name != cleanPin) return 0
+        val profileFile = File(empDir, "profile.json")
+        if (!profileFile.isFile) return 0
+        val obj = JsonParser.parseString(profileFile.readText()).asJsonObject
+        val coins = obj.get("coins")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+        val applied = obj.getAsJsonArray("appliedSnowballCharges")
+            ?.filter { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.map { it.asString }
+            ?.toSet()
+            .orEmpty()
+        val chargesDir = File(empDir, SnowballRules.CHARGES_DIR)
+        val pending = chargesDir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.sumOf { file ->
+                val id = SnowballRules.parseInboxFileName(file.name) ?: return@sumOf 0
+                if (id in applied) 0
+                else runCatching {
+                    gson.fromJson(file.readText(), SnowballReturnCharge::class.java)?.price ?: SnowballRules.RETURN_PRICE
+                }.getOrDefault(SnowballRules.RETURN_PRICE)
+            } ?: 0
+        (coins - pending).coerceAtLeast(0)
+    }.getOrDefault(0)
+}
+
+/**
+ * Throws a 5-coin return snowball from Sheet Tracker: writes the target's inbox snowball first, then
+ * records a write-once `snowball_charges/<id>.json` receipt for Hours Tracker to deduct from `profile.json`.
+ */
+fun throwSnowballBackFromSheetTracker(
+    baseDir: File,
+    fromPin: String,
+    fromName: String,
+    toPin: String,
+    toName: String,
+    nowIso: String = Instant.now().toString(),
+    snowballId: String = UUID.randomUUID().toString(),
+    seed: Long = Random.nextLong(),
+    gson: Gson = Gson()
+): Boolean {
+    if (fromPin.isBlank() || toPin.isBlank() || fromPin == toPin) return false
+    if (availableSnowballCoins(baseDir, fromPin, gson) < SnowballRules.RETURN_PRICE) return false
+    val store = FileSnowballStore(baseDir)
+    val snowball = Snowball(
+        id = snowballId,
+        fromPin = fromPin,
+        fromName = fromName.ifBlank { fromPin },
+        thrownAt = nowIso,
+        seed = seed
+    )
+    val charge = SnowballReturnCharge(
+        id = snowballId,
+        price = SnowballRules.RETURN_PRICE,
+        thrownAt = nowIso,
+        toName = toName
+    )
+    val delivered = store.writeInbox(toPin, SnowballRules.inboxFileName(snowballId), gson.toJson(snowball))
+    if (!delivered) return false
+    return store.writeCharge(fromPin, SnowballRules.chargeFileName(snowballId), gson.toJson(charge))
 }
 
 /**
@@ -45,4 +122,14 @@ fun snowballPinFor(employeeName: String, employees: List<EmployeeRecord>): Strin
             it.displayName.equals(name, ignoreCase = true) ||
             it.pin == name
     }.map { it.pin }.distinct().singleOrNull()
+}
+
+/** Friendly display name for a return snowball's `fromName` label. */
+fun snowballSenderNameFor(pin: String, employees: List<EmployeeRecord>, fallback: String): String {
+    val record = employees.firstOrNull { it.pin == pin } ?: return fallback.ifBlank { pin }
+    val custom = record.displayName.trim()
+    if (custom.isNotEmpty()) return custom
+    val parts = record.name.split(",").map { it.trim() }
+    return if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) "${parts[1]} ${parts[0]}"
+    else record.name.ifBlank { fallback.ifBlank { pin } }
 }

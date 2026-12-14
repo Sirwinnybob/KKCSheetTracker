@@ -35,6 +35,6 @@
   },
   "shape": { "smallDp": 8, "mediumDp": 12, "largeDp": 16 },
   "effects": {
-    "rain": { "amount": 0.6, "wind": 0.12 }
+    "rain": { "amount": 0.72, "wind": 0.12 }
   }
 }

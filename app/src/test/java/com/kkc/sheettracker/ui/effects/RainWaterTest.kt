@@ -277,8 +277,11 @@ class RainWaterTest {
         w.step(1f / 60f)
 
         assertTrue(foreground.size > 1)
-        assertTrue(foreground.maxOf { it.length } - foreground.minOf { it.length } > 4f)
+        assertTrue(foreground.maxOf { it.length } - foreground.minOf { it.length } > 6f)
+        assertTrue(foreground.minOf { it.length } > 15f)
+        assertTrue(foreground.minOf { it.alpha } > background.maxOf { it.alpha })
         assertTrue(foreground.minOf { it.speed } > background.maxOf { it.speed })
+        assertTrue(foreground.any { it.passesThrough } && foreground.any { !it.passesThrough })
         assertTrue(foreground.any { abs(it.slope - w.wind) > 0.01f })
         assertTrue(background.all { it.slope == w.wind })
         before.zip(foreground).forEach { (position, streak) ->
@@ -364,10 +367,48 @@ class RainWaterTest {
     }
 
     @Test
+    fun `a percentage of rain passes past cards without landing and drop volume stays capped`() {
+        val w = scene()
+        var passedBottom = 0
+        repeat(60 * 60) {
+            w.step(1f / 60f)
+            passedBottom += w.falling.count { it.passesThrough && it.y > 760f }
+            assertTrue(w.beads.all { it.volume <= RainNumbers.MAX_DROP_VOL + 0.001f })
+            assertTrue(w.hanging.all { it.volume <= RainNumbers.MAX_DROP_VOL + 0.001f })
+        }
+        assertTrue("some detached drops fall past every card ($passedBottom)", passedBottom > 0)
+    }
+
+    @Test
     fun `a long pause never jumps the water`() {
         val w = scene()
         val before = w.time
         w.step(5f)
         assertEquals(RainNumbers.MAX_STEP, w.time - before, 0.0001f)
+    }
+
+    @Test
+    fun `scroll guard pauses rain during drags and flings but ignores plain taps and resizes`() {
+        val g = RainScrollGuard()
+        assertFalse(g.isScrolling)
+
+        // Initial resize / layout change does not trigger scrolling.
+        assertFalse(g.onLedgeMoved(16f, 100f, 360f, 120f, 16f, 100f, 360f, 180f, minShift = 2f, sizeTolerance = 1.5f, nowMs = 1000L))
+
+        // Dragging immediately suppresses rain and holds while finger stays down.
+        assertTrue(g.setDragging(true, nowMs = 1100L))
+        assertTrue(g.isScrolling)
+        assertEquals(RainScrollGuard.SETTLE_MS, g.remainingSettleMs(nowMs = 2000L))
+        assertTrue(g.isScrolling)
+
+        // Finger lifts, then fling translates cards for another 200 ms.
+        assertTrue(g.setDragging(false, nowMs = 2000L))
+        assertTrue(g.onLedgeMoved(16f, 100f, 360f, 120f, 16f, 68f, 360f, 120f, minShift = 2f, sizeTolerance = 1.5f, nowMs = 2200L))
+        assertTrue(g.remainingSettleMs(nowMs = 2350L) > 0L)
+        assertTrue(g.isScrolling)
+
+        // Once cards sit still for SETTLE_MS, rain resumes.
+        assertEquals(0L, g.remainingSettleMs(nowMs = 2200L + RainScrollGuard.SETTLE_MS))
+        assertFalse(g.isScrolling)
     }
 }

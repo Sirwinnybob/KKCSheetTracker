@@ -6,10 +6,21 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -35,6 +48,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -62,11 +76,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kkc.sheettracker.data.snowball.SnowShakeDetector
 import com.kkc.sheettracker.data.snowball.SnowSplatShape
 import com.kkc.sheettracker.data.snowball.SnowWipeTracker
+import com.kkc.sheettracker.data.snowball.SnowballRules
 import com.kkc.sheettracker.data.snowball.SnowballSplat
 import kotlin.math.PI
 import kotlin.math.cos
@@ -92,7 +108,23 @@ data class SnowballHitUi(
     /** One seed per splat, at most SnowballRules.MAX_SPLATS. */
     val seeds: List<Long>,
     /** "Tye got you!" etc. */
-    val whoGotYou: String
+    val whoGotYou: String,
+    /** Thrower PIN for the post-wipe "Throw snowball back" popup, or null when unavailable. */
+    val returnTargetPin: String? = null,
+    /** Thrower display name for the post-wipe popup. */
+    val returnTargetName: String? = null
+)
+
+enum class SnowballReturnStatus { Ready, Throwing, Sent, Failed }
+
+/** Bottom pill shown after wiping or shaking a snowball off: 5 coins, doesn't count toward daily limit. */
+@Immutable
+data class SnowballReturnPromptUi(
+    val key: String,
+    val targetPin: String,
+    val targetName: String,
+    val canAfford: Boolean,
+    val status: SnowballReturnStatus = SnowballReturnStatus.Ready
 )
 
 private const val APPROACH_MS = 2200L
@@ -104,18 +136,23 @@ private const val LABEL_IN_MS = 300L
 private const val SLIDE_OFF_MS = 700L
 private const val MELT_MS = 1200L
 private const val QUICK_MS = 250L
+private const val RETURN_PROMPT_HOLD_MS = 8500L
+private const val RETURN_RESULT_HOLD_MS = 1800L
 
 /**
  * Wraps the app's [content] and lays the snowball over it when [hit] is set. The content keeps
  * working underneath until the snowball lands; while snow is on the screen, touches wipe it.
  * [reduceMotion] skips the approach and the jolt (low-end tablets, animations turned off).
- * [onCleared] runs once the snow is gone.
+ * [onCleared] runs once the snow is gone (`wipedOrShaken` is true when cleared by user wipe/shake).
  */
 @Composable
 fun SnowballLayer(
     hit: SnowballHitUi?,
     reduceMotion: Boolean,
-    onCleared: (SnowballHitUi) -> Unit,
+    onCleared: (hit: SnowballHitUi, wipedOrShaken: Boolean) -> Unit,
+    returnPrompt: SnowballReturnPromptUi? = null,
+    onThrowBack: () -> Unit = {},
+    onDismissReturn: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     val jolt = remember { mutableFloatStateOf(0f) }
@@ -123,12 +160,22 @@ fun SnowballLayer(
         Box(Modifier.fillMaxSize().graphicsLayer { translationX = jolt.floatValue }) { content() }
         if (hit != null) {
             androidx.compose.runtime.key(hit.key) {
-                SnowballOverlay(hit, reduceMotion, onJolt = { jolt.floatValue = it }, onCleared = {
+                SnowballOverlay(hit, reduceMotion, onJolt = { jolt.floatValue = it }, onCleared = { wipedOrShaken ->
                     jolt.floatValue = 0f
-                    onCleared(hit)
+                    onCleared(hit, wipedOrShaken)
                 })
             }
         }
+        SnowballReturnBar(
+            prompt = if (hit == null) returnPrompt else null,
+            reduceMotion = reduceMotion,
+            onThrowBack = onThrowBack,
+            onDismiss = onDismissReturn,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
+        )
     }
 }
 
@@ -139,7 +186,7 @@ private fun SnowballOverlay(
     hit: SnowballHitUi,
     reduceMotion: Boolean,
     onJolt: (Float) -> Unit,
-    onCleared: () -> Unit
+    onCleared: (wipedOrShaken: Boolean) -> Unit
 ) {
     val density = LocalDensity.current.density
     val currentOnCleared by rememberUpdatedState(onCleared)
@@ -183,7 +230,7 @@ private fun SnowballOverlay(
         }
         currentOnJolt(0f)
         if (phase == Phase.Incoming) phase = Phase.Stuck
-        else if (phase == Phase.Leaving) { phase = Phase.Gone; currentOnCleared() }
+        else if (phase == Phase.Leaving) { phase = Phase.Gone; currentOnCleared(!melted) }
     }
 
     // Melts by itself after 15 s, so it never blocks work for long.
@@ -339,6 +386,114 @@ private fun SnowLabel(who: String, modifier: Modifier) {
             "$who Wipe or shake it off",
             style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         )
+    }
+}
+
+@Composable
+private fun SnowballReturnBar(
+    prompt: SnowballReturnPromptUi?,
+    reduceMotion: Boolean,
+    onThrowBack: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var remembered by remember { mutableStateOf(prompt) }
+    if (prompt != null) remembered = prompt
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+
+    LaunchedEffect(prompt?.key, prompt?.status) {
+        val active = prompt ?: return@LaunchedEffect
+        val waitMs = when (active.status) {
+            SnowballReturnStatus.Ready -> RETURN_PROMPT_HOLD_MS
+            SnowballReturnStatus.Throwing -> return@LaunchedEffect
+            SnowballReturnStatus.Sent, SnowballReturnStatus.Failed -> RETURN_RESULT_HOLD_MS
+        }
+        kotlinx.coroutines.delay(waitMs)
+        currentOnDismiss()
+    }
+
+    AnimatedVisibility(
+        visible = prompt != null,
+        modifier = modifier,
+        enter = if (reduceMotion) EnterTransition.None else slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(200)),
+        exit = if (reduceMotion) ExitTransition.None else slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(180))
+    ) {
+        val shown = remembered ?: return@AnimatedVisibility
+        val pillShape = RoundedCornerShape(50)
+        Row(
+            modifier = Modifier
+                .clip(pillShape)
+                .background(Color(0xEE18232E), pillShape)
+                .border(1.dp, Color(0x38FFFFFF), pillShape)
+                .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Canvas(Modifier.size(22.dp)) { drawSnowballIcon(center, size.minDimension / 2f) }
+            when (shown.status) {
+                SnowballReturnStatus.Sent -> {
+                    BasicText(
+                        "Snowball thrown back at ${shown.targetName}! (-${SnowballRules.RETURN_PRICE} coins)",
+                        style = TextStyle(color = Color(0xFF7DD3FC), fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
+                    )
+                }
+                SnowballReturnStatus.Failed -> {
+                    BasicText(
+                        "Couldn't throw snowball back — no coins taken",
+                        style = TextStyle(color = Color(0xFFFCA5A5), fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
+                    )
+                }
+                SnowballReturnStatus.Ready, SnowballReturnStatus.Throwing -> {
+                    if (shown.targetName.isNotBlank() && shown.targetName != "them") {
+                        BasicText(
+                            "Hit ${shown.targetName} back?",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(color = Color(0xFFE2E8F0), fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                            modifier = Modifier.widthIn(max = 180.dp)
+                        )
+                    }
+                    val enabled = shown.canAfford && shown.status == SnowballReturnStatus.Ready
+                    val btnShape = RoundedCornerShape(50)
+                    val btnBg = if (enabled) Color(0xFF38BDF8) else Color(0xFF334155)
+                    val btnFg = if (enabled) Color(0xFF082032) else Color(0xFF94A3B8)
+                    val btnText = if (shown.canAfford) {
+                        "Throw snowball back · ${SnowballRules.RETURN_PRICE} coins"
+                    } else {
+                        "Throw snowball back · Need ${SnowballRules.RETURN_PRICE} coins"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(btnShape)
+                            .background(btnBg, btnShape)
+                            .clickable(enabled = enabled) { onThrowBack() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            btnText,
+                            maxLines = 1,
+                            style = TextStyle(color = btnFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x22FFFFFF), CircleShape)
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            "✕",
+                            style = TextStyle(color = Color(0xFFCBD5E1), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -42,9 +42,24 @@ sealed class SnowballDecision {
     data class Land(val volley: List<Snowball>) : SnowballDecision()
 }
 
+/** Who a wiped-off volley can be thrown right back at. */
+data class SnowballReturnTarget(val pin: String, val name: String)
+
+/** Write-once 5-coin receipt written when Sheet Tracker throws a snowball back; Hours Tracker folds it into profile.json. */
+data class SnowballReturnCharge(
+    val id: String = "",
+    val price: Int = SnowballRules.RETURN_PRICE,
+    val thrownAt: String = "",
+    val toName: String = ""
+)
+
 object SnowballRules {
     const val ITEM_ID = "consumable_snowball"
     const val PRICE = 15
+
+    /** Return throw after wiping/shaking a hit off: 5 coins, exempt from [DAILY_LIMIT]. */
+    const val RETURN_ITEM_ID = "consumable_snowball_return"
+    const val RETURN_PRICE = 5
 
     /** Each person can throw this many a day (their local calendar day). */
     const val DAILY_LIMIT = 3
@@ -60,8 +75,11 @@ object SnowballRules {
 
     const val INBOX_DIR = "snowballs"
     const val HITS_DIR = "snowball_hits"
+    const val CHARGES_DIR = "snowball_charges"
 
     fun inboxFileName(snowballId: String) = "$snowballId.json"
+
+    fun chargeFileName(snowballId: String) = "$snowballId.json"
 
     fun hitFileName(snowballId: String, hitAtMs: Long) = "${hitAtMs}_$snowballId.json"
 
@@ -143,6 +161,11 @@ object SnowballRules {
         }
         return "$who got you!"
     }
+
+    /** Latest thrower in [volley] other than [myPin], for the post-wipe "Throw snowball back" popup. */
+    fun returnTarget(volley: List<Snowball>, myPin: String): SnowballReturnTarget? =
+        volley.lastOrNull { it.fromPin.isNotBlank() && it.fromPin != myPin }
+            ?.let { SnowballReturnTarget(pin = it.fromPin, name = it.fromName.ifBlank { "them" }) }
 }
 
 /**

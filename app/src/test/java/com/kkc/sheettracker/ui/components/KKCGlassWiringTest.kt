@@ -56,6 +56,7 @@ class KKCGlassWiringTest {
         val overlay = source("ui/effects/ThemeEffectsOverlay.kt")
         assertTrue(overlay.contains("anchors.collectLedges = collectLedges"))
         assertTrue("rain moves only while running", overlay.contains("if (rain != null && mode == ThemeEffectsMode.RUNNING)"))
+        assertTrue("rain pauses and hides while scrolling", overlay.contains("if (!rainScrolling)") && overlay.contains("if (rain != null && !rainScrolling) drawRain("))
         assertTrue(source("ui/components/LandscapeNavRail.kt").contains(".themeEffectsLedge(shape)"))
     }
 }

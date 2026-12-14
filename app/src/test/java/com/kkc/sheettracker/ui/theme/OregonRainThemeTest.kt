@@ -58,7 +58,7 @@ class OregonRainThemeTest {
         assertNotNull("glass cards on", glass)
         assertTrue(File(glass!!.backdropPath(darkTheme = true)!!).name.endsWith("dark.svg"))
         assertTrue(File(glass.backdropPath(darkTheme = false)!!).name.endsWith("light.svg"))
-        assertEquals(KKCRainEffect(amount = 0.6f, wind = 0.12f), tokens.effects.rain)
+        assertEquals(KKCRainEffect(amount = 0.72f, wind = 0.12f), tokens.effects.rain)
         assertNull("no snow in the rain", tokens.effects.snow)
         assertTrue(!tokens.effects.isEmpty)
     }

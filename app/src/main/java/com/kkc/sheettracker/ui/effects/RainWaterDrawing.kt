@@ -31,14 +31,14 @@ class RainStyle(
 
 /** On dark glass (Hours Tracker, KKC dark). */
 val RainStyleDark = RainStyle(
-    streak = Color(0xFFC9D6DE), water = Color(0xFFD8E4EA), deep = Color(0xFF5D7280),
-    shine = Color.White, trail = Color(0xFFBFD0DA)
+    streak = Color(0xFFD2DEE6), water = Color(0xFFDEE9EF), deep = Color(0xFF59707F),
+    shine = Color.White, trail = Color(0xFFC6D8E3)
 )
 
 /** On light cards (KKC light): darker so the water still shows. */
 val RainStyleLight = RainStyle(
-    streak = Color(0xFF7F95A3), water = Color(0xFFE3ECF1), deep = Color(0xFF4E6A7C),
-    shine = Color.White, trail = Color(0xFF7E98A8)
+    streak = Color(0xFF6E8898), water = Color(0xFFDDE8EF), deep = Color(0xFF466375),
+    shine = Color.White, trail = Color(0xFF6E8A9C)
 )
 
 /** Background streaks: [front] draws the near ones (over the cards), otherwise the far ones. */
@@ -48,25 +48,34 @@ fun DrawScope.drawRainStreaks(water: RainWater, style: RainStyle, front: Boolean
         val head = Offset(s.x, s.y)
         val trail = Offset(-s.slope * s.length, -s.length)
         if (front) {
-            drawForegroundStreak(s, head, trail, style.streak)
+            drawForegroundStreak(s, head, trail, style)
         } else {
             drawLine(
                 style.streak.copy(alpha = s.alpha),
                 head,
                 head + trail,
-                strokeWidth = 1f,
+                strokeWidth = 1.05f + 0.4f * s.depth,
                 cap = StrokeCap.Round
             )
         }
     }
 }
 
-/** A few overlapping strokes approximate a tapered trail without creating a brush for every drop. */
-private fun DrawScope.drawForegroundStreak(streak: RainStreak, head: Offset, trail: Offset, color: Color) {
-    val width = 0.7f + 1.8f * (streak.depth - 0.72f)
-    drawLine(color.copy(alpha = streak.alpha * 0.24f), head + trail, head + trail * 0.56f, width * 0.45f)
-    drawLine(color.copy(alpha = streak.alpha * 0.53f), head + trail * 0.59f, head + trail * 0.17f, width * 0.72f)
-    drawLine(color.copy(alpha = streak.alpha), head + trail * 0.20f, head, width, cap = StrokeCap.Round)
+/** A visible raindrop head with a tapered motion streak behind it. */
+private fun DrawScope.drawForegroundStreak(streak: RainStreak, head: Offset, trail: Offset, style: RainStyle) {
+    val near = ((streak.depth - RainNumbers.FRONT_DEPTH) / (1f - RainNumbers.FRONT_DEPTH)).coerceIn(0f, 1f)
+    val width = 1.0f + 1.35f * near
+    val color = style.streak
+    drawLine(color.copy(alpha = streak.alpha * 0.25f), head + trail, head + trail * 0.55f, width * 0.44f, cap = StrokeCap.Round)
+    drawLine(color.copy(alpha = streak.alpha * 0.55f), head + trail * 0.58f, head + trail * 0.16f, width * 0.72f, cap = StrokeCap.Round)
+    drawLine(color.copy(alpha = streak.alpha * 0.95f), head + trail * 0.20f, head, width, cap = StrokeCap.Round)
+    val dropRadius = width * 0.42f
+    drawCircle(style.water.copy(alpha = (streak.alpha * 0.58f).coerceAtMost(0.55f)), radius = dropRadius, center = head)
+    drawCircle(
+        style.shine.copy(alpha = (streak.alpha * 0.72f).coerceAtMost(0.68f)),
+        radius = max(0.4f, dropRadius * 0.34f),
+        center = head + Offset(-dropRadius * 0.2f, -dropRadius * 0.2f)
+    )
 }
 
 /** Beads, rivulets, hanging and falling drops and splashes. [path] is reused between frames. */
@@ -226,13 +235,14 @@ private fun DrawScope.drawSaggingDrop(
     drawPath(
         path,
         Brush.radialGradient(
-            0f to style.water.copy(alpha = 0.1f + 0.05f * free),
-            0.6f to style.water.copy(alpha = 0.34f - 0.02f * free),
-            1f to style.deep.copy(alpha = 0.62f - 0.04f * free),
+            0f to style.water.copy(alpha = 0.13f + 0.055f * free),
+            0.6f to style.water.copy(alpha = 0.39f - 0.02f * free),
+            1f to style.deep.copy(alpha = 0.68f - 0.04f * free),
             center = centre,
             radius = radius
         )
     )
+    drawPath(path, style.deep.copy(alpha = 0.2f), style = Stroke(width = 0.65f))
     // The shine along the bulb's bottom shows once the outline is close to the hanging drop's.
     if (free > 0.8f) {
         drawArc(
@@ -301,18 +311,19 @@ private inline fun DrawScope.drawShapedDrop(
     drawPath(
         path,
         Brush.radialGradient(
-            0f to style.water.copy(alpha = 0.1f),
-            0.6f to style.water.copy(alpha = 0.34f),
-            1f to style.deep.copy(alpha = 0.62f),
+            0f to style.water.copy(alpha = 0.13f),
+            0.6f to style.water.copy(alpha = 0.39f),
+            1f to style.deep.copy(alpha = 0.68f),
             center = point(profile.bulb + profile.front * 0.24f, profile.width * 0.3f),
             radius = max(profile.front * (1f - 0.45f * flatness), profile.width) * 1.3f
         )
     )
+    drawPath(path, style.deep.copy(alpha = 0.2f), style = Stroke(width = 0.65f))
     val glint = point(profile.bulb - profile.front * 0.12f, profile.width * lit)
-    val highlightWidth = max(0.35f, profile.width * 0.20f) * (1f + 1.1f * flatness)
-    val highlightHeight = max(0.35f, profile.width * 0.20f) * (1f - 0.28f * flatness)
+    val highlightWidth = max(0.4f, profile.width * 0.21f) * (1f + 1.1f * flatness)
+    val highlightHeight = max(0.4f, profile.width * 0.21f) * (1f - 0.28f * flatness)
     drawOval(
-        style.shine.copy(alpha = 0.82f),
+        style.shine.copy(alpha = 0.86f),
         glint - Offset(highlightWidth, highlightHeight),
         Size(highlightWidth * 2f, highlightHeight * 2f)
     )
@@ -345,13 +356,14 @@ private fun DrawScope.drawPendant(
     drawPath(
         path,
         Brush.radialGradient(
-            0f to style.water.copy(alpha = 0.15f),
-            0.55f to style.water.copy(alpha = 0.32f),
-            1f to style.deep.copy(alpha = 0.58f),
+            0f to style.water.copy(alpha = 0.185f),
+            0.55f to style.water.copy(alpha = 0.37f),
+            1f to style.deep.copy(alpha = 0.65f),
             center = Offset(bulbX, bulbY + r * 0.2f),
             radius = r * 1.4f
         )
     )
+    drawPath(path, style.deep.copy(alpha = 0.2f), style = Stroke(width = 0.65f))
     drawArc(
         style.shine.copy(alpha = 0.45f), 30f, 110f, false,
         Offset(bulbX - r * 0.7f, bulbY - r * 0.6f), Size(r * 1.4f, r * 1.4f),
@@ -372,14 +384,14 @@ private fun DrawScope.drawFalling(f: RainFalling, style: RainStyle, path: Path) 
     drawShapedDrop(profile, style, path) { along, across ->
         Offset(f.x + along * sx + across * sy, f.y + along * sy - across * sx)
     }
-    val tail = ((speed - 120f) / 120f).coerceIn(0f, 1f)
+    val tail = ((speed - 108f) / 118f).coerceIn(0f, 1f)
     if (tail > 0f) {
-        val back = profile.back + min(18f, speed * 0.04f) * tail
+        val back = profile.back + min(26f, speed * 0.062f) * tail
         drawLine(
-            style.trail.copy(alpha = 0.18f * tail),
+            style.trail.copy(alpha = 0.32f * tail),
             Offset(f.x - sx * profile.back, f.y - sy * profile.back),
             Offset(f.x - sx * back, f.y - sy * back),
-            strokeWidth = max(0.6f, rx * 0.5f), cap = StrokeCap.Round
+            strokeWidth = max(0.85f, rx * 0.58f), cap = StrokeCap.Round
         )
     }
 }
@@ -394,7 +406,7 @@ private fun DrawScope.drawRivulet(r: RainRivulet, time: Float, style: RainStyle,
     for (i in 0 until r.trailPoints) {
         val point = r.trailPoint(i)
         val alpha = (1f - (time - r.trailBorn(i)) / RainNumbers.TRAIL_LIFE).coerceIn(0f, 1f)
-        val width = (0.7f + 0.42f * rainRadius(r.trailVolume(i))) * (0.6f + 0.4f * alpha)
+        val width = (0.88f + 0.49f * rainRadius(r.trailVolume(i))) * (0.61f + 0.39f * alpha)
         val o = width * 0.45f
         val x = point.x + point.normalX * o
         val y = point.y + point.normalY * o
@@ -421,7 +433,8 @@ private fun DrawScope.drawRivulet(r: RainRivulet, time: Float, style: RainStyle,
 
 private fun DrawScope.drawTrailRun(path: Path, style: RainStyle, alpha: Float, width: Float) {
     if (alpha <= 0f) return
-    drawPath(path, style.trail.copy(alpha = 0.42f * alpha), style = Stroke(width, cap = StrokeCap.Butt, join = StrokeJoin.Round))
+    drawPath(path, style.trail.copy(alpha = 0.52f * alpha), style = Stroke(width, cap = StrokeCap.Butt, join = StrokeJoin.Round))
+    drawPath(path, style.shine.copy(alpha = 0.11f * alpha), style = Stroke(max(0.5f, width * 0.3f), cap = StrokeCap.Butt, join = StrokeJoin.Round))
 }
 
 private fun DrawScope.drawSplash(s: RainSplash, style: RainStyle) {

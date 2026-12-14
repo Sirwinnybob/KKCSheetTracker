@@ -37,6 +37,12 @@ data class KKCThemeEffects(
     val needsLedges: Boolean
         get() = rain != null || snowCaps != null || stars != null
 
+    /** True when [rain] is the only animated effect, so scrolling can pause and hide the whole overlay. */
+    val isRainOnly: Boolean
+        get() = rain != null && snow == null && stringLights == null && sparkles == null &&
+            sleigh == null && finishBurst == null && tapLights == null && shakeFlurry == null &&
+            snowCaps == null && icicles == null && stars == null && guidingStar == null
+
     companion object {
         val None = KKCThemeEffects()
     }

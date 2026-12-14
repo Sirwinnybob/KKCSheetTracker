@@ -27,7 +27,10 @@ import com.kkc.sheettracker.data.snowball.Snowball
 import com.kkc.sheettracker.data.snowball.SnowballDecision
 import com.kkc.sheettracker.data.snowball.SnowballInbox
 import com.kkc.sheettracker.data.snowball.SnowballRules
+import com.kkc.sheettracker.data.snowball.availableSnowballCoins
 import com.kkc.sheettracker.data.snowball.snowballPinFor
+import com.kkc.sheettracker.data.snowball.snowballSenderNameFor
+import com.kkc.sheettracker.data.snowball.throwSnowballBackFromSheetTracker
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
 import com.kkc.sheettracker.ui.components.LocalLowEndMode
 import java.io.File
@@ -51,13 +54,16 @@ private const val ON_OPEN_DELAY_MS = 1_500L
 @Composable
 fun SnowballHost(basePath: String, employeeName: String, content: @Composable () -> Unit) {
     val baseDir = remember(basePath) { File(basePath) }
-    val pin by produceState<String?>(null, baseDir, employeeName) {
+    val identity by produceState<Pair<String, String>?>(null, baseDir, employeeName) {
         value = withContext(Dispatchers.IO) {
             val people = runCatching { EmployeeDirectory.loadFromDisk(baseDir) }.getOrNull()
                 ?: EmployeeDirectory.records
-            snowballPinFor(employeeName, people)
+            val resolvedPin = snowballPinFor(employeeName, people) ?: return@withContext null
+            resolvedPin to snowballSenderNameFor(resolvedPin, people, employeeName.trim())
         }
     }
+    val pin = identity?.first
+    val myName = identity?.second.orEmpty()
     val inbox = remember(baseDir) { SnowballInbox(FileSnowballStore(baseDir)) }
     val reduceMotion = LocalLowEndMode.current.animationsDisabled
     val idlePhase by LocalIdlePhase.current.collectAsState()
@@ -65,15 +71,20 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
     val lock = remember { Mutex() }
     var waiting by remember(pin) { mutableStateOf<List<Snowball>?>(null) }
     var showing by remember(pin) { mutableStateOf<SnowballHitUi?>(null) }
+    var returnPrompt by remember(pin) { mutableStateOf<SnowballReturnPromptUi?>(null) }
 
     fun land(volley: List<Snowball>) {
         val who = pin ?: return
         if (showing != null) return
         waiting = null
+        returnPrompt = null
+        val target = SnowballRules.returnTarget(volley, who)
         showing = SnowballHitUi(
             key = volley.first().id,
             seeds = volley.take(SnowballRules.MAX_SPLATS).map { it.seed },
-            whoGotYou = SnowballRules.whoGotYou(volley)
+            whoGotYou = SnowballRules.whoGotYou(volley),
+            returnTargetPin = target?.pin,
+            returnTargetName = target?.name
         )
         // Recorded as it lands, so neither app shows these again (and the 5 minute gap starts now).
         scope.launch {
@@ -130,6 +141,53 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
                 }
             }
     ) {
-        SnowballLayer(hit = showing, reduceMotion = reduceMotion, onCleared = { showing = null }, content = content)
+        SnowballLayer(
+            hit = showing,
+            reduceMotion = reduceMotion,
+            onCleared = { cleared, wipedOrShaken ->
+                showing = null
+                val who = pin
+                val targetPin = cleared.returnTargetPin
+                if (wipedOrShaken && who != null && targetPin != null) {
+                    val targetName = cleared.returnTargetName ?: "them"
+                    scope.launch {
+                        val coins = withContext(Dispatchers.IO) { availableSnowballCoins(baseDir, who) }
+                        if (showing == null) {
+                            returnPrompt = SnowballReturnPromptUi(
+                                key = cleared.key,
+                                targetPin = targetPin,
+                                targetName = targetName,
+                                canAfford = coins >= SnowballRules.RETURN_PRICE
+                            )
+                        }
+                    }
+                }
+            },
+            returnPrompt = returnPrompt,
+            onThrowBack = {
+                val prompt = returnPrompt ?: return@SnowballLayer
+                val who = pin ?: return@SnowballLayer
+                if (!prompt.canAfford || prompt.status != SnowballReturnStatus.Ready) return@SnowballLayer
+                returnPrompt = prompt.copy(status = SnowballReturnStatus.Throwing)
+                scope.launch {
+                    val ok = lock.withLock {
+                        withContext(Dispatchers.IO) {
+                            throwSnowballBackFromSheetTracker(
+                                baseDir = baseDir,
+                                fromPin = who,
+                                fromName = myName,
+                                toPin = prompt.targetPin,
+                                toName = prompt.targetName
+                            )
+                        }
+                    }
+                    returnPrompt = returnPrompt?.takeIf { it.key == prompt.key }?.copy(
+                        status = if (ok) SnowballReturnStatus.Sent else SnowballReturnStatus.Failed
+                    )
+                }
+            },
+            onDismissReturn = { returnPrompt = null },
+            content = content
+        )
     }
 }

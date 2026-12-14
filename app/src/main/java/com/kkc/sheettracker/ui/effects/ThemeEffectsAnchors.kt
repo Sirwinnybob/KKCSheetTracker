@@ -1,5 +1,6 @@
 package com.kkc.sheettracker.ui.effects
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -19,6 +20,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.abs
 
 /**
  * Where the top header and the bottom navbar are on screen, for the theme effects overlay: string
@@ -58,6 +60,28 @@ class ThemeEffectsAnchors {
     var collectLedges by mutableStateOf(false)
         internal set
 
+    /** True while the user is dragging/flinging a scrollable page; rain stops and hides until settled. */
+    private val scrollGuard = RainScrollGuard()
+    var scrolling by mutableStateOf(false)
+        private set
+
+    internal fun setPointerDragging(dragging: Boolean, nowMs: Long = SystemClock.uptimeMillis()) {
+        val next = scrollGuard.setDragging(dragging, nowMs)
+        if (scrolling != next) scrolling = next
+    }
+
+    internal fun pollScrollSettle(nowMs: Long = SystemClock.uptimeMillis()): Long {
+        val rem = scrollGuard.remainingSettleMs(nowMs)
+        val next = scrollGuard.isScrolling
+        if (scrolling != next) scrolling = next
+        return rem
+    }
+
+    internal fun resetScroll() {
+        scrollGuard.reset()
+        if (scrolling) scrolling = false
+    }
+
     /**
      * Cards the rain lands on, in root pixels (not clipped by scrolling lists), keyed by the card.
      * Read by the overlay's frame loop and draw; both run on the main thread, like the reports.
@@ -67,7 +91,28 @@ class ThemeEffectsAnchors {
     val ledges: Map<Any, EffectsLedge> get() = ledgeMap
 
     internal fun reportLedge(owner: Any, ledge: EffectsLedge) {
-        if (ledge.rect.width <= 0f || ledge.rect.height <= 0f) ledgeMap.remove(owner) else ledgeMap[owner] = ledge
+        if (ledge.rect.width <= 0f || ledge.rect.height <= 0f) {
+            ledgeMap.remove(owner)
+            return
+        }
+        val prev = ledgeMap[owner]
+        if (prev != null) {
+            val next = scrollGuard.onLedgeMoved(
+                oldLeft = prev.rect.left,
+                oldTop = prev.rect.top,
+                oldWidth = prev.rect.width,
+                oldHeight = prev.rect.height,
+                newLeft = ledge.rect.left,
+                newTop = ledge.rect.top,
+                newWidth = ledge.rect.width,
+                newHeight = ledge.rect.height,
+                minShift = 2f,
+                sizeTolerance = 1.5f,
+                nowMs = SystemClock.uptimeMillis()
+            )
+            if (scrolling != next) scrolling = next
+        }
+        ledgeMap[owner] = ledge
     }
 
     internal fun clearLedge(owner: Any) {
@@ -251,6 +296,7 @@ fun Modifier.themeEffectsShield(): Modifier {
 fun Modifier.themeEffectsLedge(shape: Shape): Modifier {
     val anchors = LocalThemeEffectsAnchors.current?.takeIf { it.collectLedges } ?: return this
     val owner = remember { Any() }
+    val last = remember { FloatArray(5) { Float.NaN } }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     DisposableEffect(anchors) { onDispose { anchors.clearLedge(owner) } }
@@ -262,8 +308,16 @@ fun Modifier.themeEffectsLedge(shape: Shape): Modifier {
         val p = coords.positionInRoot()
         val w = coords.size.width.toFloat()
         val h = coords.size.height.toFloat()
-        val outline = shape.createOutline(Size(w, h), direction, density)
-        val corner = (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+        val corner = if (w == last[2] && h == last[3] && !last[4].isNaN()) {
+            last[4]
+        } else {
+            val outline = shape.createOutline(Size(w, h), direction, density)
+            ((outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f).also { last[4] = it }
+        }
+        if (abs(p.x - last[0]) < 0.5f && abs(p.y - last[1]) < 0.5f && w == last[2] && h == last[3]) {
+            return@onGloballyPositioned
+        }
+        last[0] = p.x; last[1] = p.y; last[2] = w; last[3] = h
         anchors.reportLedge(owner, EffectsLedge(EffectsRect(p.x, p.y, p.x + w, p.y + h), corner))
     }
 }

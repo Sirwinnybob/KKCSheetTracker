@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -108,7 +109,44 @@ fun ThemeEffectsHost(
     // they report where they are (themeEffectsLedge).
     val collectLedges = allowed && effects.needsLedges
     SideEffect { anchors.collectLedges = collectLedges }
-    Box(modifier = Modifier.fillMaxSize().then(tapWatcher), propagateMinConstraints = true) {
+    val watchRainScroll = allowed && effects.rain != null
+    LaunchedEffect(watchRainScroll) {
+        if (!watchRainScroll) anchors.resetScroll()
+    }
+    val scrollWatcher = if (watchRainScroll) {
+        Modifier.pointerInput(anchors) {
+            val slop = viewConfiguration.touchSlop
+            awaitPointerEventScope {
+                var downId: PointerId? = null
+                var downPos = Offset.Zero
+                var gestureDragging = false
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.isEmpty()) {
+                        downId = null
+                        gestureDragging = false
+                        anchors.setPointerDragging(false)
+                        continue
+                    }
+                    val tracked = pressed.firstOrNull { it.id == downId } ?: pressed.first().also {
+                        downId = it.id
+                        downPos = it.position
+                        gestureDragging = false
+                    }
+                    if (!gestureDragging && (tracked.position - downPos).getDistance() > slop) {
+                        gestureDragging = true
+                    }
+                    if (gestureDragging) {
+                        anchors.setPointerDragging(true)
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+    Box(modifier = Modifier.fillMaxSize().then(tapWatcher).then(scrollWatcher), propagateMinConstraints = true) {
         CompositionLocalProvider(LocalThemeEffectsAnchors provides anchors.takeIf { allowed }) {
             content()
         }
@@ -245,12 +283,25 @@ private fun ThemeEffectsLayer(
         }
     }
 
-    // Frame loop: at most 60 fps; stops entirely when nothing moves.
-    LaunchedEffect(mode, effects, size, density, wake) {
+    val rainScrolling = effects.rain != null && anchors.scrolling
+    LaunchedEffect(rainScrolling) {
+        if (!rainScrolling) return@LaunchedEffect
+        while (true) {
+            val waitMs = anchors.pollScrollSettle()
+            if (waitMs <= 0L) break
+            delay(waitMs)
+        }
+    }
+
+    // Frame loop: at most 60 fps; stops entirely when nothing moves (or while scrolling a rain-only theme).
+    LaunchedEffect(mode, effects, size, density, wake, rainScrolling) {
         if (mode == ThemeEffectsMode.OFF || size == IntSize.Zero) {
             sim.reset()
             night.reset()
             frame++
+            return@LaunchedEffect
+        }
+        if (rainScrolling && effects.isRainOnly) {
             return@LaunchedEffect
         }
         sim.configure(effects.snow, effects.sparkles?.count ?: 0, size.width.toFloat(), size.height.toFloat(), density)
@@ -276,17 +327,19 @@ private fun ThemeEffectsLayer(
                         snowing = effects.snow != null,
                         caps = effects.snowCaps
                     )
-                    // Rain only moves while running; resting, the water holds still where it is.
+                    // Rain only moves while running and not scrolling; while scrolling it stops completely.
                     if (rain != null && mode == ThemeEffectsMode.RUNNING) {
-                        rain.sync(
-                            widthPx = size.width.toFloat(),
-                            heightPx = size.height.toFloat(),
-                            density = density,
-                            header = anchors.header,
-                            navBar = anchors.navBar,
-                            cards = anchors.ledges
-                        )
-                        rain.step(dt)
+                        if (!rainScrolling) {
+                            rain.sync(
+                                widthPx = size.width.toFloat(),
+                                heightPx = size.height.toFloat(),
+                                density = density,
+                                header = anchors.header,
+                                navBar = anchors.navBar,
+                                cards = anchors.ledges
+                            )
+                            rain.step(dt)
+                        }
                     }
                     frame = now
                     ThemeEffectsSignal.noteFrame()
@@ -297,7 +350,7 @@ private fun ThemeEffectsLayer(
         frame++
     }
 
-    if (mode == ThemeEffectsMode.OFF) return
+    if (mode == ThemeEffectsMode.OFF || (rainScrolling && effects.isRainOnly)) return
     val snowColor = effects.snow?.let { if (darkTheme) it.darkColor else it.lightColor } ?: Color.White
     Canvas(modifier = Modifier.fillMaxSize().onSizeChanged { size = it }) {
         // Reading the frame counter here redraws this layer on every animated frame.
@@ -311,7 +364,7 @@ private fun ThemeEffectsLayer(
             night.configureStars(stars, canvasSize.width, canvasSize.height, header?.bottom ?: 0f, density)
             drawSkyStars(night, stars, anchors, sim.barRect, ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, t)
         }
-        if (rain != null) drawRain(rain, anchors, darkTheme, rainBehind, rainShields, rainDrops)
+        if (rain != null && !rainScrolling) drawRain(rain, anchors, darkTheme, rainBehind, rainShields, rainDrops)
         // Flakes, falling clumps and sparkles pass behind the navbar and behind shielded content
         // (PDFs, cutlists, sheet viewers: see themeEffectsShield), never over them.
         val bar = sim.barRect

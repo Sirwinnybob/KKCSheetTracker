@@ -135,4 +135,19 @@ class SnowballRulesTest {
         assertFalse(d.onReading(25f, 9.8f, 0f, 0))
         assertFalse(d.onReading(25f, 9.8f, 0f, 2000))
     }
+
+    @Test
+    fun `return throw costs 5 coins, targets latest non-self thrower, and stays exempt from daily limit`() {
+        assertEquals(5, SnowballRules.RETURN_PRICE)
+        assertFalse(SnowballRules.RETURN_ITEM_ID == SnowballRules.ITEM_ID)
+
+        val volley = listOf(
+            Snowball("a", "623", "Tye", "2026-12-14T18:00:00Z", 1L),
+            Snowball("b", "389", "Winston", "2026-12-14T18:01:00Z", 2L),
+            Snowball("c", "189", "Kevin", "2026-12-14T18:02:00Z", 3L)
+        )
+        assertEquals(SnowballReturnTarget("189", "Kevin"), SnowballRules.returnTarget(volley, myPin = "389"))
+        assertEquals(SnowballReturnTarget("389", "Winston"), SnowballRules.returnTarget(volley, myPin = "189"))
+        assertNull(SnowballRules.returnTarget(listOf(Snowball("x", "389", "Winston", "2026-12-14T18:00:00Z", 1L)), myPin = "389"))
+    }
 }

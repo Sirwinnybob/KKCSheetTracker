@@ -48,13 +48,14 @@ object RainNumbers {
     const val DRIFT = 0.3f              // a falling drop moves sideways by wind × this per dp it falls
     const val WOBBLE = 0.18f            // a released drop rings: its width swings by this and settles
     const val WOBBLE_DAMP = 5f          // 1/s
-    const val EAVE_SITES_PER_DP = 1f / 110f
-    const val EAVE_GROWTH_MIN = 0.28f   // volume per second at each eave site
-    const val EAVE_GROWTH_MAX = 0.6f
-    const val DETACH_MIN = 9f           // an eave drop lets go between these volumes
-    const val DETACH_MAX = 13f
-    const val CORNER_DETACH_MIN = 4.5f  // a drop under a card's corner lets go sooner
-    const val CORNER_DETACH_MAX = 7f
+    const val EAVE_SITES_PER_DP = 1f / 96f
+    const val EAVE_GROWTH_MIN = 0.30f   // volume per second at each eave site
+    const val EAVE_GROWTH_MAX = 0.64f
+    const val DETACH_MIN = 7.2f         // an eave drop lets go between these volumes
+    const val DETACH_MAX = 10.0f
+    const val CORNER_DETACH_MIN = 3.8f  // a drop under a card's corner lets go sooner
+    const val CORNER_DETACH_MAX = 5.6f
+    const val MAX_DROP_VOL = 10.5f      // cap merged beads/drips so drops never balloon
     const val KEEP_AFTER_DETACH = 0.18f // fraction that stays hanging
     const val SATELLITE_MIN = 3f        // a drop at least this heavy leaves a tiny drop behind
     const val SATELLITE_DELAY = 0.07f   // s after the main drop
@@ -62,7 +63,7 @@ object RainNumbers {
     const val UNDERSIDE_CREEP = 2.5f    // dp/s a corner drop slides inward along the underside
     const val UNDERSIDE_MIN = 2f        // and how far past the bottom tangent it settles
     const val UNDERSIDE_MAX = 9f
-    const val SLIDE_VOL = 4.2f          // a top bead starts to creep above this volume
+    const val SLIDE_VOL = 3.5f          // a top bead starts to creep above this volume
     const val CREEP_BASE = 5f           // creep speed = base + perRadius × √volume, dp/s
     const val CREEP_PER_RADIUS = 3.2f
     const val CREEP_MAX = 16f
@@ -84,25 +85,29 @@ object RainNumbers {
     const val CLING_VOL_MAX = 0.55f
     const val CLING_KEEP = 2.4f         // a rivulet lighter than this leaves nothing behind
     const val CLING_EVAPORATE = 0.04f
-    const val TRAIL_LIFE = 3.5f         // seconds a wet trail point stays visible
+    const val TRAIL_LIFE = 4.0f         // seconds a wet trail point stays visible
     const val TRAIL_STEP = 3f           // dp between trail points
     const val MERGE_GAP = 1f            // beads touch when their gap is below this
     const val JIGGLE_DAMP = 4.5f        // 1/s: how fast a bead stops jiggling after a hit
     const val SPLASH_LIFE = 0.55f
     const val SPRAY_MIN = 4f            // a drop this heavy throws up droplets when it lands
     const val SPRAY_VOL = 0.45f
-    const val RAIN_DENSITY = 70f / 1_024_000f  // background streaks per dp² at amount 1
+    const val FRONT_DEPTH = 0.64f       // streaks nearer than this draw in front of cards
+    const val STREAK_PASS_THROUGH = 0.62f // fraction of near streaks that never hit any card
+    const val EAVE_PASS_THROUGH = 0.45f   // fraction of eave drips that fall past all cards
+    const val CORNER_PASS_THROUGH = 0.30f // fraction of corner drips that miss lower cards
+    const val RAIN_DENSITY = 86f / 1_024_000f  // background streaks per dp² at amount 1
     const val RAIN_MIN_SPEED = 230f
     const val RAIN_MAX_SPEED = 310f
-    const val RAIN_DROP_MIN = 0.9f
-    const val RAIN_DROP_MAX = 1.6f
-    const val STREAK_LAND = 0.3f        // a near streak that crosses a top edge ends on it this often
-    const val LAND_RATE = 0.0005f       // far drops landing per second per dp of top edge, × amount
-    const val AMOUNT = 0.75f
+    const val RAIN_DROP_MIN = 0.85f
+    const val RAIN_DROP_MAX = 1.45f
+    const val STREAK_LAND = 0.24f       // a near streak that can land ends on a crossed top edge this often
+    const val LAND_RATE = 0.00032f      // far drops landing per second per dp of top edge, × amount
+    const val AMOUNT = 0.78f
     const val WIND = 0.12f
     const val MAX_STEP = 0.05f          // a long frame never jumps the water further than this
     /** Drawn radius of a drop, dp per √volume. */
-    const val DRAW_SIZE = 2.2f
+    const val DRAW_SIZE = 2.32f
     /** Most drops alive at once (a safety cap; the steady state is far below it). */
     const val MAX_BEADS = 160
     const val MAX_FALLING = 60
@@ -181,7 +186,9 @@ class RainFalling internal constructor(
     var vy: Float,
     private val launchRadius: Float,
     /** A tiny drop (left at a pinch-off or thrown up by a splash): it makes no splash. */
-    val small: Boolean = false
+    val small: Boolean = false,
+    /** Falls in front of the card plane without landing on any ledge. */
+    val passesThrough: Boolean = false
 ) {
     var x = x; internal set
     /** Sideways speed of a thrown droplet (dp/s); the wind's lean comes on top. */
@@ -214,8 +221,10 @@ class RainStreak internal constructor() {
     var alpha = 0f; internal set
     internal var windResponse = 1f
     internal var slope = 0f
+    /** True when this raindrop streaks all the way down without landing on any card. */
+    var passesThrough = false; internal set
     /** Near streaks are drawn in front of the cards (and may land on them), the rest behind. */
-    val front get() = depth > 0.72f
+    val front get() = depth > RainNumbers.FRONT_DEPTH
 }
 
 /** A tiny drop due to fall from [hanging] at [at] (the thread left when the neck snapped). */
@@ -233,6 +242,77 @@ internal fun rainFallStep(vy: Float, terminal: Float, dt: Float): Pair<Float, Fl
     val u1 = u0 + g * dt / vt
     fun lnCosh(u: Double): Double { val a = abs(u); return a + ln(1 + exp(-2 * a)) - ln(2.0) }
     return (vt * tanh(u1)).toFloat() to (vt * vt / g * (lnCosh(u1) - lnCosh(u0))).toFloat()
+}
+
+/**
+ * Tracks active page scrolling (either a finger drag past touch slop or fling/list inertia
+ * translating card ledges) so all rain drawing and stepping pause and hide until [SETTLE_MS] after
+ * scrolling comes to rest.
+ */
+class RainScrollGuard {
+    var dragging = false
+        private set
+    private var lastMotionMs = 0L
+    private var active = false
+
+    val isScrolling: Boolean
+        get() = active
+
+    fun setDragging(dragging: Boolean, nowMs: Long): Boolean {
+        if (dragging) {
+            this.dragging = true
+            lastMotionMs = nowMs
+            active = true
+        } else if (this.dragging) {
+            this.dragging = false
+            lastMotionMs = nowMs
+        }
+        return active
+    }
+
+    fun onLedgeMoved(
+        oldLeft: Float,
+        oldTop: Float,
+        oldWidth: Float,
+        oldHeight: Float,
+        newLeft: Float,
+        newTop: Float,
+        newWidth: Float,
+        newHeight: Float,
+        minShift: Float,
+        sizeTolerance: Float,
+        nowMs: Long
+    ): Boolean {
+        val sameSize = abs(oldWidth - newWidth) <= sizeTolerance && abs(oldHeight - newHeight) <= sizeTolerance
+        val shifted = abs(oldLeft - newLeft) >= minShift || abs(oldTop - newTop) >= minShift
+        if (sameSize && shifted) {
+            lastMotionMs = nowMs
+            active = true
+        }
+        return active
+    }
+
+    fun remainingSettleMs(nowMs: Long): Long {
+        if (!active) return 0L
+        if (dragging) return SETTLE_MS
+        val elapsed = (nowMs - lastMotionMs).coerceAtLeast(0L)
+        val remaining = SETTLE_MS - elapsed
+        if (remaining <= 0L) {
+            active = false
+            return 0L
+        }
+        return remaining
+    }
+
+    fun reset() {
+        dragging = false
+        lastMotionMs = 0L
+        active = false
+    }
+
+    companion object {
+        const val SETTLE_MS = 280L
+    }
 }
 
 class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind: Float = RainNumbers.WIND) {
@@ -273,15 +353,17 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
         s.x = between(-60f, width + 20f)
         s.y = if (first) between(skyTop, max(skyTop + 1f, height)) else between(skyTop - 120f, skyTop - 10f)
         s.speed = RainNumbers.RAIN_MIN_SPEED + (RainNumbers.RAIN_MAX_SPEED - RainNumbers.RAIN_MIN_SPEED) * s.depth
-        s.length = 10f + 14f * s.depth
-        s.alpha = 0.08f + 0.16f * s.depth
+        s.length = 14f + 19f * s.depth
+        s.alpha = 0.13f + 0.20f * s.depth
         s.windResponse = 1f
+        s.passesThrough = true
         if (s.front) {
-            s.speed *= between(1.12f, 1.42f)
-            // The streak represents a short motion trail, so faster drops draw a longer mark.
-            s.length = s.speed * between(0.035f, 0.074f)
-            s.alpha *= between(0.7f, 1f)
+            s.speed *= between(1.14f, 1.44f)
+            // The streak represents a fast raindrop and its motion trail across the glass.
+            s.length = s.speed * between(0.055f, 0.11f)
+            s.alpha = (0.22f + 0.23f * s.depth) * between(0.78f, 1f)
             s.windResponse = between(0.84f, 1.16f)
+            s.passesThrough = rnd.nextFloat() < RainNumbers.STREAK_PASS_THROUGH
         }
         s.slope = wind * s.windResponse
     }
@@ -321,7 +403,7 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
         for (i in 0 until n) {
             val dx = eave.radius + (i + between(0.15f, 0.85f)) * span / n
             val growth = between(RainNumbers.EAVE_GROWTH_MIN, RainNumbers.EAVE_GROWTH_MAX)
-            hanging.add(RainHanging(eave, dx, between(0.5f, 8f), growth, detachLimit(growth), rnd.nextFloat() * 6.28f))
+            hanging.add(RainHanging(eave, dx, between(0.5f, 6.5f), growth, detachLimit(growth), rnd.nextFloat() * 6.28f))
         }
     }
 
@@ -349,23 +431,27 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
         val dx = x - ledge.left
         for (b in beads) {
             if (b.ledge === ledge && abs(b.dx - dx) < rainRadius(b.volume) + rainRadius(volume) + RainNumbers.MERGE_GAP) {
+                val combined = min(RainNumbers.MAX_DROP_VOL, b.volume + volume)
                 b.dx = (b.dx * b.volume + dx * volume) / (b.volume + volume)
                 b.speed *= b.volume / (b.volume + volume)
                 b.jiggle = min(1f, b.jiggle + 0.9f * volume / (b.volume + volume) + 0.15f)
-                b.volume += volume
+                b.volume = combined
                 return
             }
         }
         if (beads.size >= RainNumbers.MAX_BEADS) return
-        beads.add(RainBead(ledge, dx, volume, rnd.nextFloat() * 6.28f).also { it.jiggle = 0.6f })
+        beads.add(RainBead(ledge, dx, min(RainNumbers.MAX_DROP_VOL, volume), rnd.nextFloat() * 6.28f).also { it.jiggle = 0.6f })
     }
 
     /** Water reaching a bottom corner (on [side]) hangs there, then slides a little inward. */
     private fun addHanging(ledge: RainLedge, dx: Float, side: Int, volume: Float) {
         for (h in hanging) {
-            if (h.ledge === ledge && h.growth == 0f && abs(h.home - dx) < 1f) { h.volume += volume; return }
+            if (h.ledge === ledge && h.growth == 0f && abs(h.home - dx) < 1f) {
+                h.volume = min(RainNumbers.MAX_DROP_VOL, h.volume + volume)
+                return
+            }
         }
-        hanging.add(RainHanging(ledge, dx, volume, 0f, detachLimit(0f), sway = 0f).also {
+        hanging.add(RainHanging(ledge, dx, min(RainNumbers.MAX_DROP_VOL, volume), 0f, detachLimit(0f), sway = 0f).also {
             val room = max(0f, ledge.width / 2f - ledge.radius - 2f)
             it.settle = dx - side * min(room, between(RainNumbers.UNDERSIDE_MIN, RainNumbers.UNDERSIDE_MAX))
         })
@@ -412,7 +498,7 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
             val y0 = s.y
             s.y += fall
             s.x += s.slope * fall
-            if (s.front && s.y > skyTop) {
+            if (s.front && !s.passesThrough && s.y > skyTop) {
                 val hit = ledgeBelow(s.x, y0, s.y)
                 if (hit != null && rnd.nextFloat() < RainNumbers.STREAK_LAND) {
                     addBead(hit.first, s.x, between(RainNumbers.RAIN_DROP_MIN, RainNumbers.RAIN_DROP_MAX))
@@ -452,7 +538,7 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
             f.x += wind * RainNumbers.DRIFT * max(0f, dy) + f.vx * dt
             f.vx *= exp(-dt * 1.5f)
             f.age += dt
-            val hit = if (dy > 0f) ledgeBelow(f.x, leadingEdge, f.y + f.radiusY) else null
+            val hit = if (dy > 0f && !f.passesThrough) ledgeBelow(f.x, leadingEdge, f.y + f.radiusY) else null
             if (hit != null) {
                 land(f, hit.first, hit.second)
                 f.landed = true
@@ -511,7 +597,22 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
                 continue
             }
             val keep = h.volume * RainNumbers.KEEP_AFTER_DETACH
-            falling.add(RainFalling(h.bulbX, h.bulbY, h.volume - keep, 8f, hangingRadius(h.volume)))
+            val passChance = when {
+                h.ledge.eave -> RainNumbers.EAVE_PASS_THROUGH
+                amount > 0f -> RainNumbers.CORNER_PASS_THROUGH
+                else -> 0f
+            }
+            val missCards = passChance > 0f && rnd.nextFloat() < passChance
+            falling.add(
+                RainFalling(
+                    h.bulbX,
+                    h.bulbY,
+                    min(RainNumbers.MAX_DROP_VOL, h.volume - keep),
+                    8f,
+                    hangingRadius(h.volume),
+                    passesThrough = missCards
+                )
+            )
             if (h.volume >= RainNumbers.SATELLITE_MIN) satellites.add(RainSatellite(h, time + RainNumbers.SATELLITE_DELAY))
             h.volume = keep
             h.limit = detachLimit(h.growth)
@@ -631,7 +732,7 @@ class RainWater(seed: Int = 7, val amount: Float = RainNumbers.AMOUNT, val wind:
                 a.speed = (a.speed * a.volume + c.speed * c.volume) / total
                 if (c.volume > a.volume) a.dir = c.dir
                 a.jiggle = min(1f, max(a.jiggle, c.jiggle) + 0.35f)
-                a.volume = total
+                a.volume = min(RainNumbers.MAX_DROP_VOL, total)
                 beads.removeAt(i + 1)
             } else i++
         }

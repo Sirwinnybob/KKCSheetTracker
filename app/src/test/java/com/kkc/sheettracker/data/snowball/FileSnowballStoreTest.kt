@@ -77,4 +77,62 @@ class FileSnowballStoreTest {
         assertNull(snowballPinFor("", people))
         assertNull(snowballPinFor("Someone New", people))
     }
+
+    @Test
+    fun throwingBackCosts5CoinsViaPendingChargesAndNeverDoubleCountsAppliedOnes() {
+        val meDir = File(base, ".time_cards/389").apply { mkdirs() }
+        File(meDir, "profile.json").writeText(
+            """{"coins":12,"appliedSnowballCharges":["already-folded"]}"""
+        )
+        File(meDir, "snowball_charges").apply { mkdirs() }
+            .let { File(it, "already-folded.json").writeText("""{"id":"already-folded","price":5,"thrownAt":"2026-12-14T17:00:00Z"}""") }
+
+        assertEquals(12, availableSnowballCoins(base, "389"))
+
+        // First throw back (5 coins -> 7 left)
+        assertTrue(
+            throwSnowballBackFromSheetTracker(
+                baseDir = base,
+                fromPin = "389",
+                fromName = "Winston",
+                toPin = "623",
+                toName = "Tye",
+                nowIso = "2026-12-14T18:00:00Z",
+                snowballId = "ret-1",
+                seed = 77L
+            )
+        )
+        assertEquals(7, availableSnowballCoins(base, "389"))
+        val landed = SnowballInbox(FileSnowballStore(base)).check("623", java.time.Instant.parse("2026-12-14T18:01:00Z").toEpochMilli())
+        assertEquals(listOf("ret-1"), (landed as SnowballDecision.Land).volley.map { it.id })
+
+        // Second throw back (5 coins -> 2 left)
+        assertTrue(
+            throwSnowballBackFromSheetTracker(
+                baseDir = base,
+                fromPin = "389",
+                fromName = "Winston",
+                toPin = "623",
+                toName = "Tye",
+                nowIso = "2026-12-14T18:02:00Z",
+                snowballId = "ret-2",
+                seed = 88L
+            )
+        )
+        assertEquals(2, availableSnowballCoins(base, "389"))
+
+        // Third throw back blocked (only 2 coins left, needs 5)
+        assertFalse(
+            throwSnowballBackFromSheetTracker(
+                baseDir = base,
+                fromPin = "389",
+                fromName = "Winston",
+                toPin = "623",
+                toName = "Tye",
+                nowIso = "2026-12-14T18:03:00Z",
+                snowballId = "ret-3",
+                seed = 99L
+            )
+        )
+    }
 }
