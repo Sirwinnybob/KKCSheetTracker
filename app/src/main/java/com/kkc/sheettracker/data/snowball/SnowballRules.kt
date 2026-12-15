@@ -26,7 +26,12 @@ data class Snowball(
     /** ISO-8601 instant, e.g. 2026-12-14T17:02:11.123Z. */
     val thrownAt: String = "",
     /** Picks the splat's shape, so every device draws this snowball the same way. */
-    val seed: Long = 0L
+    val seed: Long = 0L,
+    /**
+     * The thrower's snowball look (SnowballIconCode.encode()), so the person hit sees the
+     * thrower's themed snowball. Blank on snowballs from older app versions: the classic ball.
+     */
+    val icon: String = ""
 )
 
 /** What the receiving app should do now. */

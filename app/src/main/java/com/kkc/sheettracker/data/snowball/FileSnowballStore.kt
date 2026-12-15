@@ -86,7 +86,9 @@ fun throwSnowballBackFromSheetTracker(
     nowIso: String = Instant.now().toString(),
     snowballId: String = UUID.randomUUID().toString(),
     seed: Long = Random.nextLong(),
-    gson: Gson = Gson()
+    gson: Gson = Gson(),
+    /** The thrower's snowball look, SnowballIconCode.encode(); blank is the classic ball. */
+    icon: String = ""
 ): Boolean {
     if (fromPin.isBlank() || toPin.isBlank() || fromPin == toPin) return false
     if (availableSnowballCoins(baseDir, fromPin, gson) < SnowballRules.RETURN_PRICE) return false
@@ -96,7 +98,8 @@ fun throwSnowballBackFromSheetTracker(
         fromPin = fromPin,
         fromName = fromName.ifBlank { fromPin },
         thrownAt = nowIso,
-        seed = seed
+        seed = seed,
+        icon = icon
     )
     val charge = SnowballReturnCharge(
         id = snowballId,
