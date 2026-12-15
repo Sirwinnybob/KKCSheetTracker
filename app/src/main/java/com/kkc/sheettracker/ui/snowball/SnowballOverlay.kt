@@ -85,6 +85,7 @@ import com.kkc.sheettracker.data.snowball.SnowSplatShape
 import com.kkc.sheettracker.data.snowball.SnowWipeTracker
 import com.kkc.sheettracker.data.snowball.SnowballRules
 import com.kkc.sheettracker.data.snowball.SnowballSplat
+import com.kkc.sheettracker.data.snowball.SnowballIconCode
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -113,7 +114,9 @@ data class SnowballHitUi(
     /** Thrower PIN for the post-wipe "Throw snowball back" popup, or null when unavailable. */
     val returnTargetPin: String? = null,
     /** Thrower display name for the post-wipe popup. */
-    val returnTargetName: String? = null
+    val returnTargetName: String? = null,
+    /** The throwers' snowball looks (each once, at most 3), shown on the "got you" label. */
+    val icons: List<SnowballIconCode> = listOf(SnowballIconCode.Classic)
 )
 
 enum class SnowballReturnStatus { Ready, Throwing, Sent, Failed }
@@ -361,21 +364,28 @@ private fun SnowballOverlay(
             }
             val labelAlpha = (sinceImpact / LABEL_IN_MS.toFloat()).coerceIn(0f, 1f) * (1f - leaveT)
             if (labelAlpha > 0.01f) {
-                SnowLabel(hit.whoGotYou, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 28.dp).alpha(labelAlpha))
+                SnowLabel(hit.whoGotYou, hit.icons, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 28.dp).alpha(labelAlpha))
             }
         }
     }
 }
 
 @Composable
-private fun SnowLabel(who: String, modifier: Modifier) {
+private fun SnowLabel(who: String, icons: List<SnowballIconCode>, modifier: Modifier) {
     Row(
         modifier
             .background(Color(0xD91F2A33), RoundedCornerShape(50))
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Canvas(Modifier.size(22.dp)) { drawSnowballIcon(center, size.minDimension / 2f) }
+        // The thrower's own snowball (their theme's look); several throwers overlap a little.
+        val shown = icons.ifEmpty { listOf(SnowballIconCode.Classic) }
+        Canvas(Modifier.size(width = (26 + 16 * (shown.size - 1)).dp, height = 26.dp)) {
+            val r = size.height / 2f * 0.74f
+            shown.forEachIndexed { i, look ->
+                drawThemedSnowball(look, Offset(size.height / 2f + i * 16.dp.toPx(), size.height / 2f), r)
+            }
+        }
         Box(Modifier.width(10.dp))
         BasicText(
             "$who Wipe or shake it off",
@@ -424,7 +434,9 @@ private fun SnowballReturnBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Canvas(Modifier.size(22.dp)) { drawSnowballIcon(center, size.minDimension / 2f) }
+            // Throwing back: this person's own snowball look.
+            val myLook = LocalSnowballIcon.current
+            Canvas(Modifier.size(26.dp)) { drawThemedSnowballIn(myLook) }
             when (shown.status) {
                 SnowballReturnStatus.Sent -> {
                     BasicText(

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +73,8 @@ import com.kkc.sheettracker.ui.effects.ThemeEffectsHost
 import com.kkc.sheettracker.ui.components.LocalScrollPreviewLabelOnly
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
 import com.kkc.sheettracker.ui.snowball.SnowballHost
+import com.kkc.sheettracker.ui.snowball.LocalSnowballIcon
+import com.kkc.sheettracker.data.snowball.SnowballIconCode
 import com.kkc.sheettracker.ui.components.LocalIdlePollIntervalOverrideMs
 import com.kkc.sheettracker.ui.components.LocalIdleReset
 import com.kkc.sheettracker.logging.AppLog
@@ -526,6 +530,18 @@ class MainActivity : ComponentActivity() {
                             msSinceInteraction = idleActivityTracker::msSinceInteraction
                         ) {
                             // Snowballs thrown from Hours Tracker land on whoever this tablet is set to.
+                            // A throw back from here carries this tablet's theme look (SnowballIcons.kt).
+                            val activeTheme = themeCatalog.activeTheme
+                            val snowballIcon = remember(activeTheme, isDarkTheme) {
+                                SnowballIconCode.forKkc(
+                                    themeId = activeTheme.id,
+                                    category = activeTheme.category,
+                                    primary = activeTheme.tokens.light.primary.toArgb().toLong() and 0xFFFFFFFFL,
+                                    secondary = activeTheme.tokens.light.secondary?.let { it.toArgb().toLong() and 0xFFFFFFFFL },
+                                    isDark = isDarkTheme
+                                )
+                            }
+                            CompositionLocalProvider(LocalSnowballIcon provides snowballIcon) {
                             SnowballHost(
                                 basePath = basePath,
                                 employeeName = if (isViewOnlyMode) "" else employeeName
@@ -631,6 +647,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                             } // SnowballHost
+                            } // LocalSnowballIcon
                         }
                 }
 

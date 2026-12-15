@@ -26,6 +26,7 @@ import com.kkc.sheettracker.data.snowball.Snowball
 import com.kkc.sheettracker.data.snowball.SnowballDecision
 import com.kkc.sheettracker.data.snowball.SnowballInbox
 import com.kkc.sheettracker.data.snowball.SnowballRules
+import com.kkc.sheettracker.data.snowball.SnowballIconCode
 import com.kkc.sheettracker.data.snowball.availableSnowballCoins
 import com.kkc.sheettracker.data.snowball.snowballPinFor
 import com.kkc.sheettracker.data.snowball.snowballSenderNameFor
@@ -61,6 +62,7 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
     var showing by remember(pin) { mutableStateOf<SnowballHitUi?>(null) }
     var showingVolley by remember(pin) { mutableStateOf<List<Snowball>?>(null) }
     var returnPrompt by remember(pin) { mutableStateOf<SnowballReturnPromptUi?>(null) }
+    val myLook = LocalSnowballIcon.current
 
     fun land(volley: List<Snowball>) {
         val who = pin ?: return
@@ -73,7 +75,8 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
             seeds = volley.take(SnowballRules.MAX_SPLATS).map { it.seed },
             whoGotYou = SnowballRules.whoGotYou(volley),
             returnTargetPin = target?.pin,
-            returnTargetName = target?.name
+            returnTargetName = target?.name,
+            icons = SnowballIconCode.forVolley(volley.map { it.icon })
         )
     }
 
@@ -157,7 +160,8 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
                                 fromPin = who,
                                 fromName = myName,
                                 toPin = prompt.targetPin,
-                                toName = prompt.targetName
+                                toName = prompt.targetName,
+                                icon = myLook.encode()
                             )
                         }
                     }

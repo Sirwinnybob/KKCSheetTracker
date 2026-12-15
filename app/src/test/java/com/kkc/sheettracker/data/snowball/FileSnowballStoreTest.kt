@@ -116,9 +116,13 @@ class FileSnowballStoreTest {
                 toName = "Tye",
                 nowIso = "2026-12-14T18:02:00Z",
                 snowballId = "ret-2",
-                seed = 88L
+                seed = 88L,
+                icon = "football|FF002244|FF69BE28|l"
             )
         )
+        // The throw back carries this tablet's snowball look, so Tye sees a Seahawks snowball.
+        val sent = com.google.gson.Gson().fromJson(File(base, ".time_cards/623/snowballs/ret-2.json").readText(), Snowball::class.java)
+        assertEquals(SnowballIconCode.FOOTBALL, SnowballIconCode.decode(sent.icon).style)
         assertEquals(2, availableSnowballCoins(base, "389"))
 
         // Third throw back blocked (only 2 coins left, needs 5)
