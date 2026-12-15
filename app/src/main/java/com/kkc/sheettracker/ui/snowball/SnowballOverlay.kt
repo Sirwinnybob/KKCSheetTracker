@@ -63,8 +63,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -116,8 +114,14 @@ data class SnowballHitUi(
     /** Thrower display name for the post-wipe popup. */
     val returnTargetName: String? = null,
     /** The throwers' snowball looks (each once, at most 3), shown on the "got you" label. */
-    val icons: List<SnowballIconCode> = listOf(SnowballIconCode.Classic)
-)
+    val icons: List<SnowballIconCode> = listOf(SnowballIconCode.Classic),
+    /** Each splat's thrower look, one per seed; it picks that splat's skin (SnowballSkins.kt). */
+    val looks: List<SnowballIconCode> = emptyList()
+) {
+    /** The look for splat [i]; older hits without looks use the label's first look. */
+    fun lookAt(i: Int): SnowballIconCode =
+        looks.getOrNull(i) ?: looks.firstOrNull() ?: icons.firstOrNull() ?: SnowballIconCode.Classic
+}
 
 enum class SnowballReturnStatus { Ready, Throwing, Sent, Failed }
 
@@ -140,6 +144,8 @@ private const val LABEL_IN_MS = 300L
 private const val SLIDE_OFF_MS = 700L
 private const val MELT_MS = 1200L
 private const val QUICK_MS = 250L
+/** How long a moving splat pattern (code rain, scanlines, drips) keeps moving after impact. */
+private const val LIVE_PATTERN_MS = 6000L
 private const val RETURN_PROMPT_HOLD_MS = 8500L
 private const val RETURN_RESULT_HOLD_MS = 1800L
 
@@ -198,6 +204,9 @@ private fun SnowballOverlay(
 
     var phase by remember { mutableStateOf(Phase.Incoming) }
     val flight = remember(hit.key) { SnowFlight.forSeed(hit.seeds.firstOrNull() ?: 0L) }
+    // One skin per splat, from that snowball's thrower look.
+    val skins = remember(hit.key) { List(hit.seeds.size.coerceAtLeast(1)) { i -> SnowSkins.forLook(hit.lookAt(i)) } }
+    val skinsMove = remember(skins) { skins.any { it.moves } }
     // ms since the overlay appeared; the snowball lands at `impactAt`.
     val impactAt = if (reduceMotion) 0L else APPROACH_MS
     var t by remember { mutableLongStateOf(0L) }
@@ -218,6 +227,8 @@ private fun SnowballOverlay(
         val endAt = when (phase) {
             Phase.Incoming -> impactAt + maxOf(SPRAY_MS, LABEL_IN_MS, JOLT_MS) + 50
             Phase.Leaving -> leaveStartedAt + if (reduceMotion) QUICK_MS else if (melted) MELT_MS else SLIDE_OFF_MS
+            // A moving pattern keeps the clock going a little longer, then it rests.
+            Phase.Stuck -> if (!reduceMotion && skinsMove) impactAt + LIVE_PATTERN_MS else return@LaunchedEffect
             else -> return@LaunchedEffect
         }
         val base = t
@@ -319,7 +330,7 @@ private fun SnowballOverlay(
         if (!landed) {
             Canvas(Modifier.fillMaxSize()) {
                 val shape = splatsFor(hit, size, density).first()
-                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density, flight)
+                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density, flight, skins[0], hit.lookAt(0))
             }
         }
         if (landed) {
@@ -335,16 +346,15 @@ private fun SnowballOverlay(
                     .drawWithCache {
                         val shapes = splatsFor(hit, size, density)
                         val paths = pathsFor(hit, size, density)
-                        val speckles = Speckles
                         val wipeStroke = Stroke(
                             width = SnowWipeTracker.WIPE_RADIUS_DP * 2 * density,
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
                         onDrawBehind {
-                            drawFrostVeil(ease(sinceImpact / 200f), slidePx, density)
+                            drawFrostVeil(skins[0], ease(sinceImpact / 200f), slidePx, density)
                             shapes.forEachIndexed { i, s ->
-                                drawSplat(s, paths[i], grow, easeOut(spray), slidePx, speckles, density)
+                                drawSplat(skins.getOrElse(i) { skins[0] }, s, paths[i], grow, easeOut(spray), slidePx, sinceImpact, density)
                             }
                             // Finger wipes clear the snow.
                             (wipes + listOf(liveWipe.toList())).forEach { pts ->
@@ -534,104 +544,18 @@ private fun trackerFor(key: String, w: Int, h: Int, density: Float): SnowWipeTra
         SnowWipeTracker(min(w, h).toFloat(), density)
     }
 
-private class SnowPaths(val body: Path, val spray: Path)
+// The splat drawing (paths, frost veil, packed snow, themed patterns) lives in SnowballSkins.kt.
 
-private fun buildSnowPaths(s: SnowSplatShape, density: Float): SnowPaths {
-    val body = Path()
-    s.blobs.forEach { b -> body.addOval(Rect(Offset(b.x * density, b.y * density), b.r * density)) }
-    val spray = Path()
-    s.spray.forEach { c ->
-        val x = c.x * density; val y = c.y * density; val r = c.r * density
-        spray.addOval(Rect(Offset(x, y), r))
-        spray.addOval(Rect(Offset(x + r * 0.6f, y + r * 0.3f), r * 0.6f))
-        spray.addOval(Rect(Offset(x - r * 0.5f, y + r * 0.45f), r * 0.5f))
-    }
-    return SnowPaths(body, spray)
-}
-
-/** Fixed texture dots (fraction of width, fraction of height, radius in dp). */
-private val Speckles: List<Triple<Float, Float, Float>> = Random(7).let { rnd ->
-    List(140) { Triple(rnd.nextFloat(), rnd.nextFloat(), 1.2f + rnd.nextFloat() * 2f) }
-}
-
-// ------------------------------------------------------------------ drawing
-
-private val SnowWhite = Color(0xFFF4F8FC)
-private val SnowShade = Color(0xFFC9D8E5)
-private val SnowDeep = Color(0xFFB7CADB)
-private val SnowShadow = Color(0xFF6F8BA3)
 internal val Night = Color(0xFF0B1620)
 
-private fun DrawScope.drawFrostVeil(a: Float, slidePx: Float, density: Float) {
-    if (a <= 0f) return
-    drawRect(Color(0xFFEAF2F8).copy(alpha = 0.30f * a))
-    for (i in 0 until 120) {
-        val x = (i * 97.13f * density) % size.width
-        val y = (i * 211.7f * density + slidePx * 0.3f) % size.height
-        drawCircle(Color.White.copy(alpha = 0.55f * a), (1.6f + i % 3) * density, Offset(x, y))
-    }
-}
-
-private fun DrawScope.drawSplat(
-    s: SnowSplatShape,
-    paths: SnowPaths,
-    grow: Float,
-    sprayT: Float,
-    slidePx: Float,
-    speckles: List<Triple<Float, Float, Float>>,
-    density: Float
-) {
-    val c = Offset(s.cx * density, s.cy * density)
-    translate(top = slidePx) {
-        // Spray flies out from the impact point.
-        if (sprayT > 0.05f) {
-            scale(sprayT, c) {
-                translate(2f * density, 5f * density) { drawPath(paths.spray, SnowShadow.copy(alpha = 0.25f)) }
-                drawPath(paths.spray, SnowWhite)
-                drawPath(paths.spray, SnowShade.copy(alpha = 0.35f))
-            }
-        }
-        scale(grow, c) {
-            // Soft shadow under the packed snow (two offset copies; no blur needed).
-            translate(3f * density, 8f * density) { drawPath(paths.body, SnowShadow.copy(alpha = 0.22f)) }
-            translate(1.5f * density, 4f * density) { drawPath(paths.body, SnowShadow.copy(alpha = 0.18f)) }
-            drawPath(paths.body, SnowWhite)
-            clipPath(paths.body) {
-                drawRect(SnowShade.copy(alpha = 0.55f))
-                // Highlight up and left, deeper shade away from the impact.
-                translate(-5f * density, -7f * density) { drawPath(paths.body, Color.White.copy(alpha = 0.85f)) }
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0f), SnowDeep.copy(alpha = 0.55f)),
-                        center = c - Offset(30f * density, 40f * density),
-                        radius = s.radius * 1.6f * density
-                    )
-                )
-                // Dents and lumps.
-                val rnd = Random(s.cx.toInt() * 31 + s.cy.toInt())
-                repeat(22) {
-                    val a = rnd.nextFloat() * 2f * PI.toFloat()
-                    val d = rnd.nextFloat() * s.radius * 0.9f * density
-                    val p = c + Offset(cos(a) * d, sin(a) * d)
-                    softDot(Color(0xFFA9BFD2), 0.35f, (8f + rnd.nextFloat() * 14f) * density, p + Offset(3f * density, 4f * density))
-                    softDot(Color.White, 0.7f, (6f + rnd.nextFloat() * 12f) * density, p)
-                }
-                speckles.forEach { (fx, fy, r) ->
-                    drawCircle(Color(0xFFB9CBDB).copy(alpha = 0.5f), r * density, Offset(fx * size.width, fy * size.height))
-                }
-            }
-        }
-    }
-}
-
 /** The approach: [u] goes 0..1 over the 2.2 s before impact. */
-private fun DrawScope.drawIncoming(s: SnowSplatShape, u: Float, density: Float, flight: SnowFlight) {
+private fun DrawScope.drawIncoming(s: SnowSplatShape, u: Float, density: Float, flight: SnowFlight, skin: SnowSkin, look: SnowballIconCode) {
     val cx = s.cx * density
     val cy = s.cy * density
     when (flight) {
-        SnowFlight.FASTBALL -> drawFastball(cx, cy, u, density)
-        SnowFlight.CURVEBALL -> drawCurveball(cx, cy, u, density)
-        SnowFlight.FROST_COMET -> drawFrostComet(cx, cy, u, density)
+        SnowFlight.FASTBALL -> drawFastball(cx, cy, u, density, skin, look)
+        SnowFlight.CURVEBALL -> drawCurveball(cx, cy, u, density, skin, look)
+        SnowFlight.FROST_COMET -> drawFrostComet(cx, cy, u, density, skin, look)
     }
 }
 
