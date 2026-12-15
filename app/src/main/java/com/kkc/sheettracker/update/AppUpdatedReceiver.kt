@@ -35,6 +35,7 @@ class AppUpdatedReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        TabletUpdateStatusWorker.refresh(context)
         var relaunching = false
         try {
             val snapshot = ResumeStore.forContext(context).peek()

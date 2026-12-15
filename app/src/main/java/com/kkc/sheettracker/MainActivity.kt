@@ -224,6 +224,7 @@ class MainActivity : ComponentActivity() {
                 .also { discoveredPath ->
                     prefs.edit().putString("base_path", discoveredPath).apply()
                 }
+        com.kkc.sheettracker.update.TabletUpdateStatusWorker.schedule(this)
         CrashReporter.updateContext(
             tabletId = tabletId,
             basePath = basePath,
@@ -551,6 +552,7 @@ class MainActivity : ComponentActivity() {
                             onEmployeeNameChanged = { name ->
                                 employeeName = name
                                 prefs.edit().putString("employee_name", name).apply()
+                                com.kkc.sheettracker.update.TabletUpdateStatusWorker.refresh(this@MainActivity)
                                 CrashReporter.updateContext(employeeName = name)
                                 CpuSpikeMonitor.updateContext(employeeName = name)
                             },
