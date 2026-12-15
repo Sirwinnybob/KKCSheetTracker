@@ -3,7 +3,7 @@ package com.kkc.sheettracker.data.snowball
 import java.time.Instant
 
 /*
- * Snowballs: a coworker buys one in the Hours Tracker shop (15 KK) and throws it at you. It lands
+ * Snowballs: a coworker throws one from the shop listing in Hours Tracker. It lands
  * on your screen the next time you touch Hours Tracker or KKCSheetTracker, and a few swipes
  * or a shake wipe it off.
  *
@@ -49,21 +49,19 @@ sealed class SnowballDecision {
 /** Who a wiped-off volley can be thrown right back at. */
 data class SnowballReturnTarget(val pin: String, val name: String)
 
-/** Write-once 5-coin receipt written when Sheet Tracker throws a snowball back; Hours Tracker folds it into profile.json. */
+/** Write-once paid-return receipt folded into profile.json by Hours Tracker (legacy default: 5 coins). */
 data class SnowballReturnCharge(
     val id: String = "",
-    val price: Int = SnowballRules.RETURN_PRICE,
+    val price: Int = 5,
     val thrownAt: String = "",
     val toName: String = ""
 )
 
 object SnowballRules {
     const val ITEM_ID = "consumable_snowball"
-    const val PRICE = 15
 
-    /** Return throw after wiping/shaking a hit off costs 5 coins. */
+    /** Receipt identity for returns; their price comes from the same shop listing as first throws. */
     const val RETURN_ITEM_ID = "consumable_snowball_return"
-    const val RETURN_PRICE = 5
 
     /** Hits on one person land at least this far apart; later ones wait and land together. */
     const val MIN_GAP_MS = 5 * 60_000L

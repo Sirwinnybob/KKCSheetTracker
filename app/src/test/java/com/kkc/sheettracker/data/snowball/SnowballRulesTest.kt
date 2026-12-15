@@ -126,8 +126,7 @@ class SnowballRulesTest {
     }
 
     @Test
-    fun `return throw costs 5 coins and targets latest non-self thrower`() {
-        assertEquals(5, SnowballRules.RETURN_PRICE)
+    fun `return targets the latest non-self thrower`() {
         assertFalse(SnowballRules.RETURN_ITEM_ID == SnowballRules.ITEM_ID)
 
         val volley = listOf(

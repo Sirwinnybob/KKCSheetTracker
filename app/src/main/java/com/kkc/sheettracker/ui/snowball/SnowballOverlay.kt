@@ -125,13 +125,15 @@ data class SnowballHitUi(
 
 enum class SnowballReturnStatus { Ready, Throwing, Sent, Failed }
 
-/** Bottom pill shown after wiping or shaking a snowball off: 5 coins. */
+/** Bottom pill using the price and availability of the Snowball shop listing. */
 @Immutable
 data class SnowballReturnPromptUi(
     val key: String,
     val targetPin: String,
     val targetName: String,
+    val price: Int,
     val canAfford: Boolean,
+    val message: String? = null,
     val status: SnowballReturnStatus = SnowballReturnStatus.Ready
 )
 
@@ -450,14 +452,14 @@ private fun SnowballReturnBar(
             when (shown.status) {
                 SnowballReturnStatus.Sent -> {
                     BasicText(
-                        "Snowball thrown back at ${shown.targetName}! (-${SnowballRules.RETURN_PRICE} coins)",
+                        "Snowball thrown back at ${shown.targetName}!",
                         style = TextStyle(color = Color(0xFF7DD3FC), fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
                     )
                 }
                 SnowballReturnStatus.Failed -> {
                     BasicText(
-                        "Couldn't throw snowball back — no coins taken",
+                        "Couldn't throw snowball back — try again",
                         style = TextStyle(color = Color(0xFFFCA5A5), fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
                     )
@@ -465,7 +467,7 @@ private fun SnowballReturnBar(
                 SnowballReturnStatus.Ready, SnowballReturnStatus.Throwing -> {
                     if (shown.targetName.isNotBlank() && shown.targetName != "them") {
                         BasicText(
-                            "Hit ${shown.targetName} back?",
+                            shown.message ?: "Hit ${shown.targetName} back?",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = TextStyle(color = Color(0xFFE2E8F0), fontSize = 14.sp, fontWeight = FontWeight.Medium),
@@ -476,10 +478,10 @@ private fun SnowballReturnBar(
                     val btnShape = RoundedCornerShape(50)
                     val btnBg = if (enabled) Color(0xFF38BDF8) else Color(0xFF334155)
                     val btnFg = if (enabled) Color(0xFF082032) else Color(0xFF94A3B8)
-                    val btnText = if (shown.canAfford) {
-                        "Throw snowball back · ${SnowballRules.RETURN_PRICE} coins"
-                    } else {
-                        "Throw snowball back · Need ${SnowballRules.RETURN_PRICE} coins"
+                    val btnText = when {
+                        !shown.canAfford -> "Throw snowball back · Need ${shown.price} coins"
+                        shown.price == 0 -> "Throw snowball back · Free"
+                        else -> "Throw snowball back · ${shown.price} coins"
                     }
                     Box(
                         modifier = Modifier

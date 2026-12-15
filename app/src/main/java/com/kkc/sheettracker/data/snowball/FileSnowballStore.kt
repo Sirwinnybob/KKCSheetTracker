@@ -40,7 +40,7 @@ class FileSnowballStore(baseDir: File) : SnowballStore {
 }
 
 /**
- * Coins [pin] currently has available after subtracting any write-once `snowball_charges` receipts
+ * Available balance after subtracting write-once `snowball_charges` receipts
  * that Hours Tracker hasn't folded into `profile.json` yet.
  */
 fun availableSnowballCoins(baseDir: File, pin: String, gson: Gson = Gson()): Int {
@@ -66,16 +66,24 @@ fun availableSnowballCoins(baseDir: File, pin: String, gson: Gson = Gson()): Int
                 val id = SnowballRules.parseInboxFileName(file.name) ?: return@sumOf 0
                 if (id in applied) 0
                 else runCatching {
-                    gson.fromJson(file.readText(), SnowballReturnCharge::class.java)?.price ?: SnowballRules.RETURN_PRICE
-                }.getOrDefault(SnowballRules.RETURN_PRICE)
+                    gson.fromJson(file.readText(), SnowballReturnCharge::class.java)?.price ?: SnowballReturnCharge().price
+                }.getOrDefault(SnowballReturnCharge().price)
             } ?: 0
         (coins - pending).coerceAtLeast(0)
     }.getOrDefault(0)
 }
 
 /**
- * Throws a 5-coin return snowball from Sheet Tracker: writes the target's inbox snowball first, then
- * records a write-once `snowball_charges/<id>.json` receipt for Hours Tracker to deduct from `profile.json`.
+ * Reads the local Syncthing copy of the same shop catalog Hours Tracker uses.
+ * Missing or unreadable catalogs disable new throws.
+ */
+fun loadSnowballShopOffer(baseDir: File): SnowballShopOffer? = runCatching {
+    SnowballShopOffer.fromCatalog(File(File(baseDir, ".time_cards"), SnowballShopOffer.CATALOG_FILE).readText())
+}.getOrNull()
+
+/**
+ * Throws at the current shop price. Paid returns create a write-once receipt for Hours Tracker;
+ * free returns do not touch the sender's profile or create receipts.
  */
 fun throwSnowballBackFromSheetTracker(
     baseDir: File,
@@ -88,10 +96,13 @@ fun throwSnowballBackFromSheetTracker(
     seed: Long = Random.nextLong(),
     gson: Gson = Gson(),
     /** The thrower's snowball look, SnowballIconCode.encode(); blank is the classic ball. */
-    icon: String = ""
+    icon: String = "",
+    expectedPrice: Int? = null
 ): Boolean {
     if (fromPin.isBlank() || toPin.isBlank() || fromPin == toPin) return false
-    if (availableSnowballCoins(baseDir, fromPin, gson) < SnowballRules.RETURN_PRICE) return false
+    val offer = loadSnowballShopOffer(baseDir) ?: return false
+    if (expectedPrice != null && offer.price != expectedPrice) return false
+    if (offer.price > 0 && !offer.canAfford(availableSnowballCoins(baseDir, fromPin, gson))) return false
     val store = FileSnowballStore(baseDir)
     val snowball = Snowball(
         id = snowballId,
@@ -101,14 +112,9 @@ fun throwSnowballBackFromSheetTracker(
         seed = seed,
         icon = icon
     )
-    val charge = SnowballReturnCharge(
-        id = snowballId,
-        price = SnowballRules.RETURN_PRICE,
-        thrownAt = nowIso,
-        toName = toName
-    )
-    val delivered = store.writeInbox(toPin, SnowballRules.inboxFileName(snowballId), gson.toJson(snowball))
-    if (!delivered) return false
+    if (!store.writeInbox(toPin, SnowballRules.inboxFileName(snowballId), gson.toJson(snowball))) return false
+    if (offer.price == 0) return true
+    val charge = SnowballReturnCharge(snowballId, offer.price, nowIso, toName)
     return store.writeCharge(fromPin, SnowballRules.chargeFileName(snowballId), gson.toJson(charge))
 }
 

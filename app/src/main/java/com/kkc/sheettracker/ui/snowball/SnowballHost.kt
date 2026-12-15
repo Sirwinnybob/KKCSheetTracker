@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import com.kkc.sheettracker.data.snowball.SnowballInbox
 import com.kkc.sheettracker.data.snowball.SnowballRules
 import com.kkc.sheettracker.data.snowball.SnowballIconCode
 import com.kkc.sheettracker.data.snowball.availableSnowballCoins
+import com.kkc.sheettracker.data.snowball.loadSnowballShopOffer
 import com.kkc.sheettracker.data.snowball.snowballPinFor
 import com.kkc.sheettracker.data.snowball.snowballSenderNameFor
 import com.kkc.sheettracker.data.snowball.throwSnowballBackFromSheetTracker
@@ -36,6 +38,7 @@ import com.kkc.sheettracker.ui.components.LocalLowEndMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -83,6 +86,25 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentPin by rememberUpdatedState(pin)
+
+    LaunchedEffect(pin, baseDir, returnPrompt?.key) {
+        val key = returnPrompt?.key ?: return@LaunchedEffect
+        while (returnPrompt?.key == key) {
+            val (offer, coins) = withContext(Dispatchers.IO) {
+                val offer = loadSnowballShopOffer(baseDir)
+                offer to if (offer != null && offer.price > 0 && pin != null) availableSnowballCoins(baseDir, pin) else 0
+            }
+            val prompt = returnPrompt?.takeIf { it.key == key } ?: break
+            if (offer == null) {
+                returnPrompt = null
+                break
+            }
+            if (prompt.status == SnowballReturnStatus.Ready) {
+                returnPrompt = prompt.copy(price = offer.price, canAfford = offer.canAfford(coins))
+            }
+            delay(2_000)
+        }
+    }
     val active = idlePhase == IdlePhase.ACTIVE
     val currentActive by rememberUpdatedState(active)
 
@@ -135,13 +157,16 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
                 if (wipedOrShaken && who != null && targetPin != null) {
                     val targetName = cleared.returnTargetName ?: "them"
                     scope.launch {
-                        val coins = withContext(Dispatchers.IO) { availableSnowballCoins(baseDir, who) }
-                        if (showing == null) {
+                        val (offer, coins) = withContext(Dispatchers.IO) {
+                            val offer = loadSnowballShopOffer(baseDir)
+                            offer to if (offer != null && offer.price > 0) availableSnowballCoins(baseDir, who) else 0
+                        }
+                        if (showing == null && offer != null && currentPin == who) {
                             returnPrompt = SnowballReturnPromptUi(
                                 key = cleared.key,
                                 targetPin = targetPin,
                                 targetName = targetName,
-                                canAfford = coins >= SnowballRules.RETURN_PRICE
+                                price = offer.price, canAfford = offer.canAfford(coins)
                             )
                         }
                     }
@@ -151,9 +176,23 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
             onThrowBack = {
                 val prompt = returnPrompt ?: return@SnowballLayer
                 val who = pin ?: return@SnowballLayer
-                if (!prompt.canAfford || prompt.status != SnowballReturnStatus.Ready) return@SnowballLayer
+                if (prompt.status != SnowballReturnStatus.Ready) return@SnowballLayer
                 returnPrompt = prompt.copy(status = SnowballReturnStatus.Throwing)
                 scope.launch {
+                    val (offer, coins) = withContext(Dispatchers.IO) {
+                        val offer = loadSnowballShopOffer(baseDir)
+                        offer to if (offer != null && offer.price > 0) availableSnowballCoins(baseDir, who) else 0
+                    }
+                    if (offer == null) {
+                        returnPrompt = null
+                        return@launch
+                    }
+                    if (currentPin != who) return@launch
+                    if (offer.price != prompt.price || !offer.canAfford(coins)) {
+                        returnPrompt = prompt.copy(price = offer.price, canAfford = offer.canAfford(coins),
+                            message = "The shop price changed. Check the price before throwing back.")
+                        return@launch
+                    }
                     val ok = lock.withLock {
                         withContext(Dispatchers.IO) {
                             throwSnowballBackFromSheetTracker(
@@ -162,7 +201,8 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
                                 fromName = myName,
                                 toPin = prompt.targetPin,
                                 toName = prompt.targetName,
-                                icon = myLook.encode()
+                                icon = myLook.encode(),
+                                expectedPrice = prompt.price
                             )
                         }
                     }

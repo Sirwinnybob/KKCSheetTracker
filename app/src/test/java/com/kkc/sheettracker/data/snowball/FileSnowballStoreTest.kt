@@ -14,8 +14,17 @@ import org.junit.Test
 class FileSnowballStoreTest {
     private lateinit var base: File
 
-    @Before fun setUp() { base = Files.createTempDirectory("snowball").toFile() }
+    @Before fun setUp() {
+        base = Files.createTempDirectory("snowball").toFile()
+        catalog(base)
+    }
     @After fun tearDown() { base.deleteRecursively() }
+
+    private fun catalog(root: File, price: Int = 0, inShop: Boolean = true) {
+        val file = File(root, ".time_cards/shop_catalog.json")
+        file.parentFile!!.mkdirs()
+        file.writeText("""{"items":[{"id":"consumable_snowball","price":$price,"inShop":$inShop}]}""")
+    }
 
     @Test
     fun aSnowballThrownFromHoursTrackerLandsHereAndIsRecordedForBothApps() {
@@ -79,7 +88,7 @@ class FileSnowballStoreTest {
     }
 
     @Test
-    fun throwingBackCosts5CoinsViaPendingChargesAndNeverDoubleCountsAppliedOnes() {
+    fun throwingBackLeavesTheProfileAndExistingChargeReceiptsUnchanged() {
         val meDir = File(base, ".time_cards/389").apply { mkdirs() }
         File(meDir, "profile.json").writeText(
             """{"coins":12,"appliedSnowballCharges":["already-folded"]}"""
@@ -88,8 +97,9 @@ class FileSnowballStoreTest {
             .let { File(it, "already-folded.json").writeText("""{"id":"already-folded","price":5,"thrownAt":"2026-12-14T17:00:00Z"}""") }
 
         assertEquals(12, availableSnowballCoins(base, "389"))
+        val originalProfile = File(meDir, "profile.json").readText()
 
-        // First throw back (5 coins -> 7 left)
+        // Throwing back creates only an inbox file for the recipient.
         assertTrue(
             throwSnowballBackFromSheetTracker(
                 baseDir = base,
@@ -102,11 +112,11 @@ class FileSnowballStoreTest {
                 seed = 77L
             )
         )
-        assertEquals(7, availableSnowballCoins(base, "389"))
+        assertEquals(12, availableSnowballCoins(base, "389"))
         val landed = SnowballInbox(FileSnowballStore(base)).check("623", java.time.Instant.parse("2026-12-14T18:01:00Z").toEpochMilli())
         assertEquals(listOf("ret-1"), (landed as SnowballDecision.Land).volley.map { it.id })
 
-        // Second throw back (5 coins -> 2 left)
+        // Another throw is also free and keeps the sender's themed look.
         assertTrue(
             throwSnowballBackFromSheetTracker(
                 baseDir = base,
@@ -123,10 +133,9 @@ class FileSnowballStoreTest {
         // The throw back carries this tablet's snowball look, so Tye sees a Seahawks snowball.
         val sent = com.google.gson.Gson().fromJson(File(base, ".time_cards/623/snowballs/ret-2.json").readText(), Snowball::class.java)
         assertEquals(SnowballIconCode.FOOTBALL, SnowballIconCode.decode(sent.icon).style)
-        assertEquals(2, availableSnowballCoins(base, "389"))
+        assertEquals(12, availableSnowballCoins(base, "389"))
 
-        // Third throw back blocked (only 2 coins left, needs 5)
-        assertFalse(
+        assertTrue(
             throwSnowballBackFromSheetTracker(
                 baseDir = base,
                 fromPin = "389",
@@ -138,5 +147,81 @@ class FileSnowballStoreTest {
                 seed = 99L
             )
         )
+        assertEquals(originalProfile, File(meDir, "profile.json").readText())
+        assertEquals(listOf("already-folded.json"), File(meDir, "snowball_charges").list().orEmpty().toList())
+    }
+
+    @Test
+    fun throwingBackWorksWithZeroCoinsOrNoProfile() {
+        for (coins in listOf(null, 0)) {
+            val root = File(base, if (coins == null) "missing-profile" else "zero-coins")
+            catalog(root)
+            val profile = File(root, ".time_cards/389/profile.json")
+            if (coins != null) {
+                profile.parentFile!!.mkdirs()
+                profile.writeText("""{"coins":0}""")
+            }
+            assertTrue(throwSnowballBackFromSheetTracker(
+                root, "389", "Winston", "623", "Tye", snowballId = "free-return"
+            ))
+            assertTrue(File(root, ".time_cards/623/snowballs/free-return.json").isFile)
+            assertFalse(File(root, ".time_cards/389/snowball_charges").exists())
+            if (coins == null) assertFalse(profile.exists())
+            else assertEquals("""{"coins":0}""", profile.readText())
+        }
+    }
+
+    @Test
+    fun aFailedReturnLeavesTheSendersProfileUntouched() {
+        catalog(base, price = 7)
+        val profile = File(base, ".time_cards/389/profile.json")
+        profile.parentFile!!.mkdirs()
+        profile.writeText("""{"coins":12}""")
+        File(base, ".time_cards/623").writeText("not a folder")
+
+        assertFalse(throwSnowballBackFromSheetTracker(
+            base, "389", "Winston", "623", "Tye", snowballId = "failed-return"
+        ))
+        assertEquals("""{"coins":12}""", profile.readText())
+        assertFalse(File(base, ".time_cards/389/snowball_charges").exists())
+    }
+
+    @Test
+    fun aPaidReturnUsesTheListingPriceAndPendingReceiptsForAffordability() {
+        catalog(base, price = 7)
+        val profile = File(base, ".time_cards/389/profile.json")
+        profile.parentFile!!.mkdirs()
+        profile.writeText("""{"coins":12}""")
+        assertTrue(throwSnowballBackFromSheetTracker(
+            base, "389", "Winston", "623", "Tye", snowballId = "paid", expectedPrice = 7
+        ))
+        val charge = com.google.gson.Gson().fromJson(
+            File(base, ".time_cards/389/snowball_charges/paid.json").readText(), SnowballReturnCharge::class.java
+        )
+        assertEquals(7, charge.price)
+        assertEquals(5, availableSnowballCoins(base, "389"))
+        assertEquals("""{"coins":12}""", profile.readText())
+        assertFalse(throwSnowballBackFromSheetTracker(
+            base, "389", "Winston", "623", "Tye", snowballId = "too-expensive", expectedPrice = 7
+        ))
+        assertFalse(File(base, ".time_cards/623/snowballs/too-expensive.json").exists())
+    }
+
+    @Test
+    fun hiddenDeletedUnreadableOrRepricedListingsBlockAnOpenReturnPrompt() {
+        val file = File(base, ".time_cards/shop_catalog.json")
+        val changes = listOf<String?>(
+            """{"items":[{"id":"consumable_snowball","price":0,"inShop":false}]}""",
+            """{"items":[]}""", "not json", null,
+            """{"items":[{"id":"consumable_snowball","price":9,"inShop":true}]}"""
+        )
+        changes.forEachIndexed { index, json ->
+            if (json == null) file.delete() else file.writeText(json)
+            assertFalse(throwSnowballBackFromSheetTracker(
+                base, "389", "Winston", "623", "Tye", snowballId = "blocked-$index", expectedPrice = 0
+            ))
+            assertFalse(File(base, ".time_cards/623/snowballs/blocked-$index.json").exists())
+            assertFalse(File(base, ".time_cards/389/snowball_charges").exists())
+        }
     }
 }
