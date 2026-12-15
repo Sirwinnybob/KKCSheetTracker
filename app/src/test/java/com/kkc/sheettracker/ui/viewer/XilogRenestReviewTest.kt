@@ -1,6 +1,8 @@
 package com.kkc.sheettracker.ui.viewer
 
 import com.kkc.sheettracker.data.mixservice.XilogRenestClient
+import com.kkc.sheettracker.data.mixservice.RenestSheet
+import com.kkc.sheettracker.data.models.PageMetadata
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -13,6 +15,25 @@ import java.util.Base64
 import java.util.zip.DeflaterOutputStream
 
 class XilogRenestReviewTest {
+    @Test fun offersOnlyCompatibleMarkedPagesAndKeepsTheOpenSheetFirst() {
+        val anchor = RenestSheet(3, "R010103N.pgm", listOf(7))
+        fun page(i: Int) = PageMetadata(pageNumber = i, sheetFiles = listOf("R01010${i}N"),
+            sheetDimensions = listOf(48.0, 96.0))
+        val pages = listOf(page(1), page(2), page(3), page(4).copy(doubleSided = true),
+            page(5).copy(hiddenInApp = true), page(6).copy(isPartListContinuation = true),
+            page(7).copy(sheetDimensions = listOf(48.0, 120.0)), page(8).copy(trackingExcluded = true))
+        val pair = page(9).copy(doubleSided = true, sheetFiles = listOf("R010109A", "R010109Z"))
+        val otherRun = pair.copy(pageNumber = 10, sheetFiles = listOf("R020110A", "R020110Z"))
+        val otherMaterial = pair.copy(pageNumber = 11, sheetFiles = listOf("R010211A", "R010211Z"))
+        val mixed = matchingRemakeSheets(anchor, pages + pair + otherRun + otherMaterial, true) { setOf(7) }
+        assertEquals(RenestSheet(9, "R010109Z.pgm", listOf(7)), mixed.last())
+        val first = RenestSheet(9, "R010109A.pgm", listOf(7))
+        assertEquals(listOf(first, anchor), matchingRemakeSheets(first, listOf(pair, page(3)), true) { setOf(7) })
+        val groups = matchingRemakeSheets(anchor, pages, true) { if (it == 2) emptySet() else setOf(7) }
+        assertEquals(listOf(anchor, RenestSheet(1, "R010101N.pgm", listOf(7))), groups)
+        assertEquals(emptyList<RenestSheet>(), matchingRemakeSheets(anchor, pages, false) { setOf(1) })
+    }
+
     @Test fun dismissesPartDetailsOnEveryProposalButKeepsThemOpenForQuestions() = runBlocking {
         MockWebServer().use { server ->
             val revision = "a".repeat(64)

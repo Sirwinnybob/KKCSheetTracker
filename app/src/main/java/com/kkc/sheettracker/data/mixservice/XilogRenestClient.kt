@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -23,6 +24,8 @@ internal data class XilogRenestFace(
     val proposed: XilogTopView,
 )
 
+internal data class RenestSheet(val page: Int, val program: String, val partNumbers: List<Int>)
+
 internal data class XilogRenestProposal(
     val partNumbers: List<Int>,
     val expectedSha256: String,
@@ -33,6 +36,7 @@ internal data class XilogRenestProposal(
     val skinPassAdded: Boolean,
     val finish: XilogRenestFace,
     val first: XilogRenestFace?,
+    val sheets: List<RenestSheet> = emptyList(),
 )
 
 internal sealed interface XilogRenestTurn {
@@ -91,8 +95,27 @@ internal class XilogRenestClient(
         }
     }
 
-    private fun decodeTurn(root: JsonObject, revision: String): XilogRenestTurn {
-        if (root["version"]?.asInt != 2) throw XilogRepairException(
+    suspend fun combine(sheets: List<RenestSheet>, revision: String, mode: String): XilogRenestProposal {
+        require(sheets.size in 2..32 && sheets.first().page == page && sheets.first().program == program &&
+            sheets.sumOf { it.partNumbers.size } in 2..256 && mode in setOf("pack", "pack_y"))
+        val root = post("preview", combinedRequest(sheets, revision, mode))
+        if (root["sheets"] != gson.toJsonTree(sheets) || root.text("mode") != mode) invalidAction()
+        val turn = decodeTurn(root, revision, sheets) as? XilogRenestTurn.Proposal ?: invalidAction()
+        if (turn.value.partNumbers != (1..sheets.sumOf { it.partNumbers.size }).toList()) invalidAction()
+        return turn.value
+    }
+
+    private fun combinedRequest(sheets: List<RenestSheet>, revision: String, mode: String) = JsonObject().apply {
+        addProperty("version", 3)
+        addProperty("expectedSha256", revision)
+        addProperty("unit", unit)
+        addProperty("mode", mode)
+        add("sheets", gson.toJsonTree(sheets))
+    }
+
+    private fun decodeTurn(root: JsonObject, revision: String, sheets: List<RenestSheet> = emptyList()): XilogRenestTurn {
+        if (sheets.isNotEmpty() && root["version"]?.asInt != 3) invalidAction()
+        if (sheets.isEmpty() && root["version"]?.asInt != 2) throw XilogRepairException(
             "This CNC needs a Viewer and Mix Service with re-nest version 2.", true,
         )
         if (root.text("machineId") != machineId || !program.equals(root.text("program"), true) ||
@@ -127,16 +150,26 @@ internal class XilogRenestClient(
             face(it, it.text("program") ?: invalidAction())
         }
         val finish = face(root, root.text("finishProgram") ?: program)
-        if (counterpart != null) {
+        val paired = sheets.firstOrNull { !it.program.endsWith("N.pgm", true) }
+        if (paired != null) {
+            val stem = paired.program.dropLast(5)
+            if (first == null || !first.program.equals(stem + "A.pgm", true) ||
+                (!finish.program.equals(stem + "Z.pgm", true) && !finish.program.equals(stem + "B.pgm", true)) ||
+                (!paired.program.equals(first.program, true) && !paired.program.equals(finish.program, true)) ||
+                (counterpart != null && !counterpart.equals(first.program, true) &&
+                    !counterpart.equals(finish.program, true))) invalidAction()
+        } else if (counterpart != null) {
             if (first == null || setOf(finish.program.lowercase(), first.program.lowercase()) !=
                 setOf(program.lowercase(), counterpart.lowercase())) invalidAction()
         } else if (first != null) invalidAction()
         return XilogRenestTurn.Proposal(XilogRenestProposal(parts, revision, root.digest("proposalSha256"), metadata,
-            mode, corner, root["skinPassAdded"].booleanValue() ?: invalidAction(), finish, first))
+            mode, corner, root["skinPassAdded"].booleanValue() ?: invalidAction(), finish, first, sheets))
     }
 
     suspend fun apply(proposal: XilogRenestProposal, requestId: String): String {
-        val result = post("apply", draftRequest(proposal.partNumbers, proposal.expectedSha256).apply {
+        val request = if (proposal.sheets.isEmpty()) draftRequest(proposal.partNumbers, proposal.expectedSha256)
+            else combinedRequest(proposal.sheets, proposal.expectedSha256, proposal.mode)
+        val result = post("apply", request.apply {
             addProperty("mode", proposal.mode)
             proposal.corner?.let { add("corner", gson.toJsonTree(it)) }
             addProperty("requestId", requestId)
@@ -179,7 +212,8 @@ internal class XilogRenestClient(
             if (!response.isSuccessful) {
                 val detail = result?.text("detail")
                 val message = if (action != "progress" && response.code == 422 && detail == "Invalid remake request.") {
-                    "Hours Tracker needs an update for re-nest version 2."
+                    if (body["version"]?.asInt == 3) "Update Hours Tracker to combine sheets."
+                    else "Hours Tracker needs an update for re-nest version 2."
                 } else {
                     result?.text("error") ?: detail ?: "The remake service is unavailable."
                 }
@@ -196,6 +230,9 @@ internal class XilogRenestClient(
         val json = "application/json".toMediaType()
         val transport = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(105, TimeUnit.SECONDS).callTimeout(110, TimeUnit.SECONDS)
+            // Hours Tracker can close both preview and progress sockets while the operator
+            // answers. Start each POST fresh without replaying an uncertain approval.
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .followRedirects(false).retryOnConnectionFailure(false).build()
         val progressTransport = transport.newBuilder().callTimeout(3, TimeUnit.SECONDS).build()
     }

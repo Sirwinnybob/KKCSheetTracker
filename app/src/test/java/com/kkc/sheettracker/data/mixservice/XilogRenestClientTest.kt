@@ -9,6 +9,60 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class XilogRenestClientTest {
+    @Test fun combinedApprovalKeepsBothInstancesOfTheSamePartNumber() = runBlocking {
+        MockWebServer().use { server ->
+            val sha = "a".repeat(64)
+            val view = """{"panel":{"width":96,"height":48,"unit":"in"},"geometry":[],"warningCount":0}"""
+            val sheets = listOf(RenestSheet(2, "R560202N.pgm", listOf(4)), RenestSheet(3, "R560203N.pgm", listOf(4)))
+            val groups = com.google.gson.Gson().toJson(sheets)
+            server.enqueue(MockResponse().setBody("""
+                {"ok":true,"version":3,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
+                 "proposalSha256":"$sha","metadataRevision":"$sha","mode":"pack","sheets":$groups,
+                 "skinPassAdded":true,"parts":2,"partNumbers":[1,2],"original":$view,"proposed":$view}
+            """.trimIndent()))
+            server.enqueue(MockResponse().setBody("""{"ok":true,"program":"RAAAAAAN.pgm","material":"002 REMAKE - Fir"}"""))
+            val client = XilogRenestClient(server.url("/").toString(), "scm", "736 - Test", "736 - Fir.pdf",
+                2, "R560202N.pgm", "in")
+            val draft = client.combine(sheets, sha, "pack")
+            assertEquals(sheets, draft.sheets)
+            client.apply(draft, "d".repeat(32))
+            repeat(2) {
+                val body = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+                assertEquals(3, body["version"].asInt)
+                assertEquals(JsonParser.parseString(groups), body["sheets"])
+                assertTrue(!body.has("partNumbers"))
+            }
+        }
+    }
+
+    @Test fun mixedRemakeReviewsAndSavesBothFacesFromAnNSheet() = runBlocking {
+        MockWebServer().use { server ->
+            val sha = "a".repeat(64)
+            val view = """{"panel":{"width":96,"height":48,"unit":"in"},"geometry":[],"warningCount":0}"""
+            val sheets = listOf(RenestSheet(2, "R560202N.pgm", listOf(4)), RenestSheet(3, "R560203Z.pgm", listOf(4)))
+            val groups = com.google.gson.Gson().toJson(sheets)
+            server.enqueue(MockResponse().setBody("""
+                {"ok":true,"version":3,"machineId":"scm","program":"R560202N.pgm","expectedSha256":"$sha",
+                 "proposalSha256":"$sha","metadataRevision":"$sha","mode":"pack","sheets":$groups,
+                 "skinPassAdded":true,"parts":2,"partNumbers":[1,2],"original":$view,"proposed":$view,
+                 "finishProgram":"R560203Z.pgm","firstFace":{"program":"R560203A.pgm","original":$view,"proposed":$view}}
+            """.trimIndent()))
+            server.enqueue(MockResponse().setBody("""{"ok":true,"program":"RAAAAAAZ.pgm","programs":["RAAAAAAA.pgm","RAAAAAAZ.pgm"],"material":"002 REMAKE - Fir"}"""))
+            val client = XilogRenestClient(server.url("/").toString(), "scm", "736 - Test", "736 - Fir.pdf",
+                2, "R560202N.pgm", "in")
+            val draft = client.combine(sheets, sha, "pack")
+            assertEquals(sheets, draft.sheets)
+            assertEquals("R560203A.pgm", draft.first?.program)
+            assertTrue(client.apply(draft, "d".repeat(32)).endsWith("RAAAAAAA.pgm / RAAAAAAZ.pgm"))
+            repeat(2) {
+                val body = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+                assertEquals(3, body["version"].asInt)
+                assertEquals(JsonParser.parseString(groups), body["sheets"])
+                assertTrue(!body.has("partNumbers"))
+            }
+        }
+    }
+
     @Test fun savesTheReviewedSelectionUsingTheReadyJobsSheetIdentity() = runBlocking {
         MockWebServer().use { server ->
             val sha = "a".repeat(64)
@@ -39,6 +93,8 @@ class XilogRenestClientTest {
             assertEquals("002 REMAKE - 19mm · RAAAAAAN.pgm", client.apply(draft, "d".repeat(32)))
             val apply = server.takeRequest()
             assertEquals("apply", apply.requestUrl?.pathSegments?.last())
+            assertEquals("Approval must use a fresh connection", 0, apply.sequenceNumber)
+            assertEquals(2, server.requestCount)
             val approved = JsonParser.parseString(apply.body.readUtf8()).asJsonObject
             assertEquals(listOf(4, 7), approved["partNumbers"].asJsonArray.map { it.asInt })
             assertEquals(metadataSha, approved["metadataRevision"].asString)
@@ -74,6 +130,7 @@ class XilogRenestClientTest {
             assertEquals(listOf(4), approved["partNumbers"].asJsonArray.map { it.asInt })
             assertEquals(listOf(6.0, 12.0), approved["corner"].asJsonArray.map { it.asDouble })
         }
+    }
 
     @Test fun answersTheAssistantsQuestionForTheSameMarkedParts() = runBlocking {
         MockWebServer().use { server ->
@@ -90,7 +147,10 @@ class XilogRenestClientTest {
             assertEquals(XilogRenestTurn.Question(question), client.preview(listOf(2, 5), sha))
             server.takeRequest()
             client.preview(listOf(2, 5), sha, listOf(listOf(question, "In place")))
-            val next = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+            val reply = server.takeRequest()
+            assertEquals("A reply must not reuse the previous turn's connection", 0, reply.sequenceNumber)
+            assertEquals(2, server.requestCount)
+            val next = JsonParser.parseString(reply.body.readUtf8()).asJsonObject
             assertEquals(listOf(2, 5), next["partNumbers"].asJsonArray.map { it.asInt })
             assertEquals(listOf(question, "In place"), next["replies"].asJsonArray.single().asJsonArray.map { it.asString })
             assertEquals(DEFAULT_RENEST_INSTRUCTION, next["instruction"].asString)
@@ -110,7 +170,6 @@ class XilogRenestClientTest {
             val body = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
             assertEquals("Keep them where they were", body["instruction"].asString)
         }
-    }
     }
 
     @Test fun displaysTheVerifiersRefusalVerbatim() = runBlocking {

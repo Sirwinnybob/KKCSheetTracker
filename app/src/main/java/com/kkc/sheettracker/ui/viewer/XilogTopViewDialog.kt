@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.viewer
 
+import com.kkc.sheettracker.data.mixservice.RenestSheet
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -111,6 +113,8 @@ internal fun XilogPreviewPane(
     onDismiss: (() -> Unit)? = null,
     selectedProgram: String? = null,
     queuedBadParts: List<Int>? = null,
+    remakeSheets: List<RenestSheet>? = emptyList(),
+    remakePages: List<com.kkc.sheettracker.data.models.PageMetadata> = emptyList(),
     onRenestStarted: () -> Unit = {},
     onRenestProposal: () -> Unit = {},
     renestPanel: XilogRenestPanelState? = null,
@@ -218,7 +222,9 @@ internal fun XilogPreviewPane(
         else xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
     }
     val canvasHaze = remember { HazeState() }
-    fun requestRenest(numbers: List<Int>, runImmediately: Boolean = true) {
+    var combining by remember(target, program, sheet?.page) { mutableStateOf(false) }
+    fun requestRenest(numbers: List<Int>, runImmediately: Boolean = true,
+                      groups: List<RenestSheet> = emptyList(), mode: String = "pack") {
         val revision = baseView?.sourceSha256
         val message = when {
             sheet?.hasCncPlacement != true -> "This sheet needs Cabinet Vision CNC part placement data."
@@ -233,15 +239,28 @@ internal fun XilogPreviewPane(
         }
         if (message == null && renest != null && revision != null) {
             renestPanel?.show(renest)
-            renest.preview(numbers, revision, runImmediately)
+            if (groups.isEmpty()) renest.preview(numbers, revision, runImmediately)
+            else renest.combine(groups, revision, mode)
         } else {
             renestPanel?.show(message = message)
         }
     }
-    LaunchedEffect(queuedBadParts, base, serverResult, canRenest) {
-        if (queuedBadParts != null && (base != null && serverResult != null || !canRenest)) {
+    val available = remakeSheets.orEmpty().takeIf {
+        it.size > 1 && it.first().page == sheet?.page && it.first().program == program && it.first().partNumbers == sheet.badParts
+    }.orEmpty()
+    if (combining && available.isNotEmpty()) {
+        CombineBadPartsDialog(available, remakePages, onDismiss = { combining = false }, onThisSheet = {
+            combining = false
+            requestRenest(available.first().partNumbers)
+        }) { groups, mode ->
+            combining = false
+            requestRenest(groups.first().partNumbers, groups = groups, mode = mode)
+        }
+    }
+    LaunchedEffect(queuedBadParts, base, serverResult, canRenest, remakeSheets) {
+        if (queuedBadParts != null && remakeSheets != null && (base != null && serverResult != null || !canRenest)) {
             onRenestStarted()
-            requestRenest(queuedBadParts)
+            if (available.isNotEmpty()) combining = true else requestRenest(queuedBadParts)
         }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
@@ -279,6 +298,9 @@ internal fun XilogPreviewPane(
             if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && renest?.proposal == null &&
                 renest?.busy != true && renest?.question == null) {
                 RenestBadPartsButton(canvasHaze, onClick = { requestRenest(sheet.badParts) })
+                if (available.isNotEmpty()) {
+                    FilterChip(selected = false, onClick = { combining = true }, label = { Text("Combine sheets") })
+                }
             }
             if (renestPanel != null && sheet?.hasCncPlacement == true && renest?.started != true) {
                 FilterChip(selected = false, enabled = baseView != null, onClick = {

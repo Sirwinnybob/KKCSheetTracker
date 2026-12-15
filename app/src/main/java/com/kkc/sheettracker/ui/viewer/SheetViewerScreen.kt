@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.viewer
 
+import com.kkc.sheettracker.data.mixservice.RenestSheet
+
 import com.kkc.sheettracker.ui.effects.ThemeEffectsEvents
 import com.kkc.sheettracker.ui.components.AppContentScaffold
 import com.kkc.sheettracker.ui.components.appNavBottomPadding
@@ -971,6 +973,25 @@ fun SheetViewerScreen(
     var queuedBadParts by remember(pdfFilename, currentPage, jobFolderName) { mutableStateOf<List<Int>?>(null) }
     val markedForRemake = if (pdfMarkupReadOnly) emptyList() else badParts.sorted()
     val showCodePreview = shouldShowCncCodePreview(openCodeByDefault, canShowCodePreview, codePreviewOverride)
+    val remakeSheets by produceState<List<RenestSheet>?>(null, jobFolderName, pdfFilename, currentPage,
+        currentMaterial, markedForRemake, previewProgram, showCodePreview, progressVersion, appProgressVersion) {
+        value = null
+        val material = currentMaterial
+        val current = previewProgram
+        if (!showCodePreview || markedForRemake.isEmpty() || fileFingerprint.isBlank() || material == null ||
+            current == null || currentPageMetadata?.pageNumber != currentPage) {
+            value = emptyList()
+            return@produceState
+        }
+        val anchor = RenestSheet(currentPage, current, markedForRemake)
+        value = withContext(Dispatchers.IO) {
+            matchingRemakeSheets(anchor, material.metadata?.pages.orEmpty(), material.metadata?.source == "s2m") { page ->
+                val marks = progressStore.getBadParts(jobFolderName, pdfFilename, page, fileFingerprint, includeDraft = true)
+                if (marks.isEmpty() || progressStore.getSheetStatus(jobFolderName, pdfFilename, page, fileFingerprint) == SheetStatus.RE_NESTED)
+                    emptySet() else marks
+            }
+        }
+    }
     val renestPanel = remember(codePreviewTarget, previewProgram, pdfFilename, currentPage, showCodePreview) {
         XilogRenestPanelState()
     }
@@ -2024,6 +2045,8 @@ fun SheetViewerScreen(
                                             selectPreviewPart(it, "code_preview")
                                         },
                                         selectedProgram = previewProgram,
+                                        remakeSheets = remakeSheets,
+                                        remakePages = currentMaterial?.metadata?.pages.orEmpty(),
                                         queuedBadParts = queuedBadParts,
                                         onRenestStarted = { queuedBadParts = null },
                                         onRenestProposal = {

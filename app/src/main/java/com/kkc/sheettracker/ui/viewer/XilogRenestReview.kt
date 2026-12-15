@@ -1,5 +1,7 @@
 package com.kkc.sheettracker.ui.viewer
 
+import com.kkc.sheettracker.data.mixservice.RenestSheet
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -166,6 +168,31 @@ internal class XilogRenestReview(
     val canSend get() = started && !busy && savedTo == null && !atLimit
     val lastFailed get() = log.lastOrNull() is RenestChatEntry.Failure
 
+    var combined by mutableStateOf(false)
+        private set
+
+    fun combine(sheets: List<RenestSheet>, revision: String, mode: String) {
+        if (busy) return
+        reset()
+        combined = true
+        this.revision = revision
+        log = listOf(RenestChatEntry.User(sheets.joinToString("\n") {
+            "Sheet ${it.page} · ${it.program} · " + it.partNumbers.joinToString { n -> "#$n" }
+        }))
+        run {
+            steps = listOf("Checking ${sheets.size} sheets and packing the marked parts…")
+            val next = client.combine(sheets, revision, mode)
+            onProposal()
+            proposal = next
+            proposed = true
+            firstFace = false
+            requestId = UUID.randomUUID().toString().replace("-", "")
+            val advice = if (next.first == null) "Review the remake before saving."
+                else "Review both faces. Original shows ${next.first.program} and ${next.finish.program}."
+            log = log + RenestChatEntry.Assistant("Packed ${next.partNumbers.size} parts from ${sheets.size} sheets. $advice")
+        }
+    }
+
     fun preview(parts: List<Int>, revision: String, runImmediately: Boolean = true) {
         if (busy) return
         this.parts = parts
@@ -275,6 +302,7 @@ internal class XilogRenestReview(
     }
 
     private fun reset() {
+        combined = false
         proposal = null
         question = null
         information = null
@@ -448,7 +476,7 @@ internal fun XilogRenestPartsPane(
                             }
                         } else {
                             AssistantConversation(review, Modifier.fillMaxWidth().weight(1f))
-                            AssistantComposer(review)
+                            if (!review.combined) AssistantComposer(review)
                         }
                     }
                 }
@@ -624,6 +652,8 @@ private fun ProposalCard(review: XilogRenestReview, proposal: XilogRenestProposa
     val scheme = MaterialTheme.colorScheme
     val canSave = !review.busy && review.proposed && review.question == null
     val count = proposal.partNumbers.size
+    val reference = proposal.sheets.firstOrNull { !it.program.endsWith("N.pgm", true) }
+        ?: proposal.sheets.firstOrNull()
     val layout = proposal.layoutLabel()
     DashboardSurfaceCard(shape = AssistantCardShape, contentPadding = PaddingValues(16.dp)) {
         DashboardSectionHeader(
@@ -642,7 +672,7 @@ private fun ProposalCard(review: XilogRenestReview, proposal: XilogRenestProposa
         ) {
             KKCSlidingPillRow(
                 options = listOf(
-                    KKCPillOption("Original", !review.proposed, { review.proposed = false }, enabled = !review.busy),
+                    KKCPillOption(if (reference != null) "Sheet ${reference.page}" else "Original", !review.proposed, { review.proposed = false }, enabled = !review.busy),
                     KKCPillOption("Remake", review.proposed, { review.proposed = true }, enabled = !review.busy),
                 ),
                 modifier = Modifier.weight(1f),
