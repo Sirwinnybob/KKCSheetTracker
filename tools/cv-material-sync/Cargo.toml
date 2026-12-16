@@ -15,3 +15,10 @@ tempfile = "3"
 zip = { version = "8.6", default-features = false }
 zune-core = "0.5.1"
 zune-jpegxl = "0.5.2"
+
+# Keep debug builds small: line numbers only for this crate, no debug info for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
