@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kkc.sheettracker.data.snowball.SnowShakeDetector
@@ -91,6 +93,9 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * The receiving end of a snowball, drawn the same way in Hours Tracker and KKCSheetTracker (kept in
@@ -146,8 +151,10 @@ private const val LABEL_IN_MS = 300L
 private const val SLIDE_OFF_MS = 700L
 private const val MELT_MS = 1200L
 private const val QUICK_MS = 250L
+/** How far the snow slides down when it is wiped off. */
+internal const val SLIDE_DISTANCE_DP = 380f
 /** How long a moving splat pattern (code rain, scanlines, drips) keeps moving after impact. */
-private const val LIVE_PATTERN_MS = 6000L
+internal const val LIVE_PATTERN_MS = 6000L
 private const val RETURN_PROMPT_HOLD_MS = 8500L
 private const val RETURN_RESULT_HOLD_MS = 1800L
 
@@ -217,6 +224,24 @@ private fun SnowballOverlay(
     val wipes = remember { mutableStateListOf<List<Offset>>() }
     val liveWipe = remember { mutableStateListOf<Offset>() }
 
+    // Lighter drawing for low-end devices (SnowballBake.kt): the flying ball and the landed snow
+    // are drawn once into pictures off the main thread during the flight. Until they are ready
+    // (or if making them fails) everything is drawn live, as before.
+    var overlaySize by remember { mutableStateOf(IntSize.Zero) }
+    var ballSprite by remember(hit.key) { mutableStateOf<BallSprite?>(null) }
+    var baked by remember(hit.key) { mutableStateOf<BakedSnow?>(null) }
+    LaunchedEffect(hit.key, overlaySize) {
+        val w = overlaySize.width
+        val h = overlaySize.height
+        if (w <= 0 || h <= 0) return@LaunchedEffect
+        val shapes = splatsFor(hit, Size(w.toFloat(), h.toFloat()), density)
+        val look = hit.lookAt(0)
+        if (!reduceMotion && ballSprite == null) {
+            ballSprite = offMainOrNull { ballSpriteFor(skins[0], look, density) }
+        }
+        baked = offMainOrNull { bakeSnow(hit.key, shapes, skins, w, h, density) }
+    }
+
     fun leave(byMelting: Boolean) {
         if (phase == Phase.Leaving || phase == Phase.Gone) return
         melted = byMelting
@@ -279,6 +304,7 @@ private fun SnowballOverlay(
     Box(
         Modifier
             .fillMaxSize()
+            .onSizeChanged { overlaySize = it }
             .semantics {
                 contentDescription = "${hit.whoGotYou} Wipe or shake it off."
                 liveRegion = LiveRegionMode.Polite
@@ -332,7 +358,7 @@ private fun SnowballOverlay(
         if (!landed) {
             Canvas(Modifier.fillMaxSize()) {
                 val shape = splatsFor(hit, size, density).first()
-                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density, flight, skins[0], hit.lookAt(0))
+                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density, flight, skins[0], hit.lookAt(0), ballSprite)
             }
         }
         if (landed) {
@@ -340,7 +366,7 @@ private fun SnowballOverlay(
             val spray = if (reduceMotion) 1f else sinceImpact / SPRAY_MS.toFloat()
             val fadeIn = if (reduceMotion) (sinceImpact / QUICK_MS.toFloat()).coerceIn(0f, 1f) else 1f
             val alpha = fadeIn * (1f - leaveT)
-            val slidePx = if (phase == Phase.Leaving && !melted && !reduceMotion) ease(leaveT) * 380f * density else 0f
+            val slidePx = if (phase == Phase.Leaving && !melted && !reduceMotion) ease(leaveT) * SLIDE_DISTANCE_DP * density else 0f
             Box(
                 Modifier
                     .fillMaxSize()
@@ -353,10 +379,19 @@ private fun SnowballOverlay(
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
+                        // Once the snow has grown and its spray has landed, draw it from the pictures.
+                        val ready = baked?.takeIf {
+                            it.width == size.width.toInt() && it.height == size.height.toInt() &&
+                                (reduceMotion || sinceImpact >= SPRAY_MS)
+                        }
                         onDrawBehind {
                             drawFrostVeil(skins[0], ease(sinceImpact / 200f), slidePx, density)
-                            shapes.forEachIndexed { i, s ->
-                                drawSplat(skins.getOrElse(i) { skins[0] }, s, paths[i], grow, easeOut(spray), slidePx, sinceImpact, density)
+                            if (ready != null) {
+                                drawBakedSnow(ready, shapes, skins, slidePx, sinceImpact, density)
+                            } else {
+                                shapes.forEachIndexed { i, s ->
+                                    drawSplat(skins.getOrElse(i) { skins[0] }, s, paths[i], grow, easeOut(spray), slidePx, sinceImpact, density)
+                                }
                             }
                             // Finger wipes clear the snow.
                             (wipes + listOf(liveWipe.toList())).forEach { pts ->
@@ -516,6 +551,16 @@ private fun SnowballReturnBar(
     }
 }
 
+/** Runs [block] off the main thread; null if it fails (out of memory, say), so the caller draws live. */
+private suspend fun <T> offMainOrNull(block: () -> T): T? =
+    try {
+        withContext(Dispatchers.Default) { block() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        null
+    }
+
 // ------------------------------------------------------------------ shapes (cached per hit and size)
 
 private val shapeCache = HashMap<String, List<SnowSplatShape>>()
@@ -551,13 +596,13 @@ private fun trackerFor(key: String, w: Int, h: Int, density: Float): SnowWipeTra
 internal val Night = Color(0xFF0B1620)
 
 /** The approach: [u] goes 0..1 over the 2.2 s before impact. */
-private fun DrawScope.drawIncoming(s: SnowSplatShape, u: Float, density: Float, flight: SnowFlight, skin: SnowSkin, look: SnowballIconCode) {
+private fun DrawScope.drawIncoming(s: SnowSplatShape, u: Float, density: Float, flight: SnowFlight, skin: SnowSkin, look: SnowballIconCode, sprite: BallSprite?) {
     val cx = s.cx * density
     val cy = s.cy * density
     when (flight) {
-        SnowFlight.FASTBALL -> drawFastball(cx, cy, u, density, skin, look)
-        SnowFlight.CURVEBALL -> drawCurveball(cx, cy, u, density, skin, look)
-        SnowFlight.FROST_COMET -> drawFrostComet(cx, cy, u, density, skin, look)
+        SnowFlight.FASTBALL -> drawFastball(cx, cy, u, density, skin, look, sprite)
+        SnowFlight.CURVEBALL -> drawCurveball(cx, cy, u, density, skin, look, sprite)
+        SnowFlight.FROST_COMET -> drawFrostComet(cx, cy, u, density, skin, look, sprite)
     }
 }
 
@@ -576,13 +621,18 @@ private object BigBall {
 }
 
 internal fun DrawScope.drawBigSnowball(c: Offset, r: Float, rotDeg: Float) {
+    softDot(Night, 0.35f, r * 1.08f, c + Offset(r * 0.06f, r * 0.10f))
+    drawBigSnowballBody(c, r, rotDeg)
+}
+
+/** The classic ball without its drop shadow (the ball picture in SnowballBake.kt is made from this). */
+internal fun DrawScope.drawBigSnowballBody(c: Offset, r: Float, rotDeg: Float) {
     val rot = rotDeg / 180f * PI.toFloat()
     val path = Path()
     path.addOval(Rect(c, r * 0.93f))
     BigBall.rim.forEach { (a, d, rr) ->
         path.addOval(Rect(c + Offset(cos(a + rot) * d * r, sin(a + rot) * d * r), r * rr))
     }
-    softDot(Night, 0.35f, r * 1.08f, c + Offset(r * 0.06f, r * 0.10f))
     drawPath(
         path,
         Brush.radialGradient(

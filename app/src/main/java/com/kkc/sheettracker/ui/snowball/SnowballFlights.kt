@@ -52,7 +52,11 @@ private fun DrawScope.backdrop(cx: Float, cy: Float, u: Float, density: Float, d
 private fun radius(k: Float, density: Float) = (10f + 330f * k) * density
 
 // 1. Spinning fastball: a hard, fast spin, speed lines, and chunks of snow flung off the rim.
-internal fun DrawScope.drawFastball(cx: Float, cy: Float, u: Float, density: Float, skin: SnowSkin = SnowSkins.Classic, look: SnowballIconCode = SnowballIconCode.Classic) {
+internal fun DrawScope.drawFastball(
+    cx: Float, cy: Float, u: Float, density: Float,
+    skin: SnowSkin = SnowSkins.Classic, look: SnowballIconCode = SnowballIconCode.Classic,
+    sprite: BallSprite? = null
+) {
     backdrop(cx, cy, u, density)
     val kOf = { uu: Float -> uu.coerceIn(0f, 1f).pow(2.6f) }
     val rotOf = { uu: Float -> 1500f * kOf(uu) + 540f * uu }
@@ -83,7 +87,7 @@ internal fun DrawScope.drawFastball(cx: Float, cy: Float, u: Float, density: Flo
         drawCircle(Brush.radialGradient(0f to skin.snow.copy(alpha = 0.30f / g), 0.8f to skin.shade.copy(alpha = 0.22f / g), 1f to Color.Transparent, center = cg, radius = rg), rg, cg)
     }
     flungChunks(cx, cy, u, density, kOf, rotOf, count = 26, life = 0.22f, skin = skin)
-    drawSkinBall(skin, look, c, r, rotOf(u))
+    drawSkinBall(skin, look, c, r, rotOf(u), sprite)
 }
 
 /** Snow chunks that leave the rim along the spin and fade; positions are worked out from their birth, so every frame agrees. */
@@ -110,7 +114,11 @@ private fun DrawScope.flungChunks(
 }
 
 // 3. Curveball: spirals in around the target, leaving a curling, glittering trail.
-internal fun DrawScope.drawCurveball(cx: Float, cy: Float, u: Float, density: Float, skin: SnowSkin = SnowSkins.Classic, look: SnowballIconCode = SnowballIconCode.Classic) {
+internal fun DrawScope.drawCurveball(
+    cx: Float, cy: Float, u: Float, density: Float,
+    skin: SnowSkin = SnowSkins.Classic, look: SnowballIconCode = SnowballIconCode.Classic,
+    sprite: BallSprite? = null
+) {
     backdrop(cx, cy, u, density)
     val kOf = { uu: Float -> uu.coerceIn(0f, 1f).pow(2.3f) }
     val posOf = { uu: Float ->
@@ -146,11 +154,15 @@ internal fun DrawScope.drawCurveball(cx: Float, cy: Float, u: Float, density: Fl
         skinTwinkle(skin, p, sz, 0.9f * tw * (1f - (u - at) / 0.45f))
     }
     val k = kOf(u)
-    drawSkinBall(skin, look, posOf(u), radius(k, density), 900f * u)
+    drawSkinBall(skin, look, posOf(u), radius(k, density), 900f * u, sprite)
 }
 
 // 4. Frost comet: an icy glow and a long frosty tail; it stretches with speed just before it hits.
-internal fun DrawScope.drawFrostComet(cx: Float, cy: Float, u: Float, density: Float, skin: SnowSkin = SnowSkins.Classic, look: SnowballIconCode = SnowballIconCode.Classic) {
+internal fun DrawScope.drawFrostComet(
+    cx: Float, cy: Float, u: Float, density: Float,
+    skin: SnowSkin = SnowSkins.Classic, look: SnowballIconCode = SnowballIconCode.Classic,
+    sprite: BallSprite? = null
+) {
     backdrop(cx, cy, u, density, dim = 0.36f)
     val kOf = { uu: Float -> uu.coerceIn(0f, 1f).pow(2.6f) }
     val posOf = { kk: Float -> Offset(cx - size.width * 0.55f * (1f - kk), cy - (cy + 140f * density) * (1f - kk).pow(1.3f)) }
@@ -183,6 +195,6 @@ internal fun DrawScope.drawFrostComet(cx: Float, cy: Float, u: Float, density: F
     val ang = atan2(c.y - prev.y, c.x - prev.x) * 180f / PI.toFloat()
     val stretch = 0.22f * ((u - 0.7f) / 0.3f).coerceIn(0f, 1f)
     withTransform({ rotate(ang, c); scale(1f + stretch, 1f - stretch * 0.5f, c) }) {
-        drawSkinBall(skin, look, c, r, 600f * u - ang)
+        drawSkinBall(skin, look, c, r, 600f * u - ang, sprite)
     }
 }
