@@ -67,9 +67,7 @@ import com.kkc.sheettracker.ui.viewer.loadCncSidecarBitmap
 import com.kkc.sheettracker.ui.viewer.loadCncSidecarDiagram
 import com.kkc.sheettracker.data.models.PageMetadata
 import com.kkc.sheettracker.ui.viewer.rememberReferenceViewerData
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -436,14 +434,12 @@ fun ReferenceModalHost(
             val shape = RoundedCornerShape(15.dp)
             val frosted = LocalKKCThemeTokens.current.frosted
             val panelModifier = if (hazeState != null && !LocalLowEndMode.current.blurDisabled) {
-                Modifier.hazeEffect(
+                Modifier.frostedBlur(
                     state = hazeState,
-                    style = HazeDefaults.style(
-                        backgroundColor = MaterialTheme.colorScheme.surface.copy(
-                            alpha = frosted.backgroundAlpha.coerceIn(0.72f, 0.95f)
-                        ),
-                        blurRadius = frosted.blurDp.coerceAtLeast(1f).dp
-                    )
+                    backgroundColor = MaterialTheme.colorScheme.surface.copy(
+                        alpha = frosted.backgroundAlpha.coerceIn(0.72f, 0.95f)
+                    ),
+                    blurRadius = frosted.blurDp.coerceAtLeast(1f).dp
                 )
             } else {
                 Modifier.background(MaterialTheme.colorScheme.surface)

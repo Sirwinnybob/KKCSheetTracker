@@ -27,18 +27,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import coil.ImageLoader
-import coil.compose.AsyncImage
-import coil.decode.SvgDecoder
-import coil.request.ImageRequest
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import coil3.svg.SvgDecoder
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.kkc.sheettracker.ui.theme.KKCThemeGlassTokens
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import com.kkc.sheettracker.ui.theme.CLEAN_GLASS_THEME_IDS
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurDefaults
 import dev.chrisbanes.haze.hazeSource
 import java.io.File
 
@@ -139,16 +138,14 @@ fun Modifier.kkcGlass(shape: Shape): Modifier {
     val dark = LocalKKCIsDarkTheme.current
     val tokens = glass.tokens
     val cleanGlass = LocalKKCThemeTokens.current.id in CLEAN_GLASS_THEME_IDS
-    val style = remember(surface, tokens, cleanGlass) {
-        HazeDefaults.style(
-            backgroundColor = surface,
-            tint = HazeTint(surface.copy(alpha = tokens.tintAlpha)),
-            blurRadius = tokens.blurDp.dp,
-            // Haze's noise RenderEffect produces an inset inside Oregon Rain and Silent Night tiles on the SM-X800.
-            noiseFactor = if (cleanGlass) 0f else HazeDefaults.noiseFactor
-        )
-    }
-    val frosted = hazeEffect(state = glass.haze, style = style)
+    val frosted = frostedBlur(
+        state = glass.haze,
+        backgroundColor = surface,
+        tint = surface.copy(alpha = tokens.tintAlpha),
+        blurRadius = tokens.blurDp.dp,
+        // Noise adds an inset to Oregon Rain and Silent Night tiles on the SM-X800.
+        noiseFactor = if (cleanGlass) 0f else HazeBlurDefaults.noiseFactor
+    )
     return if (tokens.sheen) frosted.kkcGlassSheen(shape, dark) else frosted
 }
 

@@ -14,11 +14,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.ImageLoader
-import coil.compose.AsyncImage
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
-import coil.request.ImageRequest
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import coil3.gif.GifDecoder
+import coil3.gif.AnimatedImageDecoder
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.kkc.sheettracker.data.TimecardBgConfig
 import com.kkc.sheettracker.data.TimecardBgType
 import com.kkc.sheettracker.ui.components.LocalLowEndMode
@@ -49,7 +50,7 @@ fun TimeclockBackground(
             val imageLoader = remember(context) {
                 ImageLoader.Builder(context)
                     .components {
-                        if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory())
+                        if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory())
                         else add(GifDecoder.Factory())
                     }
                     .build()

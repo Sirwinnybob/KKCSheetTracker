@@ -37,9 +37,8 @@ import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import com.kkc.sheettracker.ui.theme.hueOf
 import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
 import com.kkc.sheettracker.ui.theme.kkcFrostedContentColor
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import com.kkc.sheettracker.ui.components.frostedBlur
 import kotlin.math.roundToInt
 
 internal fun sheetPartInfoText(part: Part): String = buildString {
@@ -135,10 +134,11 @@ internal fun SheetPartInfoPopup(
     val shape = MaterialTheme.shapes.medium
     val scrollState = key(part.number) { rememberScrollState() }
     val glass = if (!lowEnd.blurDisabled) {
-        Modifier.hazeEffect(hazeState, style = HazeDefaults.style(
+        Modifier.frostedBlur(
+            state = hazeState,
             backgroundColor = baseColor.copy(alpha = frosted.backgroundAlpha.coerceIn(0.5f, 0.95f)),
             blurRadius = frosted.blurDp.coerceAtLeast(1f).dp
-        ))
+        )
     } else Modifier.background(baseColor)
     Row(
         modifier = Modifier

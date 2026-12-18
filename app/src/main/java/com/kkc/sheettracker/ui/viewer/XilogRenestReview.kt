@@ -100,9 +100,8 @@ import com.kkc.sheettracker.ui.theme.KKCSpacing
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import com.kkc.sheettracker.ui.components.frostedBlur
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -822,10 +821,11 @@ internal fun RenestBadPartsButton(haze: HazeState, onClick: () -> Unit, modifier
     val lowEnd = LocalLowEndMode.current
     val frosted = LocalKKCThemeTokens.current.frosted
     val background = if (lowEnd.blurDisabled) Modifier.background(red) else {
-        Modifier.hazeEffect(haze, style = HazeDefaults.style(
+        Modifier.frostedBlur(
+            state = haze,
             backgroundColor = red,
             blurRadius = frosted.blurDp.coerceAtLeast(1f).dp
-        )).background(red.copy(alpha = 0.94f))
+        ).background(red.copy(alpha = 0.94f))
     }
     Row(
         modifier.height(36.dp).clip(shape).then(background)

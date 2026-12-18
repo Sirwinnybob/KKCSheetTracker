@@ -62,9 +62,7 @@ import androidx.compose.ui.zIndex
 import com.kkc.sheettracker.ui.components.LocalLowEndMode
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
 import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -417,14 +415,12 @@ private fun FullscreenCalculator(
     val frostedTokens = LocalKKCThemeTokens.current.frosted
     val lowEndMode = LocalLowEndMode.current
     val panelModifier = if (hazeState != null && !lowEndMode.blurDisabled) {
-        Modifier.hazeEffect(
+        Modifier.frostedBlur(
             state = hazeState,
-            style = HazeDefaults.style(
-                backgroundColor = kkcFrostedBaseColor().copy(
-                    alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)
-                ),
-                blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-            )
+            backgroundColor = kkcFrostedBaseColor().copy(
+                alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)
+            ),
+            blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
         )
     } else {
         Modifier.background(kkcFrostedBaseColor())
@@ -508,14 +504,12 @@ private fun ResizableModalCalculator(
         val frostedTokens = LocalKKCThemeTokens.current.frosted
         val lowEndMode = LocalLowEndMode.current
         val panelModifier = if (hazeState != null && !lowEndMode.blurDisabled) {
-            Modifier.hazeEffect(
+            Modifier.frostedBlur(
                 state = hazeState,
-                style = HazeDefaults.style(
-                    backgroundColor = kkcFrostedBaseColor().copy(
-                        alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)
-                    ),
-                    blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                )
+                backgroundColor = kkcFrostedBaseColor().copy(
+                    alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)
+                ),
+                blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
             )
         } else {
             Modifier.background(kkcFrostedBaseColor())

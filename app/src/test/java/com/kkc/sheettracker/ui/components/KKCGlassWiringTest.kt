@@ -35,8 +35,12 @@ class KKCGlassWiringTest {
     fun shopGlassThemesKeepBackdropBlurWithoutNoiseOrAnInnerShadow() {
         val glass = source("ui/components/KKCGlass.kt")
         assertTrue(glass.contains("LocalKKCThemeTokens.current.id in CLEAN_GLASS_THEME_IDS"))
-        assertTrue(glass.contains("noiseFactor = if (cleanGlass) 0f else HazeDefaults.noiseFactor"))
+        assertTrue(glass.contains("noiseFactor = if (cleanGlass) 0f else HazeBlurDefaults.noiseFactor"))
         assertTrue(glass.contains("blurRadius = tokens.blurDp.dp"))
+        val blur = source("ui/components/FrostedBlur.kt")
+        assertTrue(blur.contains("hazeBlur(HazeInput.Sources(state), style)"))
+        assertTrue(blur.contains("noiseFactor(noiseFactor)"))
+        assertTrue(blur.contains("HazeColorEffect.tint(tint)"))
         val statusCard = source("ui/components/StatusBorderedCard.kt")
         assertTrue(statusCard.contains("val overRainGlass = containerColor.alpha < 1f"))
         assertTrue(statusCard.contains("LocalKKCThemeTokens.current.id in CLEAN_GLASS_THEME_IDS && activeKKCGlass() != null"))

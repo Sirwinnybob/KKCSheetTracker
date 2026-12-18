@@ -62,9 +62,7 @@ import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
 import com.kkc.sheettracker.ui.theme.readableDarkPrimary
 import com.kkc.sheettracker.ui.viewer.NavigatorRowModel
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
@@ -652,12 +650,10 @@ internal fun PdfLabelScrollbar(
                 carouselSurfaceColor.copy(alpha = frostedAlpha)
             }
             val chipHazeModifier = if (safeHazeState != null && hazeAvailable) {
-                Modifier.hazeEffect(
-                    safeHazeState,
-                    style = HazeDefaults.style(
-                        backgroundColor = carouselSurfaceColor.copy(alpha = frostedAlpha),
-                        blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                    )
+                Modifier.frostedBlur(
+                    state = safeHazeState,
+                    backgroundColor = carouselSurfaceColor.copy(alpha = frostedAlpha),
+                    blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
                 )
             } else {
                 Modifier
@@ -794,12 +790,10 @@ private fun ScrollLabelHeadline(
             .clip(pillShape)
             .then(
                 if (hazeAvailable) {
-                    Modifier.hazeEffect(
-                        hazeState,
-                        style = HazeDefaults.style(
-                            backgroundColor = surfaceColor.copy(alpha = frostedAlpha),
-                            blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                        )
+                    Modifier.frostedBlur(
+                        state = hazeState,
+                        backgroundColor = surfaceColor.copy(alpha = frostedAlpha),
+                        blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
                     )
                 } else {
                     // Fully opaque, not a semi-transparent copy — combining shadow() with a

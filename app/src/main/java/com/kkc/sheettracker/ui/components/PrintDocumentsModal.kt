@@ -520,7 +520,7 @@ fun FilePreviewThumbnail(
             }
         }
     } else {
-        coil.compose.SubcomposeAsyncImage(
+        coil3.compose.SubcomposeAsyncImage(
             model = file,
             contentDescription = "Image Preview",
             modifier = modifier,

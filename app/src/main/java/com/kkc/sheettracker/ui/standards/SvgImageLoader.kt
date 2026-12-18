@@ -3,8 +3,8 @@ package com.kkc.sheettracker.ui.standards
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import coil.ImageLoader
-import coil.decode.SvgDecoder
+import coil3.ImageLoader
+import coil3.svg.SvgDecoder
 
 /**
  * Molding profile art ships as .svg. Coil's default ImageLoader has no SVG decoder registered

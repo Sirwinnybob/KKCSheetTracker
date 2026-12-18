@@ -115,9 +115,7 @@ import com.kkc.sheettracker.ui.theme.boldGradientBrush
 import com.kkc.sheettracker.ui.theme.contentColorFor
 import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
 import com.kkc.sheettracker.ui.theme.kkcFrostedContentColor
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 
 /** Height of one destination slot in the rail. Fixed, so icons never move. */
 private val RailSlotHeight = 62.dp
@@ -292,18 +290,14 @@ private fun Modifier.railGlass(hazeState: HazeState?, shape: Shape): Modifier {
     val lowEnd = LocalLowEndMode.current
     val surface = kkcFrostedBaseColor()
     val frostedTokens = LocalKKCThemeTokens.current.frosted
-    val fill = remember(hazeState, surface, frostedTokens, lowEnd.blurDisabled) {
-        if (hazeState != null && !lowEnd.blurDisabled) {
-            Modifier.hazeEffect(
-                hazeState,
-                style = HazeDefaults.style(
-                    backgroundColor = surface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
-                    blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                )
-            )
-        } else {
-            Modifier.background(surface)
-        }
+    val fill = if (hazeState != null && !lowEnd.blurDisabled) {
+        Modifier.frostedBlur(
+            state = hazeState,
+            backgroundColor = surface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
+            blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
+        )
+    } else {
+        Modifier.background(surface)
     }
     return this
         // Invisible: a rain theme's water gathers on the rail's top edge (HT's rail: rainLedge).

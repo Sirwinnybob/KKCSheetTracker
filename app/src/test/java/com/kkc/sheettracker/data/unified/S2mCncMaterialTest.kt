@@ -25,9 +25,10 @@ class S2mCncMaterialTest {
     private val mdf = "743 - 1_4 MDF.pdf"
 
     private fun seedSample(): File {
-        val fixture = checkNotNull(javaClass.getResource("/cnc-s2m/$jobFolder/CNC/.metadata"))
+        val fixture = File(System.getProperty("kkc.cncFixtures"), "$jobFolder/CNC/.metadata")
+        check(fixture.isDirectory) { "Missing CNC test metadata at $fixture" }
         val cnc = File(temporary.root, "$jobFolder/CNC").apply { mkdirs() }
-        check(File(fixture.toURI()).copyRecursively(File(cnc, ".metadata")))
+        check(fixture.copyRecursively(File(cnc, ".metadata")))
         val jobMetadata = File(cnc.parentFile, ".metadata").apply { mkdirs() }
         File(jobMetadata, "deployment_gate.json").writeText("""{"deployed":true}""")
         return cnc

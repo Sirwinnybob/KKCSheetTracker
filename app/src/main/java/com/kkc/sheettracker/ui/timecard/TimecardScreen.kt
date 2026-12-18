@@ -34,9 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import com.kkc.sheettracker.ui.components.frostedBlur
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import java.time.LocalTime
@@ -180,13 +179,11 @@ private fun TimecardReadyState(store: TimecardStore, ready: TimecardUiState.Read
                                 )
                                 .let { m ->
                                     if (!lowEnd.blurDisabled) {
-                                        m.hazeEffect(
+                                        m.frostedBlur(
                                             state = hazeState,
-                                            style = HazeDefaults.style(
-                                                backgroundColor = if (isActionEnabled) bgColor
-                                                                  else bgColor.copy(alpha = 0.35f),
-                                                blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                                            )
+                                            backgroundColor = if (isActionEnabled) bgColor
+                                                              else bgColor.copy(alpha = 0.35f),
+                                            blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
                                         )
                                     } else {
                                         m.background(if (isActionEnabled) bgColor else bgColor.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
@@ -324,12 +321,10 @@ private fun DisplayCard(
             )
             .let { m ->
                 if (!lowEnd.blurDisabled) {
-                    m.hazeEffect(
+                    m.frostedBlur(
                         state = hazeState,
-                        style = HazeDefaults.style(
-                            backgroundColor = kkcFrostedBaseColor().copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)),
-                            blurRadius = (frostedTokens.blurDp * 1.7f).coerceAtLeast(1f).dp
-                        )
+                        backgroundColor = kkcFrostedBaseColor().copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)),
+                        blurRadius = (frostedTokens.blurDp * 1.7f).coerceAtLeast(1f).dp
                     )
                 } else {
                     m.background(kkcFrostedBaseColor().copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)), RoundedCornerShape(10.dp))
@@ -503,12 +498,10 @@ private fun NumpadKey(
             )
             .let { m ->
                 if (!lowEnd.blurDisabled) {
-                    m.hazeEffect(
+                    m.frostedBlur(
                         state = hazeState,
-                        style = HazeDefaults.style(
-                            backgroundColor = kkcFrostedBaseColor().copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
-                            blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                        )
+                        backgroundColor = kkcFrostedBaseColor().copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
+                        blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
                     )
                 } else {
                     m.background(kkcFrostedBaseColor().copy(alpha = 0.72f), RoundedCornerShape(7.dp))

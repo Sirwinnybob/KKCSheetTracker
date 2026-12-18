@@ -44,8 +44,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.kkc.sheettracker.data.SupplyLiveStateStore
 import com.kkc.sheettracker.data.SupplyRepository
 import kotlinx.coroutines.flow.collectLatest

@@ -70,9 +70,7 @@ import com.kkc.sheettracker.data.ClockInBilling
 import com.kkc.sheettracker.data.ClockInState
 import com.kkc.sheettracker.ui.theme.KKCThemeColors
 import com.kkc.sheettracker.ui.theme.LocalKKCThemeTokens
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -445,14 +443,12 @@ private fun FloatingClockPill(
     val frostedTokens = LocalKKCThemeTokens.current.frosted
     // Frosted pattern from CLAUDE.md: external shadow only, then clip, then a hazeEffect fill.
     val surfaceModifier = if (hazeState != null && !LocalLowEndMode.current.blurDisabled) {
-        Modifier.hazeEffect(
+        Modifier.frostedBlur(
             state = hazeState,
-            style = HazeDefaults.style(
-                backgroundColor = MaterialTheme.colorScheme.surface.copy(
-                    alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)
-                ),
-                blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-            )
+            backgroundColor = MaterialTheme.colorScheme.surface.copy(
+                alpha = frostedTokens.backgroundAlpha.coerceIn(0.72f, 0.95f)
+            ),
+            blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
         )
     } else {
         Modifier.background(MaterialTheme.colorScheme.surface)

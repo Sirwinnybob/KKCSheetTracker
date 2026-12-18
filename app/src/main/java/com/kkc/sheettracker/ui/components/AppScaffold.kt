@@ -76,9 +76,7 @@ import com.kkc.sheettracker.ui.theme.kkcFrostedBaseColor
 import com.kkc.sheettracker.ui.theme.kkcFrostedContentColor
 import com.kkc.sheettracker.ui.timecard.BgPickerSheet
 import com.kkc.sheettracker.ui.components.icons.*
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -539,17 +537,13 @@ private fun MorphingNavBar(
         val minNavShape = remember { RoundedCornerShape(cornerRadius) }
         val minHazeSurface = kkcFrostedBaseColor()
         val frostedTokens = LocalKKCThemeTokens.current.frosted
-        val minHazeModifier = remember(hazeState, minHazeSurface, frostedTokens, lowEnd.blurDisabled) {
-            if (hazeState != null && !lowEnd.blurDisabled)
-                Modifier.hazeEffect(
-                    hazeState,
-                    style = HazeDefaults.style(
-                        backgroundColor = minHazeSurface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
-                        blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
-                    )
-                )
-            else Modifier.background(minHazeSurface)
-        }
+        val minHazeModifier = if (hazeState != null && !lowEnd.blurDisabled) {
+            Modifier.frostedBlur(
+                state = hazeState,
+                backgroundColor = minHazeSurface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.95f)),
+                blurRadius = frostedTokens.blurDp.coerceAtLeast(1f).dp
+            )
+        } else Modifier.background(minHazeSurface)
         // Keep the shadow outside the clipped Haze layer (AGENTS.md frosted-glass pattern).
         // A transparent Surface with shadowElevation lets its shadow bleed into the glass.
         // themeEffectsNavBarAnchor: invisible (no layout or drawing change), so nothing to mirror in
@@ -1072,12 +1066,10 @@ internal fun ShopKeypadPopup(
     val frostedSurface = kkcFrostedBaseColor()
     val frostedTokens = LocalKKCThemeTokens.current.frosted
     val frostedModifier = if (hazeState != null && blurEnabled) {
-        Modifier.hazeEffect(
-            hazeState,
-            style = HazeDefaults.style(
-                backgroundColor = frostedSurface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.82f)),
-                blurRadius = frostedTokens.blurDp.coerceAtLeast(14f).dp
-            )
+        Modifier.frostedBlur(
+            state = hazeState,
+            backgroundColor = frostedSurface.copy(alpha = frostedTokens.backgroundAlpha.coerceIn(0.5f, 0.82f)),
+            blurRadius = frostedTokens.blurDp.coerceAtLeast(14f).dp
         )
     } else {
         Modifier.background(frostedSurface)

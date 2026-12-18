@@ -813,6 +813,9 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    // Public Activity callback. Lint attributes it to the restricted androidx.core base
+    // inherited through androidx.activity.ComponentActivity. Keep AndroidX's key dispatch.
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         CpuSpikeMonitor.noteUserInput()
         noteThrottledInteraction()

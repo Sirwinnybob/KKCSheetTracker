@@ -133,9 +133,8 @@ import com.kkc.sheettracker.ui.components.ImmersiveDialogDecor
 import com.kkc.sheettracker.ui.components.LocalNavBarDecoration
 import com.kkc.sheettracker.ui.components.NavBarSearchDecoration
 import com.kkc.sheettracker.ui.components.StatusChip
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import com.kkc.sheettracker.ui.components.frostedBlur
 import dev.chrisbanes.haze.hazeSource
 import com.kkc.sheettracker.ui.markup.PdfMarkupToolState
 import com.kkc.sheettracker.ui.markup.rememberPdfMarkupToolState
@@ -1445,12 +1444,10 @@ private fun PdfPaneWithFloatingControls(
                         // Same tint without the blur (low-end mode, or a 3D pane is on screen).
                         Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
                     } else {
-                        Modifier.hazeEffect(
-                            hazeState,
-                            style = HazeDefaults.style(
-                                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
-                                blurRadius = 25.dp
-                            )
+                        Modifier.frostedBlur(
+                            state = hazeState,
+                            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                            blurRadius = 25.dp
                         )
                     }
                 ) {
