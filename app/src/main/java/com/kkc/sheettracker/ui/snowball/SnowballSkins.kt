@@ -201,8 +201,17 @@ object SnowSkins {
 
 // ------------------------------------------------------------------ the ball in flight
 
-/** The flying ball: the classic lumpy snowball, or the thrower's own icon, turning. */
-internal fun DrawScope.drawSkinBall(skin: SnowSkin, look: SnowballIconCode, c: Offset, r: Float, rotDeg: Float) {
+/**
+ * The flying ball: the classic lumpy snowball, or the thrower's own icon, turning. With a ready
+ * [sprite] (SnowballBake.kt) the ball is one picture, turned and scaled, instead of hundreds of
+ * shapes every frame; its shadow is still drawn live, since it does not turn.
+ */
+internal fun DrawScope.drawSkinBall(skin: SnowSkin, look: SnowballIconCode, c: Offset, r: Float, rotDeg: Float, sprite: BallSprite? = null) {
+    if (sprite != null) {
+        softDot(if (skin.iconBall) skin.shadow else Night, 0.35f, r * 1.08f, c + Offset(r * 0.06f, r * 0.10f))
+        drawBallSprite(sprite, c, r, rotDeg)
+        return
+    }
     if (!skin.iconBall) {
         drawBigSnowball(c, r, rotDeg)
         return
@@ -406,55 +415,87 @@ internal fun DrawScope.drawSplat(
         // Spray flies out from the impact point: snow clumps, or the look's own bits.
         if (sprayT > 0.05f) {
             if (skin.bit == SnowBit.CLUMP) {
-                scale(sprayT, c) {
-                    translate(2f * density, 5f * density) { drawPath(paths.spray, skin.shadow.copy(alpha = 0.25f)) }
-                    drawPath(paths.spray, skin.snow)
-                    drawPath(paths.spray, skin.shade.copy(alpha = 0.35f))
-                }
+                scale(sprayT, c) { drawClumpSpray(skin, paths, density) }
             } else {
-                s.spray.forEachIndexed { i, cl ->
-                    val p = c + (Offset(cl.x * density, cl.y * density) - c) * sprayT
-                    val spin = cl.angle * 57.3f + sinceMs * 0.02f * (if (i % 2 == 0) 1 else -1)
-                    drawBit(skin, i, p, cl.r * density * 0.75f, spin, 1f)
-                }
+                drawSprayBits(skin, s, sprayT, sinceMs, density)
             }
         }
-        scale(grow, c) {
-            // Soft shadow under the packed snow (two offset copies; no blur needed).
-            translate(3f * density, 8f * density) { drawPath(paths.body, skin.shadow.copy(alpha = 0.22f)) }
-            translate(1.5f * density, 4f * density) { drawPath(paths.body, skin.shadow.copy(alpha = 0.18f)) }
-            drawPath(paths.body, skin.snow)
-            clipPath(paths.body) {
-                drawRect(skin.shade.copy(alpha = 0.55f))
-                // Highlight up and left, deeper shade away from the impact.
-                translate(-5f * density, -7f * density) { drawPath(paths.body, Color.White.copy(alpha = 0.85f)) }
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0f), skin.deep.copy(alpha = 0.55f)),
-                        center = c - Offset(30f * density, 40f * density),
-                        radius = s.radius * 1.6f * density
-                    )
+        scale(grow, c) { drawSplatBody(skin, s, paths, sinceMs, density) }
+    }
+}
+
+/** The packed snow clumps thrown out around a classic-style splat. */
+internal fun DrawScope.drawClumpSpray(skin: SnowSkin, paths: SnowPaths, density: Float) {
+    translate(2f * density, 5f * density) { drawPath(paths.spray, skin.shadow.copy(alpha = 0.25f)) }
+    drawPath(paths.spray, skin.snow)
+    drawPath(paths.spray, skin.shade.copy(alpha = 0.35f))
+}
+
+/** The look's own bits thrown out around the splat; they keep turning with [sinceMs]. */
+internal fun DrawScope.drawSprayBits(skin: SnowSkin, s: SnowSplatShape, sprayT: Float, sinceMs: Long, density: Float) {
+    val c = Offset(s.cx * density, s.cy * density)
+    s.spray.forEachIndexed { i, cl ->
+        val p = c + (Offset(cl.x * density, cl.y * density) - c) * sprayT
+        val spin = cl.angle * 57.3f + sinceMs * 0.02f * (if (i % 2 == 0) 1 else -1)
+        drawBit(skin, i, p, cl.r * density * 0.75f, spin, 1f)
+    }
+}
+
+/**
+ * The packed snow of one splat, in three layers: [base] (shadow, snow, shading), [pattern] (the
+ * look's pattern; some move with [sinceMs]) and [top] (dents, lumps and specks). Drawing all three
+ * is the whole splat; the baked pictures (SnowballBake.kt) draw them apart.
+ */
+internal fun DrawScope.drawSplatBody(
+    skin: SnowSkin,
+    s: SnowSplatShape,
+    paths: SnowPaths,
+    sinceMs: Long,
+    density: Float,
+    base: Boolean = true,
+    pattern: Boolean = true,
+    top: Boolean = true
+) {
+    val c = Offset(s.cx * density, s.cy * density)
+    if (base) {
+        // Soft shadow under the packed snow (two offset copies; no blur needed).
+        translate(3f * density, 8f * density) { drawPath(paths.body, skin.shadow.copy(alpha = 0.22f)) }
+        translate(1.5f * density, 4f * density) { drawPath(paths.body, skin.shadow.copy(alpha = 0.18f)) }
+        drawPath(paths.body, skin.snow)
+    }
+    clipPath(paths.body) {
+        if (base) {
+            drawRect(skin.shade.copy(alpha = 0.55f))
+            // Highlight up and left, deeper shade away from the impact.
+            translate(-5f * density, -7f * density) { drawPath(paths.body, Color.White.copy(alpha = 0.85f)) }
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0f), skin.deep.copy(alpha = 0.55f)),
+                    center = c - Offset(30f * density, 40f * density),
+                    radius = s.radius * 1.6f * density
                 )
-                drawPattern(skin, c, s.radius * density, sinceMs, density)
-                // Dents and lumps.
-                val rnd = Random(s.cx.toInt() * 31 + s.cy.toInt())
-                repeat(22) {
-                    val a = rnd.nextFloat() * 2f * PI.toFloat()
-                    val d = rnd.nextFloat() * s.radius * 0.9f * density
-                    val p = c + Offset(cos(a) * d, sin(a) * d)
-                    softDot(skin.deep, 0.35f, (8f + rnd.nextFloat() * 14f) * density, p + Offset(3f * density, 4f * density))
-                    softDot(Color.White, 0.55f, (6f + rnd.nextFloat() * 12f) * density, p)
-                }
-                Speckles.forEach { (fx, fy, r) ->
-                    drawCircle(skin.speck.copy(alpha = 0.5f), r * density, Offset(fx * size.width, fy * size.height))
-                }
+            )
+        }
+        if (pattern) drawPattern(skin, c, s.radius * density, sinceMs, density)
+        if (top) {
+            // Dents and lumps.
+            val rnd = Random(s.cx.toInt() * 31 + s.cy.toInt())
+            repeat(22) {
+                val a = rnd.nextFloat() * 2f * PI.toFloat()
+                val d = rnd.nextFloat() * s.radius * 0.9f * density
+                val p = c + Offset(cos(a) * d, sin(a) * d)
+                softDot(skin.deep, 0.35f, (8f + rnd.nextFloat() * 14f) * density, p + Offset(3f * density, 4f * density))
+                softDot(Color.White, 0.55f, (6f + rnd.nextFloat() * 12f) * density, p)
+            }
+            Speckles.forEach { (fx, fy, r) ->
+                drawCircle(skin.speck.copy(alpha = 0.5f), r * density, Offset(fx * size.width, fy * size.height))
             }
         }
     }
 }
 
 /** The look's pattern inside the snow. Drawn clipped to the splat, under the lumps. */
-private fun DrawScope.drawPattern(skin: SnowSkin, c: Offset, r: Float, sinceMs: Long, density: Float) {
+internal fun DrawScope.drawPattern(skin: SnowSkin, c: Offset, r: Float, sinceMs: Long, density: Float) {
     val cols = skin.patternColors
     if (cols.isEmpty() && skin.pattern != SnowPattern.NONE) return
     val t = sinceMs / 1000f
