@@ -46,6 +46,15 @@ private const val CAP_STEPS = 12
 class NightSkyPaths {
     internal class Cap(val widthPx: Float, val step: Int, val path: Path)
 
+    internal val pileBody = Path()
+    internal val pileOutline = Path()
+    internal val behind = Path()
+    internal val skyCover = Path()
+    internal val capShield = Path()
+    internal val wire = Path()
+    internal var wireHeader: EffectsRect? = null
+    internal var wireSpacing = 0f
+    internal var capBrush: Brush? = null
     internal val caps = HashMap<Any, Cap>()
     internal var iciclesKey: List<Float>? = null
     internal val iciclesPath = Path()
@@ -79,8 +88,13 @@ internal fun DrawScope.drawSnowCaps(
     val bottomColor = if (darkTheme) CAP_BOTTOM_DARK else CAP_BOTTOM_LIGHT
     val edge = Stroke(width = 1f * density)
     val dropPx = 1.5f * density
+    // Paths are owned by one theme, density and color mode.
+    val capFill = paths.capBrush ?: Brush.verticalGradient(
+        0f to CAP_TOP, 1f to bottomColor, startY = -10f * density, endY = 12f * density
+    ).also { paths.capBrush = it }
     clipRect(0f, top, size.width, bottom) {
-        val shieldPath = if (shields.isEmpty()) null else Path().apply {
+        val shieldPath = if (shields.isEmpty()) null else paths.capShield.apply {
+            reset()
             for (s in shields) addRect(Rect(s.left, s.top, s.right, s.bottom))
         }
         val draw: DrawScope.() -> Unit = {
@@ -95,15 +109,7 @@ internal fun DrawScope.drawSnowCaps(
                 }
                 translate(r.left, r.top) {
                     translate(0f, dropPx) { drawPath(cap.path, shade) }
-                    drawPath(
-                        cap.path,
-                        Brush.verticalGradient(
-                            0f to CAP_TOP,
-                            1f to bottomColor,
-                            startY = -10f * density,
-                            endY = 12f * density
-                        )
-                    )
+                    drawPath(cap.path, capFill)
                     if (!darkTheme) drawPath(cap.path, CAP_EDGE_LIGHT, style = edge)
                 }
             }
@@ -133,13 +139,15 @@ private fun capPath(owner: Any, widthPx: Float, heightDp: Float, density: Float)
 internal fun DrawScope.drawSkyStars(
     night: NightSky,
     stars: KKCSkyStarsEffect,
+    paths: NightSkyPaths,
     anchors: ThemeEffectsAnchors,
     bar: EffectsRect?,
     navCornerPx: Float,
     timeSec: Float
 ) {
     if (night.starX.isEmpty()) return
-    val cover = Path().apply {
+    val cover = paths.skyCover.apply {
+        reset()
         for (ledge in anchors.ledges.values) {
             val r = ledge.rect
             addRoundRect(RoundRect(r.left, r.top, r.right, r.bottom, CornerRadius(ledge.cornerPx, ledge.cornerPx)))

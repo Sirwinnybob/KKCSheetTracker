@@ -10,6 +10,19 @@ import org.junit.Test
 
 class ThemeEffectsPolicyTest {
 
+    @Test fun animatedBackdropIsBufferedOnlyBetweenGesturesOnSupportedScreens() {
+        fun cache(ms: Long, pixels: Long = 1752L * 2800, lowEnd: Boolean = false,
+                  mode: ThemeEffectsMode = ThemeEffectsMode.RUNNING) =
+            ThemeEffectsPolicy.cacheBackdrop(mode, ms, pixels, lowEnd)
+        assertTrue(cache(1500))
+        assertFalse(cache(1499))
+        assertFalse(cache(2000, lowEnd = true))
+        assertFalse(cache(2000, pixels = 8_000_000))
+        assertFalse(cache(2000, mode = ThemeEffectsMode.OFF))
+        assertFalse(cache(2000, mode = ThemeEffectsMode.RESTING))
+        assertFalse(cache(ThemeEffectsPolicy.IDLE_STOP_MS))
+    }
+
     private val snow = KKCThemeEffects(snow = KKCSnowEffect())
 
     private fun mode(

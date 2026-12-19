@@ -32,9 +32,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -84,20 +86,24 @@ fun ThemeEffectsHost(
     val lowEnd = LocalLowEndMode.current
     val allowed = !effects.isEmpty && userEnabled && !lowEnd.animationsDisabled
     val anchors = remember { ThemeEffectsAnchors() }
+    val bufferBackdrop = remember { mutableStateOf(false) }
     // Every press anywhere, in root pixels, for tap-a-light and for placing a snow burst. Watched on
     // the way down (Initial pass) and never consumed, so buttons and lists behave exactly as before.
     val taps = remember { Channel<Offset>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
     var hostOrigin by remember { mutableStateOf(Offset.Zero) }
     val watchTaps = allowed && (effects.tapLights != null || effects.finishBurst != null)
-    val tapWatcher = if (watchTaps) {
+    val tapWatcher = if (allowed) {
         Modifier
             .onGloballyPositioned { hostOrigin = it.positionInRoot() }
-            .pointerInput(Unit) {
+            .pointerInput(watchTaps) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         for (change in event.changes) {
-                            if (change.changedToDown()) taps.trySend(hostOrigin + change.position)
+                            if (change.changedToDown()) {
+                                bufferBackdrop.value = false
+                                if (watchTaps) taps.trySend(hostOrigin + change.position)
+                            }
                         }
                     }
                 }
@@ -148,7 +154,13 @@ fun ThemeEffectsHost(
     }
     Box(modifier = Modifier.fillMaxSize().then(tapWatcher).then(scrollWatcher), propagateMinConstraints = true) {
         CompositionLocalProvider(LocalThemeEffectsAnchors provides anchors.takeIf { allowed }) {
-            content()
+            // Retain the screen under moving decorations. A real content invalidation
+            // redraws the layer, so clocks, incoming jobs and other animations stay live.
+            val backdrop = if (!allowed) Modifier else Modifier.graphicsLayer {
+                compositingStrategy = if (bufferBackdrop.value) CompositingStrategy.Offscreen
+                    else CompositingStrategy.Auto
+            }
+            Box(backdrop, propagateMinConstraints = true) { content() }
         }
         if (allowed) {
             ThemeEffectsLayer(
@@ -157,6 +169,7 @@ fun ThemeEffectsHost(
                 webViewShowing = lowEnd.webViewBlurSuppressed,
                 anchors = anchors,
                 taps = taps,
+                bufferBackdrop = bufferBackdrop,
                 msSinceInteraction = msSinceInteraction
             )
         }
@@ -170,6 +183,7 @@ private fun ThemeEffectsLayer(
     webViewShowing: Boolean,
     anchors: ThemeEffectsAnchors,
     taps: Channel<Offset>,
+    bufferBackdrop: androidx.compose.runtime.MutableState<Boolean>,
     msSinceInteraction: () -> Long
 ) {
     val idlePhase by LocalIdlePhase.current.collectAsState()
@@ -183,7 +197,7 @@ private fun ThemeEffectsLayer(
     val rainDrops = remember { Path() }
     // Silent Night: snow caps on the cards, sky stars, icicles and the guiding star.
     val night = remember { NightSky() }
-    val nightPaths = remember(effects) { NightSkyPaths() }
+    val nightPaths = remember(effects, density, darkTheme) { NightSkyPaths() }
     val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     var size by remember { mutableStateOf(IntSize.Zero) }
     var mode by remember { mutableStateOf(ThemeEffectsMode.OFF) }
@@ -283,6 +297,22 @@ private fun ThemeEffectsLayer(
         }
     }
 
+    val lowEnd = LocalLowEndMode.current.masterEnabled
+    LaunchedEffect(mode, size, lowEnd) {
+        try {
+            if (mode == ThemeEffectsMode.RUNNING && !lowEnd) {
+                while (true) {
+                    bufferBackdrop.value = ThemeEffectsPolicy.cacheBackdrop(
+                        mode, readIdleMs(), size.width.toLong() * size.height, lowEnd
+                    )
+                    delay(ThemeEffectsPolicy.IDLE_POLL_MS)
+                }
+            }
+        } finally {
+            bufferBackdrop.value = false
+        }
+    }
+
     val rainScrolling = effects.rain != null && anchors.scrolling
     LaunchedEffect(rainScrolling) {
         if (!rainScrolling) return@LaunchedEffect
@@ -352,7 +382,8 @@ private fun ThemeEffectsLayer(
 
     if (mode == ThemeEffectsMode.OFF || (rainScrolling && effects.isRainOnly)) return
     val snowColor = effects.snow?.let { if (darkTheme) it.darkColor else it.lightColor } ?: Color.White
-    Canvas(modifier = Modifier.fillMaxSize().onSizeChanged { size = it }) {
+    // Keep the animated display list independent of the screen underneath.
+    Canvas(modifier = Modifier.fillMaxSize().graphicsLayer {}.onSizeChanged { size = it }) {
         // Reading the frame counter here redraws this layer on every animated frame.
         if (frame == Long.MIN_VALUE) return@Canvas
         val t = sim.timeSec
@@ -362,14 +393,15 @@ private fun ThemeEffectsLayer(
         // Sky stars sit furthest back: behind the rain, the snow and everything else.
         effects.stars?.takeIf { darkTheme || it.showInLight }?.let { stars ->
             night.configureStars(stars, canvasSize.width, canvasSize.height, header?.bottom ?: 0f, density)
-            drawSkyStars(night, stars, anchors, sim.barRect, ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, t)
+            drawSkyStars(night, stars, nightPaths, anchors, sim.barRect, ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, t)
         }
         if (rain != null && !rainScrolling) drawRain(rain, anchors, darkTheme, rainBehind, rainShields, rainDrops)
         // Flakes, falling clumps and sparkles pass behind the navbar and behind shielded content
         // (PDFs, cutlists, sheet viewers: see themeEffectsShield), never over them.
         val bar = sim.barRect
         val shields = anchors.shields
-        val behind = if (bar == null && shields.isEmpty()) null else Path().apply {
+        val behind = if (bar == null && shields.isEmpty()) null else nightPaths.behind.apply {
+            reset()
             if (bar != null) {
                 val r = min(ThemeEffectsSimulation.NAVBAR_CORNER_DP * density, bar.height / 2f)
                 addRoundRect(RoundRect(bar.left, bar.top, bar.right, bar.bottom, CornerRadius(r, r)))
@@ -392,7 +424,7 @@ private fun ThemeEffectsLayer(
         effects.snowCaps?.let {
             drawSnowCaps(night, it, anchors, nightPaths, darkTheme, top = header?.bottom ?: 0f, bottom = bar?.top ?: canvasSize.height)
         }
-        drawPile(sim, darkTheme, snowColor)
+        drawPile(sim, darkTheme, snowColor, nightPaths)
         effects.icicles?.let { icicles ->
             val side = anchors.sideHeader
             when {
@@ -406,7 +438,7 @@ private fun ThemeEffectsLayer(
             drawGuidingStar(guiding, Offset((starAt.left + starAt.right) / 2f, (starAt.top + starAt.bottom) / 2f), t)
         }
         val lights = effects.stringLights
-        if (lights != null && header != null) drawStringLights(sim, lights, header, t, lights.twinkle)
+        if (lights != null && header != null) drawStringLights(sim, lights, header, t, lights.twinkle, nightPaths)
         if (sim.sleighActive) drawSleigh(sim.sleighX, sim.sleighY, sim.sleighDirection, t)
     }
 }
@@ -430,7 +462,7 @@ private fun DrawScope.drawFlakes(sim: ThemeEffectsSimulation, color: Color) {
  * sits on the bar's own top edge, curving down over the rounded ends, and only the snow's top
  * surface gets the outline, so bare stretches of the bar show no line.
  */
-private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, snowColor: Color) {
+private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, snowColor: Color, paths: NightSkyPaths) {
     val fill = pileFill(darkTheme)
     val edge = pileEdge(darkTheme, snowColor)
     val rect = sim.pileRect
@@ -442,7 +474,8 @@ private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, 
         fun xOf(b: Int) = rect.left + (b + 0.5f) * bw
         fun topOf(b: Int) = rect.top + base[b] - pile[b]
         // Fill: along the snow's surface left to right, then back along the bar's edge.
-        val body = Path().apply {
+        val body = paths.pileBody.apply {
+            reset()
             moveTo(xOf(0), rect.top + base[0])
             var prevX = xOf(0)
             var prevY = rect.top + base[0]
@@ -461,7 +494,7 @@ private fun DrawScope.drawPile(sim: ThemeEffectsSimulation, darkTheme: Boolean, 
         drawPath(body, fill)
         // Outline: only where there is snow to outline.
         // Same midpoint curve as the fill, so the line sits exactly on the snow's edge.
-        val outline = Path()
+        val outline = paths.pileOutline.apply { reset() }
         var drawing = false
         for (b in 1 until pile.size) {
             val px = xOf(b - 1)
@@ -502,20 +535,25 @@ private fun DrawScope.drawStringLights(
     lights: KKCStringLightsEffect,
     header: EffectsRect,
     timeSec: Float,
-    twinkle: Boolean
+    twinkle: Boolean,
+    paths: NightSkyPaths
 ) {
     if (lights.colors.isEmpty()) return
     val spacing = lights.spacingDp * density
     fun wireY(x: Float): Float = StringLightsLayout.wireY(x, header, spacing, density)
 
     // Wire: sampled along the swags.
-    val wire = Path().apply {
+    val wire = paths.wire
+    if (paths.wireHeader != header || paths.wireSpacing != spacing) {
+        paths.wireHeader = header
+        paths.wireSpacing = spacing
+        wire.reset()
         var x = header.left
-        moveTo(x, wireY(x))
+        wire.moveTo(x, wireY(x))
         val step = 6f * density
         while (x < header.right) {
             x = min(header.right, x + step)
-            lineTo(x, wireY(x))
+            wire.lineTo(x, wireY(x))
         }
     }
     drawPath(wire, Color(0xFF26352B), style = Stroke(width = 1.6f * density))

@@ -32,9 +32,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import coil3.ImageLoader
+import com.kkc.sheettracker.ui.standards.rememberSvgImageLoader
 import coil3.compose.rememberAsyncImagePainter
-import coil3.svg.SvgDecoder
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
@@ -171,11 +170,7 @@ fun Modifier.headerBackground(): Modifier {
     }
 
     val context = LocalContext.current
-    val imageLoader = remember(context) {
-        ImageLoader.Builder(context)
-            .components { add(SvgDecoder.Factory()) }
-            .build()
-    }
+    val imageLoader = rememberSvgImageLoader()
     val painter = rememberAsyncImagePainter(
         model = ImageRequest.Builder(context)
             .data(File(backgroundPath))

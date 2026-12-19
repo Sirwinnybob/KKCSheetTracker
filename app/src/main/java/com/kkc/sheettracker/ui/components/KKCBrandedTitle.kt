@@ -27,14 +27,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.ImageLoader
+import com.kkc.sheettracker.ui.standards.rememberSvgImageLoader
 import coil3.compose.AsyncImage
-import coil3.svg.SvgDecoder
 import com.kkc.sheettracker.R
 import com.kkc.sheettracker.ui.effects.ChristmasCountdownTag
 import com.kkc.sheettracker.ui.effects.drawStillGuidingStar
@@ -148,10 +146,7 @@ private fun BrandedTitleParts(
         if (kind != BrandedTitleKind.DEFAULT) gap()
         when (kind) {
             BrandedTitleKind.LOGO -> {
-                val context = LocalContext.current
-                val imageLoader = remember(context) {
-                    ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
-                }
+                val imageLoader = rememberSvgImageLoader()
                 AsyncImage(
                     model = File(header.badgeLogoPath!!),
                     contentDescription = "Team logo",

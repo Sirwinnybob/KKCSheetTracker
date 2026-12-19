@@ -9,6 +9,28 @@ import java.io.File
 import java.nio.file.Files
 
 class CpuSpikeMonitoringTest {
+    @Test
+    fun sustainedReportDistinguishesActiveEffectsFromInputs() {
+        val dir = Files.createTempDirectory("cpu-samples").toFile()
+        try {
+            CpuSpikeLogStore(File(dir, "pending")).recordEntry(
+                dir, CpuSpikeContext(tabletId = "T-1"), CpuSpikeEnvironment(),
+                CpuSpikeEntry("sustained_start", "sustained", 88.0,
+                    episodeSamples = 12, userInputSamples = 0, msSinceUserInput = 72_000,
+                    processUptimeMs = 90_000, themeEffectsAnimating = true)
+            )
+            val result = File(dir, ".metadata/cpu_spikes").listFiles()!!.single()
+            val report = JsonParser.parseString(result.readText()).asJsonObject
+            assertEquals(12, report["episodeSamples"].asInt)
+            assertEquals(0, report["userInputSamples"].asInt)
+            assertEquals(72_000L, report["msSinceUserInput"].asLong)
+            assertEquals(90_000L, report["processUptimeMs"].asLong)
+            assertTrue(report["themeEffectsAnimating"].asBoolean)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
 
     @Test
     fun stallReportKeepsCorrelationAndStartupAndPressureSamplesInJson() {

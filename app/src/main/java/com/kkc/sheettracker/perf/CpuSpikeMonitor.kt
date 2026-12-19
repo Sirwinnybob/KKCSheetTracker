@@ -326,6 +326,7 @@ object CpuSpikeMonitor {
                 hotAppFrames = hotAppFrames,
                 episodeSamples = event.samples,
                 userInputSamples = event.userInputSamples,
+                themeEffectsAnimating = s.themeEffectsAnimating,
                 msSinceUserInput = s.msSinceUserInput.takeIf { isCpu || isIdle },
                 processUptimeMs = processUptimeMs()
             )

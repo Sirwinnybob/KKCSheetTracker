@@ -22,8 +22,8 @@ android {
         applicationId = "com.kkc.sheettracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 90244
-        versionName = "9.2.44"
+        versionCode = 90245
+        versionName = "9.2.45"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -40,6 +40,8 @@ android {
 
     buildTypes {
         release {
+            // The shop fleet uses ARM. Debug builds still include x86 emulator libraries.
+            ndk { abiFilters += setOf("armeabi-v7a", "arm64-v8a") }
             if (keystoreProperties.isNotEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
             }

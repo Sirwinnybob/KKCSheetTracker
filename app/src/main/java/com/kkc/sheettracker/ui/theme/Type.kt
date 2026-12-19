@@ -14,14 +14,13 @@ private val fontProvider = GoogleFont.Provider(
     certificates = com.kkc.sheettracker.R.array.com_google_android_gms_fonts_certs
 )
 
-private val interFont = GoogleFont("Inter")
 private val jetBrainsMonoFont = GoogleFont("JetBrains Mono")
 
 val InterFontFamily = FontFamily(
-    Font(googleFont = interFont, fontProvider = fontProvider, weight = FontWeight.Normal),
-    Font(googleFont = interFont, fontProvider = fontProvider, weight = FontWeight.Medium),
-    Font(googleFont = interFont, fontProvider = fontProvider, weight = FontWeight.SemiBold),
-    Font(googleFont = interFont, fontProvider = fontProvider, weight = FontWeight.Bold)
+    androidx.compose.ui.text.font.Font(com.kkc.sheettracker.R.font.inter_400, weight = FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(com.kkc.sheettracker.R.font.inter_500, weight = FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(com.kkc.sheettracker.R.font.inter_600, weight = FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(com.kkc.sheettracker.R.font.inter_700, weight = FontWeight.Bold)
 )
 
 val MonoFontFamily = FontFamily(

@@ -4,20 +4,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import coil3.ImageLoader
+import coil3.request.addLastModifiedToFileCacheKey
 import coil3.svg.SvgDecoder
 
-/**
- * Molding profile art ships as .svg. Coil's default ImageLoader has no SVG decoder registered
- * app-wide, so — matching the pattern already used for HeaderGradient (SVG) and
- * TimeclockBackground (GIF) — every screen in this package that renders profile art builds one
- * locally via this helper and passes it explicitly to AsyncImage.
- */
+/** Share the decoded artwork across screens without retaining an Activity. */
 @Composable
 internal fun rememberSvgImageLoader(): ImageLoader {
-    val context = LocalContext.current
-    return remember(context) {
-        ImageLoader.Builder(context)
-            .components { add(SvgDecoder.Factory()) }
-            .build()
-    }
+    val app = LocalContext.current.applicationContext
+    return remember(app) { SharedSvgLoader.get(app) }
+}
+
+private object SharedSvgLoader {
+    private var instance: ImageLoader? = null
+
+    @Synchronized
+    fun get(app: android.content.Context): ImageLoader = instance ?: ImageLoader.Builder(app)
+        .components { add(SvgDecoder.Factory()) }
+        .addLastModifiedToFileCacheKey(true)
+        .build().also { instance = it }
 }

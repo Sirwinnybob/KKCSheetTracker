@@ -1538,9 +1538,11 @@ internal fun ContinuousReferencePdfPane(
             // The crop overlay is outside the graphicsLayer, so it must observe every state input to
             // that layer (and LazyList's live position) to map its retained PDF fraction again
             // on every pan/zoom frame.
-            val overlayMotionFrame = sharedZoom + sharedCrossPan + sharedMainAxisOverscroll +
-                listState.firstVisibleItemIndex + listState.firstVisibleItemScrollOffset
             Canvas(Modifier.fillMaxSize()) {
+                if (!zoomedIn || cropOverlays.isEmpty()) return@Canvas
+                // These reads invalidate only drawing, keeping crop alignment on every frame.
+                val overlayMotionFrame = sharedZoom + sharedCrossPan + sharedMainAxisOverscroll +
+                    listState.firstVisibleItemIndex + listState.firstVisibleItemScrollOffset
                 cropOverlays.values.forEach { overlay ->
                     val pageCoordinates = pageCoordinatesByDisplayPage[overlay.renderIdentity.displayPage]
                     val host = contentCoordinates

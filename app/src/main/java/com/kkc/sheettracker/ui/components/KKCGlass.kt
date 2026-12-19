@@ -27,9 +27,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import coil3.ImageLoader
+import com.kkc.sheettracker.ui.standards.rememberSvgImageLoader
 import coil3.compose.AsyncImage
-import coil3.svg.SvgDecoder
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.kkc.sheettracker.ui.theme.KKCThemeGlassTokens
@@ -111,9 +110,7 @@ fun KKCGlassBackdrop(glass: KKCGlassState, modifier: Modifier = Modifier) {
     ) {
         if (path != null) {
             val context = LocalContext.current
-            val loader = remember(context) {
-                ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
-            }
+            val loader = rememberSvgImageLoader()
             AsyncImage(
                 model = remember(path) { ImageRequest.Builder(context).data(File(path)).crossfade(false).build() },
                 contentDescription = null,

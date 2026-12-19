@@ -144,7 +144,8 @@ class TrackerChangeMonitor(
         discovered.forEach { (path, tracked) ->
             if (!trackedByPath.containsKey(path)) {
                 trackedByPath[path] = tracked
-                signaturesByPath.putIfAbsent(path, trackerSignature(tracked.dir))
+                // The signature pass under this same lock takes the initial snapshot
+                // after observation starts. Avoid listing every new directory twice.
                 val observer = createObserver(tracked)
                 observersByPath[path] = observer
                 startWatchingSafely(observer)
@@ -302,23 +303,7 @@ class TrackerChangeMonitor(
         return tracked
     }
 
-    private fun trackerSignature(dir: File): Long {
-        val files = dir.listFiles()
-            ?.filter {
-                it.isFile &&
-                    (it.extension.equals("json", ignoreCase = true) || it.extension.equals("ndjson", ignoreCase = true)) &&
-                    !it.name.startsWith(".") && !it.name.contains(".sync-conflict-")
-            }
-            ?.sortedBy { it.name }
-            .orEmpty()
-        var signature = 1125899906842597L
-        files.forEach { file ->
-            signature = signature * 31 + file.name.hashCode().toLong()
-            signature = signature * 31 + file.length()
-            signature = signature * 31 + file.lastModified()
-        }
-        return signature * 31 + files.size.toLong()
-    }
+    private fun trackerSignature(dir: File): Long = trackerDirectorySignature(dir)
 
     private fun queueInvalidations(invalidations: List<Invalidation>) {
         if (invalidations.isEmpty()) return

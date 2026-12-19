@@ -556,7 +556,7 @@ internal fun PdfLabelScrollbar(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(y = animatedPillOffsetY)
+                    .offset { androidx.compose.ui.unit.IntOffset(0, animatedPillOffsetY.roundToPx()) }
                     .padding(end = 6.dp)
                     .width(tickWidth)
                     .height(idlePillHeight)

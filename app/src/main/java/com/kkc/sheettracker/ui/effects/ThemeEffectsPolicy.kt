@@ -40,6 +40,12 @@ object ThemeEffectsPolicy {
     /** How often the overlay rechecks idle time while resting (cheap; no frames are drawn). */
     const val IDLE_POLL_MS = 500L
 
+    // A portrait or landscape Tab S8+ buffer is about 19 MiB. Bound the allocation
+    // and let Android release it during gestures, idle rest, or low-end mode.
+    fun cacheBackdrop(mode: ThemeEffectsMode, idleMs: Long, pixels: Long, lowEnd: Boolean): Boolean =
+        mode == ThemeEffectsMode.RUNNING && !lowEnd &&
+            idleMs in 1_500L until IDLE_STOP_MS && pixels in 1L..5_000_000L
+
     fun mode(
         effects: KKCThemeEffects,
         userEnabled: Boolean,

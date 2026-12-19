@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -70,7 +69,7 @@ fun Modifier.animateEntrance(
         delay((index.coerceAtMost(8)) * delayUnit.toLong())
         visible = true
     }
-    val alpha by animateFloatAsState(
+    val entranceAlpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
         label = "entranceAlpha"
@@ -84,8 +83,8 @@ fun Modifier.animateEntrance(
         label = "entranceOffsetY"
     )
     this
-        .alpha(alpha)
-        .offset(y = offsetY)
+        .graphicsLayer { alpha = entranceAlpha }
+        .offset { androidx.compose.ui.unit.IntOffset(0, offsetY.roundToPx()) }
 }
 
 /** Horizontal room [scrollShadowBleed] adds so child shadows aren't clipped at a scroll edge. */

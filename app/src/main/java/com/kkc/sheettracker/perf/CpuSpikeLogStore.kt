@@ -69,7 +69,8 @@ data class CpuSpikeEntry(
     /** Time since the last touch/key event when this entry was written. */
     val msSinceUserInput: Long? = null,
     /** How long the process has been running; a young process is still doing launch work. */
-    val processUptimeMs: Long? = null
+    val processUptimeMs: Long? = null,
+    val themeEffectsAnimating: Boolean? = null
 )
 
 class CpuSpikeLogStore(
@@ -185,6 +186,11 @@ class CpuSpikeLogStore(
             "stallId" to entry.stallId,
             "stallSamples" to entry.stallSamples,
             "longestWatchdogTickGapMs" to entry.longestWatchdogTickGapMs,
+            "episodeSamples" to entry.episodeSamples,
+            "userInputSamples" to entry.userInputSamples,
+            "msSinceUserInput" to entry.msSinceUserInput,
+            "processUptimeMs" to entry.processUptimeMs,
+            "themeEffectsAnimating" to entry.themeEffectsAnimating,
             "tabletId" to context.tabletId,
             "employeeName" to context.employeeName,
             "workMode" to context.workMode,
