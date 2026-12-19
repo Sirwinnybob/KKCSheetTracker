@@ -353,26 +353,12 @@ private fun DrawScope.monoBall(cx: Float, cy: Float, r: Float, color: Color, lca
     }
 }
 
-/** Star Wars: a flickering blue hologram ball over a little projector. */
+/**
+ * Galaxy: the armored battle ball (SnowballStation.kt), turned a little so its plating and the
+ * tilted energy ring show. The look keeps its old "hologram" code so older snowballs still match.
+ */
 private fun DrawScope.hologram(cx: Float, cy: Float, r: Float) {
-    val beam = Path().apply {
-        moveTo(cx - r * 0.12f, cy + r * 1.28f); lineTo(cx + r * 0.12f, cy + r * 1.28f)
-        lineTo(cx + r * 0.95f, cy + r * 0.2f); lineTo(cx - r * 0.95f, cy + r * 0.2f); close()
-    }
-    drawPath(beam, Brush.linearGradient(0f to hex(0xFF7FD8FF), 1f to hex(0xFF7FD8FF, 0f), start = Offset(cx, cy + r * 1.28f), end = Offset(cx, cy + r * 0.2f)))
-    soft(hex(0xFF5BC8FF), 0.35f, cx, cy - r * 0.05f, r * 0.85f, r * 0.2f)
-    val bc = Offset(cx, cy - r * 0.05f)
-    drawCircle(Brush.radialGradient(0f to hex(0xFFE8FBFF), 0.5f to hex(0xFF8EDCFF), 1f to hex(0xFF2E7FBF), center = Offset(cx - r * 0.3f, cy - r * 0.35f), radius = r * 1.3f), r * 0.88f, bc)
-    clipPath(circlePath(bc.x, bc.y, r * 0.88f)) {
-        var y = cy - r
-        while (y < cy + r) {
-            drawRect(hex(0xFF0B2A44, 0.28f), Offset(cx - r, y), Size(r * 2, r * 0.05f))
-            y += r * 0.14f
-        }
-        drawRect(hex(0xFFE8FBFF, 0.55f), Offset(cx - r, cy + r * 0.05f), Size(r * 2, r * 0.08f))
-    }
-    drawCircle(hex(0xFFFFE81F), r * 0.2f, Offset(cx, cy + r * 1.3f))
-    drawCircle(hex(0xFFFFF8B0), r * 0.1f, Offset(cx, cy + r * 1.3f))
+    drawArmoredStation(Offset(cx, cy), r * 0.64f, rot = 0.6f, glow = 0.2f)
 }
 
 /** Retro (Win95): 14x14 pixel art, dithered shading, hard outline, a navy drag trail. */

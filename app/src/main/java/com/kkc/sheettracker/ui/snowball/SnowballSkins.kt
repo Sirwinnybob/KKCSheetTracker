@@ -39,7 +39,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** What flies off the ball in the air and sprays out of the splat. */
-enum class SnowBit { CLUMP, SPARKLE, STAR, FLAKE, PIXEL, DROP, BUBBLE, DIGIT, PILL, BERRY, CANDY, CONFETTI }
+enum class SnowBit { CLUMP, SPARKLE, STAR, FLAKE, PIXEL, DROP, BUBBLE, DIGIT, PILL, BERRY, CANDY, CONFETTI, SHARD }
 
 /** What shows inside the packed snow after it lands. */
 enum class SnowPattern { NONE, GLOW, STRIPES, SCANLINES, PIXELS, KNIT, CODE, BANDS, WAVES, RAIN, STARS, STITCHES }
@@ -136,11 +136,12 @@ object SnowSkins {
             bit = SnowBit.PILL, bitColors = listOf(c(0xFFFF9966), c(0xFFCC99CC), c(0xFF9999FF), c(0xFFFFCC66)),
             pattern = SnowPattern.BANDS, patternColors = listOf(c(0xFFFF9966), c(0xFFCC99CC), c(0xFF9999FF), c(0xFFFFCC66))
         )
+        // Galaxy: icy white-blue snow from the armored ball, with ice and metal shards (SnowballStation.kt).
         SnowballIconCode.HOLOGRAM -> SnowSkin(
-            snow = c(0xFFE8FBFF), shade = c(0xFFA9E4FF), deep = c(0xFF5BC8FF), shadow = c(0xFF0B2A44), speck = c(0xFF8EDCFF),
-            glow = c(0xFF7FD8FF), glow2 = c(0xFF2E7FBF), veil = c(0xFFDDF4FF),
-            bit = SnowBit.SPARKLE, bitColors = listOf(c(0xFFE8FBFF), c(0xFF7FD8FF)),
-            pattern = SnowPattern.SCANLINES, patternColors = listOf(c(0xFF2E7FBF), c(0xFFE8FBFF))
+            snow = c(0xFFF4F9FF), shade = c(0xFFCFE0F5), deep = c(0xFF9FBCE3), shadow = c(0xFF0B1A33), speck = c(0xFFB8CDEA),
+            glow = c(0xFF9FDCFF), glow2 = c(0xFF46B6FF), veil = c(0xFFCFE4FF),
+            bit = SnowBit.SHARD, bitColors = listOf(c(0xFFE8F4FF), c(0xFF8792A8), c(0xFF7FD0FF)),
+            pattern = SnowPattern.GLOW, patternColors = listOf(c(0xFF46B6FF))
         )
         SnowballIconCode.RETRO -> SnowSkin(
             snow = c(0xFFFFFFFF), shade = c(0xFFC0C0C0), deep = c(0xFF9A9AB8), shadow = c(0xFF000080), speck = c(0xFF808080),
@@ -330,6 +331,19 @@ internal fun DrawScope.drawBit(skin: SnowSkin, i: Int, p: Offset, s: Float, rotD
         }
         SnowBit.CONFETTI -> rotate(rotDeg * 1.5f + i * 37f, p) {
             drawRect(col, Offset(p.x - s * 0.9f, p.y - s * 0.4f), Size(s * 1.8f, s * 0.8f))
+        }
+        SnowBit.SHARD -> rotate(rotDeg * 0.7f + i * 53f, p) {
+            // A sharp splinter of ice or hull plate: a thin four-sided shard with a bright edge.
+            val shard = Path().apply {
+                moveTo(p.x - s * 1.3f, p.y + s * 0.15f)
+                lineTo(p.x - s * 0.2f, p.y - s * 0.55f)
+                lineTo(p.x + s * 1.2f, p.y - s * 0.1f)
+                lineTo(p.x + s * 0.1f, p.y + s * 0.5f)
+                close()
+            }
+            if (i % 3 == 2) drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.35f * a), Color.Transparent), p, s * 1.6f), s * 1.6f, p)
+            drawPath(shard, col)
+            drawLine(Color.White.copy(alpha = 0.75f * a), Offset(p.x - s * 1.3f, p.y + s * 0.15f), Offset(p.x - s * 0.2f, p.y - s * 0.55f), max(1f, s * 0.14f), StrokeCap.Round)
         }
     }
 }

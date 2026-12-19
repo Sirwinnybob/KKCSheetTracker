@@ -102,7 +102,8 @@ import kotlinx.coroutines.withContext
  * step with Hours Tracker's copy of this file). The look matches the mockups Winston approved on Dec 14, 2026:
  * the room dims, a big shadow grows where it will land, the ball falls in slow then fast (2.2 s),
  * a white flash and a jolt, then packed snow with spray. A few swipes, a shake, or 15 s on its own
- * clears it; then it slides off the screen.
+ * clears it; then it slides off the screen. The Galaxy look comes in its own way (3.8 s): an armored
+ * ball drifts in, charges up and fires the snowball at the screen (SnowballStation.kt).
  */
 
 /** One hit to show: every snowball of a volley lands at once. */
@@ -217,7 +218,9 @@ private fun SnowballOverlay(
     val skins = remember(hit.key) { List(hit.seeds.size.coerceAtLeast(1)) { i -> SnowSkins.forLook(hit.lookAt(i)) } }
     val skinsMove = remember(skins) { skins.any { it.moves } }
     // ms since the overlay appeared; the snowball lands at `impactAt`.
-    val impactAt = if (reduceMotion) 0L else APPROACH_MS
+    val station = remember(hit.key) { hit.lookAt(0).style == SnowballIconCode.HOLOGRAM }
+    val approachMs = if (station) STATION_APPROACH_MS else APPROACH_MS
+    val impactAt = if (reduceMotion) 0L else approachMs
     var t by remember { mutableLongStateOf(0L) }
     var leaveStartedAt by remember { mutableLongStateOf(0L) }
     var melted by remember { mutableStateOf(false) }
@@ -236,7 +239,7 @@ private fun SnowballOverlay(
         if (w <= 0 || h <= 0) return@LaunchedEffect
         val shapes = splatsFor(hit, Size(w.toFloat(), h.toFloat()), density)
         val look = hit.lookAt(0)
-        if (!reduceMotion && ballSprite == null) {
+        if (!reduceMotion && !station && ballSprite == null) {
             ballSprite = offMainOrNull { ballSpriteFor(skins[0], look, density) }
         }
         baked = offMainOrNull { bakeSnow(hit.key, shapes, skins, w, h, density) }
@@ -267,6 +270,8 @@ private fun SnowballOverlay(
                 currentOnJolt(
                     if (!reduceMotion && sinceImpact in 0 until JOLT_MS)
                         sin(sinceImpact / 1000f * 90f) * 14f * density * (1f - sinceImpact / JOLT_MS.toFloat())
+                    // Galaxy: a small rumble while the armored ball charges up.
+                    else if (!reduceMotion && station && sinceImpact < 0) stationRumble(t, density)
                     else 0f
                 )
             }
@@ -358,7 +363,9 @@ private fun SnowballOverlay(
         if (!landed) {
             Canvas(Modifier.fillMaxSize()) {
                 val shape = splatsFor(hit, size, density).first()
-                drawIncoming(shape, (t.toFloat() / APPROACH_MS).coerceIn(0f, 1f), density, flight, skins[0], hit.lookAt(0), ballSprite)
+                val u = (t.toFloat() / approachMs).coerceIn(0f, 1f)
+                if (station) drawStationShot(shape.cx * density, shape.cy * density, u, density)
+                else drawIncoming(shape, u, density, flight, skins[0], hit.lookAt(0), ballSprite)
             }
         }
         if (landed) {
@@ -408,6 +415,13 @@ private fun SnowballOverlay(
             // White flash on impact.
             if (!reduceMotion && sinceImpact < FLASH_MS) {
                 Canvas(Modifier.fillMaxSize()) { drawRect(Color.White.copy(alpha = 0.85f * (1f - sinceImpact / FLASH_MS.toFloat()))) }
+            }
+            // Galaxy: light rays burst out from where it hit.
+            if (!reduceMotion && station && sinceImpact < 700) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val shape = splatsFor(hit, size, density).first()
+                    drawStationImpactRays(shape.cx * density, shape.cy * density, sinceImpact, density)
+                }
             }
             val labelAlpha = (sinceImpact / LABEL_IN_MS.toFloat()).coerceIn(0f, 1f) * (1f - leaveT)
             if (labelAlpha > 0.01f) {
