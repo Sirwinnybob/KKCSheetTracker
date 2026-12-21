@@ -7,6 +7,18 @@ import org.junit.Test
 
 /** Source-text checks that the theme effects reach the screen and stay inside their battery rules. */
 class ThemeEffectsWiringTest {
+    @Test
+    fun calculatorBlursTheCompletedThemeInBothNavigationStacks() {
+        val main = source("MainActivity.kt")
+        assertTrue(main.indexOf("CalculatorRoot {") in 0 until main.indexOf("ThemeEffectsHost("))
+        val root = source("navigation/CalculatorRoot.kt")
+        assertTrue(root.contains("if (open.value) Modifier.hazeSource(haze)"))
+        assertTrue(root.indexOf("Box(source,") in 0 until root.indexOf("CalculatorOverlayHost("))
+        assertTrue(root.contains("hazeState = haze"))
+        val nav = source("navigation/NavGraph.kt")
+        assertEquals(2, nav.lines().count { "val calculatorState = LocalCalculatorState.current" in it })
+        assertTrue("CalculatorOverlayHost(" !in nav)
+    }
 
     private fun source(path: String) = SourceFiles.mainSource("com/kkc/sheettracker/$path").readText()
 

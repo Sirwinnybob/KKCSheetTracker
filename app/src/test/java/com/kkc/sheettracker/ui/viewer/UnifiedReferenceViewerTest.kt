@@ -1,6 +1,7 @@
 package com.kkc.sheettracker.ui.viewer
 
 import com.kkc.sheettracker.data.models.CabinetPageDetail
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -8,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UnifiedReferenceViewerTest {
+
+    @Test
+    fun toolbarNavigatorRequestIsIndependentOfPageCountAndPaneReloads() {
+        val ui = listOf("src/main", "app/src/main")
+            .map { File(it, "java/com/kkc/sheettracker/ui") }.first { it.isDirectory }
+        val viewer = ui.resolve("viewer/UnifiedReferenceViewer.kt").readText()
+        val pane = ui.resolve("components/ReferencePdfPane.kt").readText()
+        assertTrue(viewer.contains("LaunchedEffect(tocRequestToken)"))
+        assertTrue(viewer.contains("if (tocRequestToken > 0) showSheetNavigator = true"))
+        assertTrue(viewer.contains("onOpenSheetNavigator = { showSheetNavigator = true }"))
+        assertTrue("Page reloads must not replay toolbar requests", "tocRequestToken" !in pane)
+    }
 
     @Test
     fun buildVirtualReverseIndex_buildsLookupIgnoringCase() {

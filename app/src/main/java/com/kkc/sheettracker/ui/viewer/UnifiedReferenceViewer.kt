@@ -808,7 +808,6 @@ fun UnifiedReferenceViewer(
                 pageStepper = pageStepper,
                 showMarkupToggleButton = showMarkupToggleButton,
                 innerPadding = innerPadding,
-                tocRequestToken = tocRequestToken,
                 displayPageOverride = clampedDisplayPage,
                 displayTotalPagesOverride = effectiveTotalPages,
                 onStepPage = {
@@ -947,6 +946,8 @@ fun UnifiedReferenceViewer(
         }
     }
 
+    // Handle toolbar requests once across both modes. Loading a dark/light PDF
+    // resets the page count and must never replay a dismissed request.
     LaunchedEffect(tocRequestToken) {
         if (tocRequestToken > 0) showSheetNavigator = true
     }

@@ -69,6 +69,7 @@ import com.kkc.sheettracker.data.IdlePowerSaveStore
 import com.kkc.sheettracker.ui.components.LowEndModeFlags
 import com.kkc.sheettracker.ui.components.WebViewBlurGate
 import com.kkc.sheettracker.ui.components.LocalLowEndMode
+import com.kkc.sheettracker.navigation.CalculatorRoot
 import com.kkc.sheettracker.ui.effects.ThemeEffectsHost
 import com.kkc.sheettracker.ui.components.LocalScrollPreviewLabelOnly
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
@@ -522,6 +523,7 @@ class MainActivity : ComponentActivity() {
                         LocalIdlePollIntervalOverrideMs provides idleActivityTracker.pollIntervalOverrideMs,
                         LocalIdleReset provides idleActivityTracker::reset
                     ) {
+                        CalculatorRoot {
                         // Christmas snow and the like: a no-op wrapper unless the theme has effects.
                         ThemeEffectsHost(
                             effects = themeCatalog.activeTheme.tokens.effects,
@@ -648,7 +650,8 @@ class MainActivity : ComponentActivity() {
                         )
                             } // SnowballHost
                             } // LocalSnowballIcon
-                        }
+                        } // ThemeEffectsHost
+                        } // CalculatorRoot
                 }
 
                     // Outcomes of CNC moves and mix changes, on whatever screen is open.

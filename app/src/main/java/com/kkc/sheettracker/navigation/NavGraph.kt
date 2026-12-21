@@ -43,9 +43,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
-import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -158,10 +155,8 @@ import com.kkc.sheettracker.ui.components.LocalHasPendingUpdates
 import com.kkc.sheettracker.ui.components.LocalKKCTopBarSharedScope
 import com.kkc.sheettracker.ui.components.ProvideKKCTopBarRoute
 import com.kkc.sheettracker.ui.components.NavBarDecorationState
-import com.kkc.sheettracker.ui.components.CalculatorOverlayHost
 import com.kkc.sheettracker.ui.components.ClockInOverlay
 import com.kkc.sheettracker.ui.components.NavDestination
-import com.kkc.sheettracker.ui.components.rememberCalculatorOverlayState
 import com.kkc.sheettracker.ui.components.LocalIdlePollIntervalOverrideMs
 import com.kkc.sheettracker.ui.components.LocalIdleReset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -728,8 +723,7 @@ private fun MultiBackStackNavigation(
     val safetySubscriptionManager = remember(safetyRepository) { SafetySubscriptionManager(safetyRepository) }
     val safetyNotificationCount by safetySubscriptionManager.notificationCount.collectAsState()
     val activity = LocalActivity.current
-    val calculatorState = rememberCalculatorOverlayState()
-    val compactWidth = rememberCompactWidthClass()
+    val calculatorState = LocalCalculatorState.current
     val context = LocalContext.current
     val timecardConfig = remember { TimecardServerConfig.create(context) }
     val adminSyncConfig = remember { AdminSyncConfig.create(context) }
@@ -1364,12 +1358,6 @@ private fun MultiBackStackNavigation(
             }
         }
 
-        CalculatorOverlayHost(
-            state = calculatorState,
-            compactWidth = compactWidth,
-            hazeState = hazeState,
-            modifier = Modifier.fillMaxSize()
-        )
         val isCurrentPageActiveClockIn = remember(selectedTab, jobsCurrentRoute, jobsBackStack?.arguments, clockInState.snapshot) {
             val snap = clockInState.snapshot
             if (!snap.isActive) false
@@ -2781,8 +2769,7 @@ private fun LegacySingleStackNavigation(
     val legacySafetyRepository = remember(basePath) { SafetyRepository(basePath) }
     val legacySafetySubscriptionManager = remember(legacySafetyRepository) { SafetySubscriptionManager(legacySafetyRepository) }
     val safetyNotificationCount by legacySafetySubscriptionManager.notificationCount.collectAsState()
-    val calculatorState = rememberCalculatorOverlayState()
-    val compactWidth = rememberCompactWidthClass()
+    val calculatorState = LocalCalculatorState.current
     val hardwoodsRepository = remember(basePath) { HardwoodsRepository(File(basePath)) }
     val hardwoodsScanCoordinator = remember(hardwoodsRepository) { HardwoodsScanCoordinator(hardwoodsRepository) }
     val specialtyRepository = remember(basePath, specialtyProgressStore) {
@@ -4302,12 +4289,6 @@ private fun LegacySingleStackNavigation(
             }
         }
 
-        CalculatorOverlayHost(
-            state = calculatorState,
-            compactWidth = compactWidth,
-            hazeState = hazeState,
-            modifier = Modifier.fillMaxSize()
-        )
         val legacyBackStack by navController.currentBackStackEntryAsState()
         val legacyCurrentRoute = legacyBackStack?.destination?.route
         val isLegacyCurrentPageActiveClockIn = remember(legacyCurrentRoute, legacyBackStack?.arguments, clockInState.snapshot) {
@@ -4366,14 +4347,6 @@ internal fun specialtySplitViewRoute(
         assemblyPage = assemblyPage,
         plansPage = plansPage
     )
-}
-
-@OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
-@Composable
-private fun rememberCompactWidthClass(): Boolean {
-    val activity = LocalActivity.current ?: return false
-    val windowSizeClass = calculateWindowSizeClass(activity)
-    return windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact
 }
 
 internal fun referenceViewerRoute(jobFolderName: String, docType: ReferenceDocType, page: Int): String {

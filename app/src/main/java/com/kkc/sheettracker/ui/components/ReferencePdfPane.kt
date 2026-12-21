@@ -522,7 +522,6 @@ fun ReferencePdfPane(
     /** False when the host shows its own pencil toggle. */
     showMarkupToggleButton: Boolean = true,
     innerPadding: Dp = 8.dp,
-    tocRequestToken: Int = 0,
     displayPageOverride: Int? = null,
     displayTotalPagesOverride: Int? = null,
     onStepPage: ((Int) -> Unit)? = null,
@@ -603,16 +602,6 @@ fun ReferencePdfPane(
         val clamped = currentPage.coerceIn(1, totalPages.coerceAtLeast(1))
         if (clamped != currentPage) onCurrentPageChange(clamped)
         onTotalPagesChanged(totalPages)
-    }
-
-    LaunchedEffect(tocRequestToken, totalPages) {
-        if (tocRequestToken > 0) {
-            if (onOpenSheetNavigator != null) {
-                onOpenSheetNavigator()
-            } else if (totalPages > 0) {
-                showToc = true
-            }
-        }
     }
 
     LaunchedEffect(currentPage) {
