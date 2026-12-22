@@ -217,7 +217,8 @@ internal class XilogRenestClient(
                 } else {
                     result?.text("error") ?: detail ?: "The remake service is unavailable."
                 }
-                throw XilogRepairException(message, response.code < 500)
+                throw XilogRepairException(message, response.code < 500,
+                    retryable = response.code == 409 && result?.text("code") in machineRefusals)
             }
             if (result == null || result["ok"].booleanValue() != true) invalidAction()
             result
@@ -225,6 +226,7 @@ internal class XilogRenestClient(
     }
 
     private companion object {
+        val machineRefusals = setOf("state_unreadable", "machine_busy_with_pgm")
         val modes = setOf("pack", "pack_y", "in_place", "isolate_pins", "isolate_in_place", "isolate_bracket", "isolate_corner")
         val gson = Gson()
         val json = "application/json".toMediaType()

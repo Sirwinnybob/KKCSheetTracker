@@ -4,7 +4,12 @@ import com.google.gson.JsonObject
 import com.kkc.sheettracker.data.cnc.CncMachine
 import java.io.IOException
 
-internal class XilogRepairException(message: String, val terminal: Boolean) : IOException(message)
+internal class XilogRepairException(
+    message: String,
+    val terminal: Boolean,
+    /** Nothing was changed, and the same request can be sent again once the machine allows it. */
+    val retryable: Boolean = false,
+) : IOException(message)
 
 internal data class XilogRepairProposal(
     val expectedSha256: String,

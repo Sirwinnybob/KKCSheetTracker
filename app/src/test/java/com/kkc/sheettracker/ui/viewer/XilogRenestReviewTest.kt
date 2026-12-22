@@ -70,6 +70,47 @@ class XilogRenestReviewTest {
         }
     }
 
+    @Test fun aRefusedSaveShowsTheReasonAndKeepsTheProposalForARetry() = runBlocking {
+        MockWebServer().use { server ->
+            val revision = "a".repeat(64)
+            val program = "R560201Z.pgm"
+            val view = """{"panel":{"width":96,"height":48,"unit":"in"},"geometry":[],"warningCount":0}"""
+            server.enqueue(MockResponse().setBody("""{"ok":true,"version":2,"machineId":"scm","program":"$program",
+                "expectedSha256":"$revision","metadataRevision":"$revision","proposalSha256":"$revision",
+                "mode":"pack","skinPassAdded":false,"parts":1,"partNumbers":[4],"original":$view,"proposed":$view}"""))
+            fun refuse(status: Int, code: String, reason: String) = server.enqueue(MockResponse()
+                .setResponseCode(status).setBody("""{"ok":false,"code":"$code","error":"$reason"}"""))
+            refuse(409, "machine_busy_with_pgm", "The machine is cutting a selected PGM.")
+            refuse(500, "internal", "Disk is full.")
+            refuse(409, "preview_changed", "The proposed remake changed. Preview it again.")
+            val client = XilogRenestClient(server.url("/").toString(), "scm", "736 - Test", "736 - Plywood.pdf",
+                1, program, "in")
+            val review = XilogRenestReview(client, this, program, onProposal = {})
+            suspend fun finishTurn() = coroutineContext[Job]!!.children.toList().forEach { it.join() }
+            fun lastFailure() = (review.log.last() as RenestChatEntry.Failure).text
+
+            review.preview(listOf(4), revision)
+            finishTurn()
+            server.takeRequest()
+            review.apply()
+            finishTurn()
+            assertEquals("Not saved. The machine is cutting a selected PGM. Then tap Save remake sheet again.", lastFailure())
+            assertEquals(listOf(4), review.proposal?.partNumbers)
+            val first = server.takeRequest().body.readUtf8()
+
+            review.apply()
+            finishTurn()
+            assertEquals("The save could not be confirmed. Disk is full. " +
+                "Tap Save remake sheet again to check the same request.", lastFailure())
+            assertEquals(first, server.takeRequest().body.readUtf8())
+
+            review.apply()
+            finishTurn()
+            assertEquals("The proposed remake changed. Preview it again.", lastFailure())
+            assertNull(review.proposal)
+        }
+    }
+
     @Test fun materialSamplesFollowTheSelectedFaceAndLayout() = runBlocking {
         MockWebServer().use { server ->
             fun view(sample: Int): String {

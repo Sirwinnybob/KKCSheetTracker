@@ -322,9 +322,12 @@ internal class XilogRenestReview(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                val confirmed = (failure as? XilogRepairException)?.terminal == true
-                val message = if (applying && !confirmed) {
-                    "The save could not be confirmed. Tap Save remake sheet again to check the same request."
+                val refusal = failure as? XilogRepairException
+                val message = if (applying && refusal?.retryable == true) {
+                    "Not saved. ${refusal.message} Then tap Save remake sheet again."
+                } else if (applying && refusal?.terminal != true) {
+                    listOfNotNull("The save could not be confirmed.", refusal?.message,
+                        "Tap Save remake sheet again to check the same request.").joinToString(" ")
                 } else {
                     if (applying) proposal = null
                     failure.message ?: "The remake could not be checked."
