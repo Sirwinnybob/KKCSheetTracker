@@ -4,6 +4,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import kotlin.math.*
 
+/** How far the palm is pulled down: hauled back slowly, let go, then it whips past upright. */
+private fun palmBend(t: Float): Float {
+    val snap = unit((t - 2.93f) / .29f)
+    return smooth((t - .91f) / 2.02f) - snap * snap - whip(t - 3.22f, 6.9f, 15f, 5f)
+}
+
 internal fun SceneArt.palm(): Offset {
     dot(-69f, -66f, 49f, Color(0xFFffce75))
     glow(-69f, -66f, 87f, Color(0xFFffdc7d).copy(alpha = .4f))
@@ -22,8 +28,10 @@ internal fun SceneArt.palm(): Offset {
     }
     oval(0f, 136f, 146f, 29f, Color(0xFFffe199))
     oval(10f, 145f, 139f, 20f, Color(0xFFdfac63))
-    val bend = smooth((t - .91f) / 2.02f) - smooth((t - 2.93f) / .29f)
+    val bend = palmBend(t)
     val crown = Offset(24 - 114 * bend, -58 + 73 * bend)
+    // The leaves trail behind the trunk.
+    val trail = .7f * (bend - palmBend(t - .07f))
     for (i in 0..28) {
         val v = i / 28f
         val x = 35 + (crown.x - 35) * v * v + 28 * sin(v * TURN / 2)
@@ -33,7 +41,7 @@ internal fun SceneArt.palm(): Offset {
     }
     at(crown.x, crown.y, -.7f * bend) {
         repeat(7) { i ->
-            at(angle = -2.89f + i * .74f) {
+            at(angle = -2.89f + i * .74f + trail + .035f * sin(t * 2.3f + i)) {
                 path(
                     "M0 0Q47 -53 110 3Q62 -7 0 0",
                     if (i % 2 == 0) Color(0xFF0e906d) else Color(0xFF23c896),
@@ -50,7 +58,8 @@ internal fun SceneArt.palm(): Offset {
             for (i in -3..3) snow(i * 6f, 14 + i * i * .8f, 9f)
         }
     }
-    return crown + Offset(0f, 25f)
+    // The snowball leaves from where the trunk was at the shot, not from where it whips to.
+    return if (t <= 3.22f) crown + Offset(0f, 25f) else Offset(24f, -33f)
 }
 
 internal fun SceneArt.shell() {
@@ -61,7 +70,7 @@ internal fun SceneArt.shell() {
         dot(x, y, r, Color(0xFF50eaff).copy(alpha = .26f))
         dot(x - r * .34f, y - r * .3f, r * .26f, frost)
     }
-    at(y = 44f, sx = 1f, sy = .14f + .86f * unit((t - .65f) / 1.25f)) {
+    at(y = 44f, sx = 1f, sy = .14f + .86f * settle((t - .65f) / 1.25f, .9f)) {
         for (i in -5..5) at(angle = i * .255f) {
             val h = 144 - i * i * 1.6f
             oval(
@@ -103,13 +112,16 @@ internal fun SceneArt.shell() {
         repeat(3) { ring(76f + 10 * it, t * 3 + it * 2, 1.9f, Color(0xFF54ecff), 4f) }
     }
     glow(0f, 0f, 68f, Color(0xFF54ecff))
-    val r = 5 + charge * 29
-    scope.drawCircle(
-        gradient(-r, r, Color.White, Color(0xFFbfffff), Color(0xFF64bbf5), Color(0xFFdbaef2)),
-        r,
-        Offset.Zero,
-    )
-    dot(-r * .32f, -r * .42f, r * .21f, frost)
+    // The pearl is what gets fired, so it is gone from the shell right after.
+    val r = (5 + smooth(charge) * 29) * (1 - smooth(since(SnowScene.Ocean) / .07f))
+    if (r > .5f) {
+        scope.drawCircle(
+            gradient(-r, r, Color.White, Color(0xFFbfffff), Color(0xFF64bbf5), Color(0xFFdbaef2)),
+            r,
+            Offset.Zero,
+        )
+        dot(-r * .32f, -r * .42f, r * .21f, frost)
+    }
 }
 
 internal fun SceneArt.fir(width: Float, height: Float, shot: Float) {

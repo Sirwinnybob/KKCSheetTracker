@@ -55,8 +55,8 @@ internal fun SceneArt.terminal() {
 internal fun SceneArt.cruiser(shot: Float) {
     repeat(102) { i ->
         val b = i * 2.4f
-        val r = 15 + (noise(i) * 285 + t * 32) % 285
-        val end = r + 2 + shot * 32
+        val r = 15 + (noise(i) * 285 + t * 32 + charged(t) * 110) % 285
+        val end = r + 2 + charge * charge * 12 + shot * 32
         line(
             r * cos(b),
             r * sin(b),
@@ -126,7 +126,7 @@ internal fun SceneArt.cruiser(shot: Float) {
         dot(0f, 0f, 19f, Color(0xFF494568))
         dot(0f, 0f, 16f, Color(0xFF0a1128))
         repeat(8) {
-            ring(12 + 8 * (1 - charge), it * TURN / 8 + t * charge, .48f, panels[it % 4], 3f)
+            ring(12 + 8 * (1 - charge), it * TURN / 8 + charged(t) * 2.6f, .48f, panels[it % 4], 3f)
         }
         glow(0f, 0f, 12 + 46 * charge, Color(0xFF90cbff))
         dot(0f, 0f, 3 + 11 * charge, frost)

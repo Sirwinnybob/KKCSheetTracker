@@ -55,21 +55,33 @@ private val poses =
         floatArrayOf(3.8f, -6f, 4f, -.07f, 32f, 57f, -14f, 65f, -90f, 31f, -1.05f),
     )
 
-private fun pose(t: Float): FloatArray {
+/**
+ * Speed of channel [i] as it passes key [n]. The keys are not evenly spaced, so it is worked out per
+ * second: the same speed leaves a key as arrived at it, and nothing swings past its own key.
+ */
+private fun speedAt(n: Int, i: Int): Float {
+    if (n == 0 || n == poses.lastIndex) return 0f
+    val before = poses[n][0] - poses[n - 1][0]
+    val after = poses[n + 1][0] - poses[n][0]
+    val arriving = (poses[n][i] - poses[n - 1][i]) / before
+    val leaving = (poses[n + 1][i] - poses[n][i]) / after
+    if (arriving * leaving <= 0f) return 0f
+    val w1 = 2 * after + before
+    val w2 = after + 2 * before
+    return (w1 + w2) / (w1 / arriving + w2 / leaving)
+}
+
+internal fun pose(t: Float): FloatArray {
     val n = poses.indexOfFirst { it[0] >= t }.let { if (it < 0) poses.lastIndex else max(1, it) }
     val a = poses[n - 1]
     val b = poses[n]
-    val p = poses[max(0, n - 2)]
-    val q = poses[min(n + 1, poses.lastIndex)]
-    val f = unit((t - a[0]) / (b[0] - a[0]))
+    val span = b[0] - a[0]
+    val f = unit((t - a[0]) / span)
     return FloatArray(a.size) { i ->
-        a[i] +
-            .5f *
-                f *
-                (b[i] - p[i] +
-                    f *
-                        (2 * p[i] - 5 * a[i] + 4 * b[i] - q[i] +
-                            f * (3 * (a[i] - b[i]) + q[i] - p[i])))
+        val u = 1 - f
+        a[i] * u * u * (1 + 2 * f) +
+            b[i] * f * f * (3 - 2 * f) +
+            span * f * u * (u * speedAt(n - 1, i) - f * speedAt(n, i))
     }
 }
 
