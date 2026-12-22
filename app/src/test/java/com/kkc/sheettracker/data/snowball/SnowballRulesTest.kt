@@ -32,14 +32,12 @@ class SnowballRulesTest {
     }
 
     @Test
-    fun `a snowball within 5 minutes of the last hit waits until the 5 minutes are up`() {
-        val lastHit = now - 2 * 60_000
-        val hits = listOf(SnowballRules.hitFileName("a", lastHit))
-        val d = SnowballRules.decide(listOf(ball("a", "Tye", 3), ball("b", "Kevin", 1)), hits, now)
-        assertEquals(SnowballDecision.WaitUntil(lastHit + SnowballRules.MIN_GAP_MS), d)
-        // ...and lands once they are.
-        val later = SnowballRules.decide(listOf(ball("a", "Tye", 3), ball("b", "Kevin", 1)), hits, lastHit + SnowballRules.MIN_GAP_MS)
-        assertEquals(listOf("b"), (later as SnowballDecision.Land).volley.map { it.id })
+    fun `pending throws land together exactly 30 seconds after the last hit`() {
+        val hits = listOf(SnowballRules.hitFileName("a", now))
+        val inbox = listOf(ball("a", "Tye", 3), ball("b", "Kevin", 1), ball("c", "Barry", 0))
+        assertEquals(SnowballDecision.WaitUntil(now + 30_000), SnowballRules.decide(inbox, hits, now + 29_999))
+        val landed = SnowballRules.decide(inbox, hits, now + 30_000) as SnowballDecision.Land
+        assertEquals(listOf("b", "c"), landed.volley.map { it.id })
     }
 
     @Test

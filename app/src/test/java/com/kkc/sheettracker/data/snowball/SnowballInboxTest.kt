@@ -27,7 +27,7 @@ class SnowballInboxTest {
     }
 
     @Test
-    fun `three coworkers throw, one hit, then the 5 minute gap, then the next`() {
+    fun `three coworkers throw, one hit, then the 30-second gap, then the next`() {
         val store = FakeStore()
         val inbox = SnowballInbox(store)
         throwAt(store, "389", "a", "Tye", t0 - 60_000)
@@ -39,9 +39,9 @@ class SnowballInboxTest {
         assertTrue(inbox.markLanded("389", first.volley, t0))
         assertEquals(SnowballDecision.Nothing, inbox.check("389", t0 + 1_000))
 
-        // Tye throws again a minute later: it waits for the 5 minutes.
-        throwAt(store, "389", "d", "Tye", t0 + 60_000)
-        assertEquals(SnowballDecision.WaitUntil(t0 + SnowballRules.MIN_GAP_MS), inbox.check("389", t0 + 61_000))
+        // Tye throws again ten seconds into the cooldown.
+        throwAt(store, "389", "d", "Tye", t0 + 10_000)
+        assertEquals(SnowballDecision.WaitUntil(t0 + SnowballRules.MIN_GAP_MS), inbox.check("389", t0 + 11_000))
         val second = inbox.check("389", t0 + SnowballRules.MIN_GAP_MS) as SnowballDecision.Land
         assertEquals(listOf("d"), second.volley.map { it.id })
     }
@@ -53,9 +53,12 @@ class SnowballInboxTest {
         // KKC showed it and wrote the hit file: Hours Tracker doesn't show it again.
         store.writeHit("389", SnowballRules.hitFileName("a", t0 - 30_000), "{}")
         assertEquals(SnowballDecision.Nothing, SnowballInbox(store).check("389", t0))
-        // A new one waits out the 5 minutes from KKC's hit.
+        // The next throw uses the same cooldown across both apps.
         throwAt(store, "389", "b", "Kevin", t0 - 10_000)
-        assertEquals(SnowballDecision.WaitUntil(t0 - 30_000 + SnowballRules.MIN_GAP_MS), SnowballInbox(store).check("389", t0))
+        val inbox = SnowballInbox(store)
+        assertEquals(SnowballDecision.WaitUntil(t0), inbox.check("389", t0 - 1))
+        val next = inbox.check("389", t0) as SnowballDecision.Land
+        assertEquals(listOf("b"), next.volley.map { it.id })
     }
 
     @Test

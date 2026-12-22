@@ -15,7 +15,7 @@ import java.time.Instant
  *   <recipientPin>/snowballs/<snowballId>.json            written by the thrower's Hours Tracker
  *   <recipientPin>/snowball_hits/<hitAtMs>_<snowballId>.json   written by whichever app showed it
  * The hit file's name carries the time, so a folder listing alone says which snowballs already
- * landed and when the last one did (for the 5 minute gap).
+ * landed and when the last one did (for the 30-second gap).
  */
 
 /** One thrown snowball, as written to the recipient's `snowballs` folder. */
@@ -39,7 +39,7 @@ sealed class SnowballDecision {
     /** Nothing waiting. */
     object Nothing : SnowballDecision()
 
-    /** Snowballs are waiting but the last hit was under 5 minutes ago; look again at [atMs]. */
+    /** Snowballs are waiting but the last hit was under 30 seconds ago; look again at [atMs]. */
     data class WaitUntil(val atMs: Long) : SnowballDecision()
 
     /** Land these together as one hit (oldest first). */
@@ -64,7 +64,7 @@ object SnowballRules {
     const val RETURN_ITEM_ID = "consumable_snowball_return"
 
     /** Hits on one person land at least this far apart; later ones wait and land together. */
-    const val MIN_GAP_MS = 5 * 60_000L
+    const val MIN_GAP_MS = 30_000L
 
     /** At most this many splats in one hit, so even a big volley clears with a few swipes. */
     const val MAX_SPLATS = 5
@@ -102,7 +102,7 @@ object SnowballRules {
     /**
      * Decides what lands now.
      * - Snowballs already hit or with an unreadable time are ignored.
-     * - When the last hit was under 5 minutes ago, everything waits until the 5 minutes are up.
+     * - When the last hit was under 30 seconds ago, everything waits until the 30 seconds are up.
      * - Otherwise every waiting snowball lands together in one hit.
      */
     fun decide(inbox: List<Snowball>, hitFileNames: List<String>, nowMs: Long): SnowballDecision {
