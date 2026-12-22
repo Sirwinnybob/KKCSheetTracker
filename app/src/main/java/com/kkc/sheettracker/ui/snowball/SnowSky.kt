@@ -17,8 +17,8 @@ internal class MoonSling(private val target: Offset) {
     private val fires = SnowScene.Moon.releaseMs / 1000f
     private val flight = STATION_APPROACH_MS / 1000f - fires
     // Comes out on the target's side, and crosses the moon rising or falling towards it.
-    private val side = if (target.x < 0f) -1f else 1f
-    private val rise = if (target.y > 0f) 1f else -1f
+    val side = if (target.x < 0f) -1f else 1f
+    val rise = if (target.y > 0f) 1f else -1f
     // Where it stops circling, and how far it would go from there in the time the flight takes.
     private val leave = circling(fires)
     private val earlier = circling(fires - .002f)
@@ -107,21 +107,37 @@ private fun SceneArt.slungBall(sling: MoonSling, behind: Boolean) {
     snow(now.at.x, now.at.y, r, sling.angle(t) * .5f)
 }
 
-internal fun SceneArt.moonAssist(sling: MoonSling) {
-    repeat(70) { i ->
-        val star = polar(i * 2.4f + t * .12f, 80 + noise(i) * 190)
-        val twinkle = .7f + .3f * sin(t * 3 + i)
-        star(star.x, star.y, (1 + 4 * noise(i + 7)) * twinkle, if (i % 3 == 0) amber else frost)
-    }
-    glow(-36f, 0f, 147f, Color(0xFF7294ff).copy(alpha = .47f))
-    slungBall(sling, behind = true)
-    // The unlit side, so the snowball really goes behind it.
-    scope.drawCircle(
-        gradient(-107f, 107f, Color(0xFF34407c), Color(0xFF1b2150)),
-        106.5f,
-        Offset.Zero,
+/** Deep space over the whole screen, whatever its shape. */
+internal fun SceneArt.nightSky(width: Float, height: Float) {
+    val dusk = smooth(t / .6f)
+    scope.drawRect(
+        gradient(
+            -height / 2,
+            height / 2,
+            Color(0xFF080c26),
+            Color(0xFF151c4c),
+            Color(0xFF2a3575),
+        ),
+        Offset(-width / 2, -height / 2),
+        androidx.compose.ui.geometry.Size(width, height),
+        alpha = dusk,
     )
-    at(angle = -.35f + .1f * sin(t * 1.3f)) {
+    repeat(150) { i ->
+        val x = (noise(i) - .5f) * width
+        val y = (noise(i + 131) - .5f) * height
+        val twinkle = dusk * (.65f + .35f * sin(t * (1.5f + 3 * noise(i + 60)) + i))
+        val color = if (i % 5 == 0) amber else frost
+        if (i % 6 == 0) star(x, y, (3 + 4 * noise(i + 7)) * twinkle, color)
+        else dot(x, y, .5f + 1.1f * noise(i + 7), color.copy(alpha = twinkle))
+    }
+}
+
+internal fun SceneArt.moonAssist(sling: MoonSling) {
+    glow(-36f * sling.side, 0f, 170f, Color(0xFF7294ff).copy(alpha = .4f))
+    slungBall(sling, behind = true)
+    // The open side faces where the snowball comes round, so only the bright part ever covers it.
+    val open = if (sling.rise < 0f) .68f else -.2f
+    at(angle = sling.side * (open + .08f * sin(t * 1.3f)), sx = sling.side, sy = 1f) {
         path(
             "M41 -99A107 107 0 1 0 83 67C-34 95 -77 -43 41 -99",
             gradient(-103f, 106f, Color(0xFFfffbd2), Color(0xFFffe395), Color(0xFFd38750)),

@@ -41,6 +41,7 @@ private fun SceneArt.launcher(
         else if (scene == SnowScene.Moon) 1f - drift * .94f
         else 1f - drift * .94f - .16f * kick(since(scene))
     var source = Offset.Zero
+    if (scene == SnowScene.Moon) nightSky(width, height)
     val start =
         when (scene) {
             SnowScene.Ocean -> Offset(65f, 154f)
