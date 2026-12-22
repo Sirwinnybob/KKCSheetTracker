@@ -80,3 +80,20 @@ test('shared zoom responds to keyboard and stops on focus loss', () => {
   assert.equal(interaction.step(), false);
   interaction.dispose();
 });
+
+test('zoom covers the same distance at any frame rate and does not jump after a pause', () => {
+  const travel = fps => {
+    const engine = fixture();
+    const keys = new EventTarget();
+    const interaction = viewer.setupViewerControls(engine, () => [], { getElementById: () => null }, keys);
+    const event = new Event('keydown'); Object.assign(event, { key: '+' }); keys.dispatchEvent(event);
+    interaction.step(60_000);
+    const first = 10 - engine.camera.position.z;
+    for (let i = 1; i <= fps; i++) interaction.step(60_000 + i * 1000 / fps);
+    interaction.dispose();
+    return { first, second: 10 - engine.camera.position.z - first };
+  };
+  const slow = travel(20), fast = travel(120);
+  assert.ok(Math.abs(slow.second - fast.second) < 1e-6);
+  assert.ok(Math.abs(slow.first * 60 - slow.second) < 1e-6, 'first frame moves one 60 fps step');
+});
