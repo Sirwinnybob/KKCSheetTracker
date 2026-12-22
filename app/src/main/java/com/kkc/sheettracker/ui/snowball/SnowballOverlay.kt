@@ -99,7 +99,7 @@ import kotlinx.coroutines.withContext
 
 /*
  * Hours Tracker shares the hit format, splats and wipe behavior with KKCSheetTracker.
- * Galaxy draws its station live. Other supported looks stream a local 3.8-second scene.
+ * Galaxy draws its station live. Themed launchers draw directly on the same 3.8-second clock.
  * Classic and unsupported looks use the original 2.2-second flight.
  */
 
@@ -216,15 +216,10 @@ private fun SnowballOverlay(
     val skinsMove = remember(skins) { skins.any { it.moves } }
     // ms since the overlay appeared; the snowball lands at `impactAt`.
     val station = remember(hit.key) { hit.lookAt(0).style == SnowballIconCode.HOLOGRAM }
-    val scene = if (reduceMotion) null else SnowScene.name(hit.lookAt(0))
-    val approachMs = when {
-        station -> STATION_APPROACH_MS
-        scene != null -> SnowScene.DURATION
-        else -> APPROACH_MS
-    }
+    val scene = if (reduceMotion) null else SnowScene.forLook(hit.lookAt(0))
+    val approachMs = if (station || scene != null) STATION_APPROACH_MS else APPROACH_MS
     val impactAt = if (reduceMotion) 0L else approachMs
     var t by remember { mutableLongStateOf(0L) }
-    val pictures = rememberScenePictures(hit.key, scene) { t }
     var leaveStartedAt by remember { mutableLongStateOf(0L) }
     var melted by remember { mutableStateOf(false) }
     val wipes = remember { mutableStateListOf<List<Offset>>() }
@@ -242,7 +237,7 @@ private fun SnowballOverlay(
         if (w <= 0 || h <= 0) return@LaunchedEffect
         val shapes = splatsFor(hit, Size(w.toFloat(), h.toFloat()), density)
         val look = hit.lookAt(0)
-        if (!reduceMotion && !station && ballSprite == null) {
+        if (!reduceMotion && !station && scene == null && ballSprite == null) {
             ballSprite = offMainOrNull { ballSpriteFor(skins[0], look, density) }
         }
         baked = offMainOrNull { bakeSnow(hit.key, shapes, skins, w, h, density) }
@@ -368,7 +363,7 @@ private fun SnowballOverlay(
                 val shape = splatsFor(hit, size, density).first()
                 val u = (t.toFloat() / approachMs).coerceIn(0f, 1f)
                 if (station) drawStationShot(shape.cx * density, shape.cy * density, u, density)
-                else if (scene != null && !pictures.failed) drawSceneFlight(pictures.flight, shape, t, scene == SnowballIconCode.RETRO)
+                else if (scene != null) drawSceneFlight(scene, shape, t)
                 else drawIncoming(shape, u, density, flight, skins[0], hit.lookAt(0), ballSprite)
             }
         }
@@ -404,7 +399,7 @@ private fun SnowballOverlay(
                                     drawSplat(skins.getOrElse(i) { skins[0] }, s, paths[i], grow, easeOut(spray), slidePx, sinceImpact, density)
                                 }
                             }
-                            pictures.motif?.let { drawSceneMotif(it, shapes.first(), grow, slidePx) }
+                            if (scene != null) drawSceneMotif(scene, shapes.first(), grow, slidePx, sinceImpact)
                             // Finger wipes clear the snow.
                             (wipes + listOf(liveWipe.toList())).forEach { pts ->
                                 if (pts.size < 2) return@forEach

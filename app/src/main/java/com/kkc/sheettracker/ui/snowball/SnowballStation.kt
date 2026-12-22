@@ -30,7 +30,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** How long the Galaxy snowball takes from first sight to impact (the other looks take 2.2 s). */
+/** How long the Galaxy snowball takes from first sight to impact (shared with the specialized scenes). */
 internal const val STATION_APPROACH_MS = 3800L
 
 /** Parts of the approach, as fractions of [STATION_APPROACH_MS]. */

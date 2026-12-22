@@ -1,44 +1,41 @@
 package com.kkc.sheettracker.ui.snowball
 
+import androidx.compose.ui.graphics.Color
 import com.kkc.sheettracker.data.snowball.SnowballIconCode
-import java.io.DataInputStream
-import java.io.IOException
 
-/** Frames exported by Hours-Tracker-App/tools/snow-scenes. Entry zero decorates the landed snow. */
-internal object SnowScene {
-    const val FRAME_MS = 50
-    const val COUNT = 76
-    const val DURATION = COUNT * FRAME_MS.toLong()
+/** Release instants and flight arcs in the same timebase as the Galaxy station. */
+internal enum class SnowScene(
+    val key: String,
+    val tint: Color,
+    val releaseMs: Int,
+    val arc: Float = 0f,
+) {
+    Ocean("ocean", Color(0xFF54ecff), 3420),
+    Hacker("hacker", Color(0xFF63ffac), 3420),
+    Peppermint("peppermint", Color(0xFFff677e), 3420),
+    Oregon("oregon_rain", Color(0xFFa9c9e0), 3420),
+    Cruiser("lcars", Color(0xFFffcc66), 3420),
+    Retro("retro", Color(0xFFc0c0ff), 3420),
+    Sweater("sweater", Color(0xFFffe0d6), 3260, 20f),
+    Village("silent_night", Color(0xFF98eaff), 3220),
+    Moon("midnight", Color(0xFFacbaff), 3220, 47f),
+    Volcano("sunset", Color(0xFFff854d), 3220, 107f),
+    Sun("sunrise", Color(0xFFffd362), 3220, 10f),
+    Butterfly("twilight", Color(0xFFe5a2ff), 3220, 20f),
+    Palm("isle", Color(0xFF65fadc), 3220, 70f),
+    Clock("daybreak", Color(0xFFffcb59), 3220),
+    Plunger("red", Color(0xFFff6461), 3220, 46f);
 
-    fun name(look: SnowballIconCode): String? = when (look.style) {
-        SnowballIconCode.TWILIGHT -> if (look.variant == "midnight") "midnight" else look.style
-        SnowballIconCode.OCEAN -> if (look.variant == "isle") "isle" else look.style
-        SnowballIconCode.SUNRISE, SnowballIconCode.SUNSET, SnowballIconCode.DAYBREAK,
-        SnowballIconCode.RED, SnowballIconCode.HACKER, SnowballIconCode.LCARS,
-        SnowballIconCode.RETRO, SnowballIconCode.SILENT_NIGHT, SnowballIconCode.SWEATER,
-        SnowballIconCode.OREGON_RAIN, SnowballIconCode.PEPPERMINT -> look.style
-        else -> null
-    }
+    fun flight(ms: Long) = unit((ms - releaseMs).toFloat() / (STATION_APPROACH_MS - releaseMs))
 
-    fun frameAt(ms: Long): Int = (ms.coerceIn(0L, DURATION) / FRAME_MS).toInt()
-}
+    companion object {
+        private val byKey = entries.associateBy { it.key }
 
-/** A forward-only stream so a late frame skips work without caching a whole animation. */
-internal class SnowSceneReader(private val input: DataInputStream) {
-    private var next = -1
-
-    fun read(index: Int): ByteArray {
-        require(index in next until SnowScene.COUNT)
-        while (true) {
-            val length = input.readInt()
-            if (length !in 1..512_000) throw IOException("Invalid scene frame length $length")
-            if (next++ == index) return ByteArray(length).also { input.readFully(it) }
-            var remaining = length
-            while (remaining > 0) {
-                val skipped = input.skipBytes(remaining)
-                if (skipped == 0) throw IOException("Truncated scene")
-                remaining -= skipped
+        fun forLook(look: SnowballIconCode): SnowScene? =
+            when {
+                look.style == SnowballIconCode.TWILIGHT && look.variant == "midnight" -> Moon
+                look.style == SnowballIconCode.OCEAN && look.variant == "isle" -> Palm
+                else -> byKey[look.style]
             }
-        }
     }
 }

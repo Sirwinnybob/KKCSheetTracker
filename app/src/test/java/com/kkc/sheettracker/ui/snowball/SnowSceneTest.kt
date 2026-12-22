@@ -1,60 +1,65 @@
 package com.kkc.sheettracker.ui.snowball
 
+import androidx.compose.ui.geometry.Offset
 import com.kkc.sheettracker.data.snowball.SnowballIconCode
 import com.kkc.sheettracker.testutil.SourceFiles
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
-import java.io.File
-import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
 
 class SnowSceneTest {
-    private val scenes = mapOf(
-        "orange" to "sunrise", "sunset" to "sunset", "purple" to "twilight",
-        "midnight" to "midnight", "teal" to "isle", "ocean" to "ocean",
-        "gold" to "daybreak", "red" to "red", "hacker" to "hacker",
-        "lcars" to "lcars", "retro" to "retro", "silentnight" to "silent_night",
-        "sweater" to "sweater", "oregonrain" to "oregon_rain"
-    )
-    private val assets = SourceFiles.mainSource("com/kkc/sheettracker/ui/snowball/SnowScene.kt")
-        .ancestorsMain().resolve("assets/snow")
+    @Test
+    fun nativeFlightsUseTheLiveOverlayWithoutFramePacks() {
+        val overlay = SourceFiles.mainSource("com/kkc/sheettracker/ui/snowball/SnowballOverlay.kt")
+        val source = overlay.readText()
+        assertTrue(source.contains("if (reduceMotion) null else SnowScene.forLook(hit.lookAt(0))"))
+        assertTrue(source.contains("drawSceneFlight(scene, shape, t)"))
+        assertTrue(source.contains("drawSceneMotif(scene, shapes.first(), grow, slidePx, sinceImpact)"))
+        val main = generateSequence(overlay.parentFile) { it.parentFile }.first { it.name == "main" }
+        assertFalse(main.resolve("assets/snow").walkTopDown().any { it.extension == "frames" })
+    }
 
-    private fun File.ancestorsMain() = generateSequence(parentFile) { it.parentFile }.first { it.name == "main" }
+    private val scenes =
+        mapOf(
+            "orange" to "sunrise",
+            "sunset" to "sunset",
+            "purple" to "twilight",
+            "midnight" to "midnight",
+            "teal" to "isle",
+            "ocean" to "ocean",
+            "gold" to "daybreak",
+            "red" to "red",
+            "hacker" to "hacker",
+            "lcars" to "lcars",
+            "retro" to "retro",
+            "silentnight" to "silent_night",
+            "sweater" to "sweater",
+            "oregonrain" to "oregon_rain",
+        )
 
-    @Test fun senderLookSurvivesTheWireWithoutChangingLegacyIcons() {
+    @Test
+    fun senderLookSurvivesTheWireWithoutChangingLegacyIcons() {
         for ((key, expected) in scenes) {
             val look = SnowballIconCode.forHoursTracker(key, true, 0xFF56789AL)
             val decoded = SnowballIconCode.decode(look.encode())
             assertEquals(look, decoded)
-            assertEquals(expected, SnowScene.name(decoded))
+            assertEquals(expected, SnowScene.forLook(decoded)?.key)
             val legacy = SnowballIconCode.decode(look.encode().split('|').take(4).joinToString("|"))
             assertEquals(look.copy(variant = null), legacy)
         }
-        assertNull(SnowScene.name(SnowballIconCode.Classic))
-        assertNull(SnowScene.name(SnowballIconCode(SnowballIconCode.HOLOGRAM)))
-        assertEquals("peppermint", SnowScene.name(SnowballIconCode(SnowballIconCode.PEPPERMINT)))
-        assertEquals("ocean", SnowScene.name(SnowballIconCode.decode("ocean|008877|ffffff|l|midnight")))
+        assertNull(SnowScene.forLook(SnowballIconCode.Classic))
+        assertNull(SnowScene.forLook(SnowballIconCode(SnowballIconCode.HOLOGRAM)))
+        assertEquals(
+            SnowScene.Peppermint,
+            SnowScene.forLook(SnowballIconCode(SnowballIconCode.PEPPERMINT)),
+        )
+        assertEquals(
+            SnowScene.Ocean,
+            SnowScene.forLook(SnowballIconCode.decode("ocean|008877|ffffff|l|midnight")),
+        )
     }
 
-    @Test fun everySceneHasAnImpactAndExactlyOneCompleteFlight() {
-        val expected = scenes.values.toSet() + "peppermint"
-        assertEquals(expected, assets.listFiles()!!.map { it.nameWithoutExtension }.toSet())
-        for (style in expected) {
-            DataInputStream(assets.resolve("$style.frames").inputStream().buffered()).use { input ->
-                val frames = SnowSceneReader(input)
-                for (index in -1 until SnowScene.COUNT) {
-                    val bytes = frames.read(index)
-                    assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
-                    assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
-                    assertEquals(bytes.size - 8, java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(4))
-                }
-                assertEquals(-1, input.read())
-            }
-        }
-    }
-
-    @Test fun retroChangesColorAtEachWallAndFiresOnlyAtTheCorner() {
+    @Test
+    fun retroChangesColorAtEachWallAndFiresOnlyAtTheCorner() {
         val path = (0L..3420L).map(::retroBounce)
         assertEquals(listOf(0, 1, 2, 3, 4), path.map { it.color }.distinct())
         assertTrue(path.dropLast(1).none { it.x == 1f && it.y == 0f })
@@ -66,18 +71,28 @@ class SnowSceneTest {
         assertEquals(RetroBounce(1f, 0f, 4), contacts.last())
     }
 
-    @Test fun lateFramesSkipAheadAndStopAtImpact() {
-        assertEquals(0, SnowScene.frameAt(0))
-        assertEquals(68, SnowScene.frameAt(3420))
-        assertEquals(75, SnowScene.frameAt(3799))
-        assertEquals(SnowScene.COUNT, SnowScene.frameAt(3800))
-        val bytes = assets.resolve("retro.frames").readBytes()
-        fun reader() = SnowSceneReader(DataInputStream(ByteArrayInputStream(bytes)))
-        val all = reader()
-        repeat(76) { all.read(it - 1) }
-        assertArrayEquals(all.read(75), reader().read(75))
-        assertThrows(IOException::class.java) {
-            SnowSceneReader(DataInputStream(ByteArrayInputStream(bytes.copyOf(12)))).read(2)
+    @Test
+    fun everySceneFiresOnceAndLandsOnTheSeededTarget() {
+        assertEquals(scenes.values.toSet() + "peppermint", SnowScene.entries.map { it.key }.toSet())
+        val start = Offset(47f, -86f)
+        val target = Offset(-55f, 63f)
+        for (scene in SnowScene.entries) {
+            assertEquals(0f, scene.flight(scene.releaseMs.toLong()), 0f)
+            assertEquals(1f, scene.flight(3800L), 0f)
+            assertEquals(start, shotPosition(start, target, scene.flight(0), scene.arc))
+            var last = 0f
+            for (ms in scene.releaseMs.toLong()..3800L) {
+                val u = scene.flight(ms)
+                assertTrue(u >= last && u in 0f..1f)
+                last = u
+            }
+            assertTrue(
+                (shotPosition(start, target, last, scene.arc) - target).getDistance() < .001f
+            )
         }
+        assertEquals(3420, SnowScene.Retro.releaseMs)
+        assertEquals(3260, SnowScene.Sweater.releaseMs)
+        assertEquals(43.46f, mittenRelease.x, .01f)
+        assertEquals(-40.64f, mittenRelease.y, .01f)
     }
 }

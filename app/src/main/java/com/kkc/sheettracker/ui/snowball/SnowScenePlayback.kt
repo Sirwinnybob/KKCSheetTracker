@@ -1,101 +1,151 @@
 package com.kkc.sheettracker.ui.snowball
 
-import android.graphics.BitmapFactory
-import android.util.Log
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import com.kkc.sheettracker.data.snowball.SnowSplatShape
-import java.io.DataInputStream
-import java.io.IOException
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.takeWhile
-import kotlinx.coroutines.withContext
+import kotlin.math.*
 
-internal class ScenePictures {
-    var motif by mutableStateOf<ImageBitmap?>(null)
-    var flight by mutableStateOf<ImageBitmap?>(null)
-    var failed by mutableStateOf(false)
+internal fun DrawScope.drawSceneFlight(scene: SnowScene, shape: SnowSplatShape, ms: Long) {
+    val t = ms / 1000f
+    val shot = scene.flight(ms)
+    val scale = min(size.width / 320f, size.height / 480f)
+    val target = (Offset(shape.cx, shape.cy) * density - center) / scale
+    drawRect(Color.Black.copy(alpha = .36f * unit(t / .76f)))
+    val art = SceneArt(this, t)
+    art.at(center.x, center.y, sx = scale) {
+        val origin = art.launcher(scene, shot, size.width / scale, size.height / scale)
+        if (shot > 0f) art.projectile(scene, origin, target, shot)
+    }
+    if (scene == SnowScene.Retro) drawRetroBounce(ms, scale)
 }
 
-private fun SnowSceneReader.decode(index: Int): ImageBitmap {
-    val bytes = read(index)
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        ?: throw IOException("Cannot decode snow frame $index")
-}
-
-@Composable
-internal fun rememberScenePictures(key: String, name: String?, elapsed: () -> Long): ScenePictures {
-    val pictures = remember(key, name) { ScenePictures() }
-    val assets = LocalContext.current.assets
-    LaunchedEffect(key, name) {
-        if (name == null) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            try {
-                DataInputStream(assets.open("snow/$name.frames").buffered()).use { stream ->
-                    val reader = SnowSceneReader(stream)
-                    pictures.motif = reader.decode(-1)
-                    snapshotFlow { SnowScene.frameAt(elapsed()) }
-                        .takeWhile { it < SnowScene.COUNT }
-                        .collect { pictures.flight = reader.decode(it) }
-                }
-            } catch (error: IOException) {
-                Log.w("SnowScene", "Using standard flight for $name", error)
-                pictures.failed = true
-            } finally {
-                pictures.flight = null
+private fun SceneArt.launcher(scene: SnowScene, shot: Float, width: Float, height: Float): Offset {
+    if (scene == SnowScene.Retro) {
+        progressWindow(height)
+        return Offset(width / 2 - 45, 45 - height / 2)
+    }
+    if (scene == SnowScene.Sweater) return snowman(width, height, shot)
+    val entrance = smooth(t / if (scene.releaseMs == 3420) 1.37f else .88f)
+    val drift = 1 - entrance
+    val zoom =
+        if (scene == SnowScene.Oregon) 1f else 1f - drift * .68f - .18f * sin(shot * TURN / 2)
+    var source = Offset.Zero
+    val start =
+        when (scene) {
+            SnowScene.Ocean -> Offset(65f, 154f)
+            SnowScene.Hacker -> Offset(-40f, -110f)
+            SnowScene.Peppermint -> Offset(-82f, 68f)
+            SnowScene.Oregon -> Offset.Zero
+            else -> Offset(0f, 80f)
+        }
+    at(start.x * drift, start.y * drift, sx = zoom) {
+        when (scene) {
+            SnowScene.Ocean -> shell()
+            SnowScene.Hacker -> terminal()
+            SnowScene.Peppermint -> candyCannon()
+            SnowScene.Oregon -> fir(width, height, shot)
+            SnowScene.Cruiser -> cruiser(shot)
+            SnowScene.Village -> village(shot)
+            SnowScene.Moon -> source = crescent()
+            SnowScene.Volcano -> {
+                volcano()
+                source = Offset(0f, -10f)
             }
+            SnowScene.Sun -> source = sunrise()
+            SnowScene.Butterfly -> butterfly()
+            SnowScene.Palm -> source = palm()
+            SnowScene.Clock -> alarm()
+            SnowScene.Plunger -> {
+                plunger()
+                source = Offset(68f, -15f)
+            }
+            SnowScene.Retro,
+            SnowScene.Sweater -> error("Full-screen scene")
         }
     }
-    return pictures
+    val charged =
+        scene == SnowScene.Cruiser ||
+            scene == SnowScene.Peppermint ||
+            scene == SnowScene.Hacker ||
+            scene == SnowScene.Ocean
+    if (charged) chargeParticles(scene, shot)
+    if (
+        shot == 0f &&
+            scene != SnowScene.Palm &&
+            scene != SnowScene.Moon &&
+            scene != SnowScene.Oregon
+    ) {
+        val windup = if (charged) unit((charge - .7f) / .3f) else unit((t - 3.04f) / .18f)
+        if (windup > 0f) {
+            glow(source.x, source.y, 53 * windup, frost)
+            snow(source.x, source.y, 21 * windup)
+        }
+    }
+    return source
 }
 
-private fun DrawScope.picture(frame: ImageBitmap, x: Float, y: Float, scale: Float) {
-    val width = (frame.width * scale).roundToInt().coerceAtLeast(1)
-    val height = (frame.height * scale).roundToInt().coerceAtLeast(1)
-    drawImage(
-        frame,
-        dstOffset = IntOffset((x - width / 2f).roundToInt(), (y - height / 2f).roundToInt()),
-        dstSize = IntSize(width, height)
-    )
+internal fun shotPosition(start: Offset, target: Offset, shot: Float, arc: Float): Offset {
+    val remaining = (1 - shot) * (1 - shot)
+    return target + (start - target) * remaining - Offset(0f, arc * sin(shot * TURN / 2))
 }
 
-internal fun DrawScope.drawSceneFlight(frame: ImageBitmap?, shape: SnowSplatShape, ms: Long, retro: Boolean) {
-    val progress = ms.toFloat() / SnowScene.DURATION
-    drawRect(Color.Black.copy(alpha = 0.36f * (progress * 5f).coerceAtMost(1f)))
-    if (frame == null) return
-    // Keep the launcher centered, then send its projectile toward this hit's seeded position.
-    val scale = minOf(size.width / frame.width, size.height / frame.height)
-    val aim = ((progress - .9f) / .1f).coerceIn(0f, 1f)
-    val fromCorner = if (retro && ms >= 3450) (1 - aim) * (1 - aim) else 0f
-    val dx = (size.width - frame.width * scale) / 2f
-    val dy = (size.height - frame.height * scale) / 2f
-    picture(
-        frame,
-        center.x + dx * fromCorner + (shape.cx * density - center.x) * aim,
-        center.y - dy * fromCorner + (shape.cy * density - center.y) * aim,
-        scale
-    )
-    if (retro) drawRetroBounce(ms, scale)
+private fun SceneArt.projectile(scene: SnowScene, start: Offset, target: Offset, shot: Float) {
+    val p = shotPosition(start, target, shot, scene.arc)
+    val radius =
+        when (scene) {
+            SnowScene.Sweater -> 29f + 30 * shot + 248 * shot.pow(4)
+            SnowScene.Oregon -> 34f + 37 * shot + 244 * shot.pow(3)
+            else -> 20f + 36 * shot + 244 * shot.pow(3)
+        }
+    if (scene == SnowScene.Retro) glow(start.x, start.y, 95 * (1 - shot), Color(0xFF67FAFF))
+    if (scene.releaseMs != 3420 || scene == SnowScene.Retro || scene == SnowScene.Oregon)
+        repeat(54) { i ->
+            val b = i * 2.4f
+            val v = start + polar(b, shot * (75 + 225 * noise(i)))
+            val color = if (i % 3 == 0) frost else scene.tint
+            when (scene) {
+                SnowScene.Volcano,
+                SnowScene.Plunger -> line(v.x, v.y, v.x + 20 * cos(b), v.y + 20 * sin(b), color, 4f)
+                SnowScene.Village ->
+                    at(v.x, v.y, b + t * 5) { path("M-6 -9L7 0L0 14Z", frost.copy(alpha = .72f)) }
+                SnowScene.Retro -> box(v.x, v.y, 6f, 6f, color)
+                SnowScene.Cruiser -> box(v.x, v.y, 12f, 5f, panels[i % 4], 3f)
+                SnowScene.Sweater,
+                SnowScene.Oregon -> dot(v.x, v.y, 1 + 4 * noise(i + 2), frost)
+                else -> star(v.x, v.y, 3 + 9 * noise(i + 2), color)
+            }
+        }
+    glow(p.x, p.y, radius * 1.6f, scene.tint)
+    snow(p.x, p.y, radius, 1.9f * shot)
 }
 
-internal fun DrawScope.drawSceneMotif(
-    frame: ImageBitmap,
-    shape: SnowSplatShape,
-    grow: Float,
-    slide: Float
-) {
-    picture(frame, shape.cx * density, shape.cy * density + slide, shape.radius * density * grow / 112f)
+private fun SceneArt.chargeParticles(scene: SnowScene, shot: Float) {
+    if (charge == 0f) return
+    if (shot > 0f) ring(32 + shot * 240, 0f, TURN, scene.tint, 4 * (1 - shot))
+    repeat(48) { i ->
+        val h = (noise(i) + t * .82f) % 1
+        val radius = if (shot > 0f) 30 + shot * 310 * noise(i) else 18 + h * 160
+        val p = polar(i * 2.4f + t * .63f, radius)
+        val alpha = unit(charge * h * (1 - h) * 4)
+        val r = 2 + 4 * noise(i + 4)
+        val color = scene.tint.copy(alpha = alpha)
+        if (i % 3 == 0) dot(p.x, p.y, r, frost.copy(alpha = alpha))
+        else
+            when (scene) {
+                SnowScene.Ocean -> {
+                    dot(p.x, p.y, r, color.copy(alpha = alpha * .6f))
+                    dot(p.x - r * .3f, p.y - r * .3f, r * .32f, frost.copy(alpha = alpha))
+                }
+                SnowScene.Cruiser ->
+                    box(p.x, p.y, 2 * r, r, panels[i % 4].copy(alpha = alpha), r / 2)
+                SnowScene.Hacker -> text(if (i % 2 == 0) "0" else "1", p.x, p.y, 2 * r, color)
+                SnowScene.Peppermint ->
+                    at(p.x, p.y, i + t * 5) {
+                        box(-r, -r * .45f, r * 2, r, frost.copy(alpha = alpha), 2f)
+                        box(-r * .4f, -r * .45f, r * .8f, r, color)
+                    }
+                else -> Unit
+            }
+    }
 }
