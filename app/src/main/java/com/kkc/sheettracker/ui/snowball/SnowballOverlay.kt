@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -93,9 +94,6 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /*
  * Hours Tracker shares the hit format, splats and wipe behavior with KKCSheetTracker.
@@ -161,6 +159,9 @@ private const val RETURN_RESULT_HOLD_MS = 1800L
  * working underneath until the snowball lands; while snow is on the screen, touches wipe it.
  * [reduceMotion] skips the approach and the jolt (low-end tablets, animations turned off).
  * [onCleared] runs once the snow is gone (`wipedOrShaken` is true when cleared by user wipe/shake).
+ * [upcoming] is a hit still waiting for a touch: its pictures are made now, so it plays smoothly.
+ * While a ball flies in, [onFlying] is true and, with [holdContent], [content] is kept as one
+ * picture under it, so the tablet mostly has just the snowball to draw. Changes still show.
  */
 @Composable
 fun SnowballLayer(
@@ -170,14 +171,36 @@ fun SnowballLayer(
     returnPrompt: SnowballReturnPromptUi? = null,
     onThrowBack: () -> Unit = {},
     onDismissReturn: () -> Unit = {},
+    upcoming: SnowballHitUi? = null,
+    holdContent: Boolean = true,
+    onFlying: (Boolean) -> Unit = {},
     content: @Composable () -> Unit
 ) {
     val jolt = remember { mutableFloatStateOf(0f) }
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().graphicsLayer { translationX = jolt.floatValue }) { content() }
+    var flying by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current.density
+    // Lighter drawing for low-end devices: whatever holds still is drawn once into pictures off the
+    // main thread (SnowballBake.kt, ScenePictures.kt). The same object serves a hit while it waits
+    // and after it is thrown. Until a picture is ready that part is drawn live.
+    val next = hit ?: upcoming
+    val pictures = remember(next, screen, density, reduceMotion) {
+        if (next == null || screen.width <= 0 || screen.height <= 0) null
+        else HitPictures(next, Size(screen.width.toFloat(), screen.height.toFloat()), density, reduceMotion)
+    }
+    LaunchedEffect(pictures, hit != null) {
+        pictures?.make(splatsFor(pictures.hit, pictures.screen, density), ahead = hit == null)
+    }
+    Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                translationX = jolt.floatValue
+                compositingStrategy = if (flying && holdContent) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+            }
+        ) { content() }
         if (hit != null) {
             androidx.compose.runtime.key(hit.key) {
-                SnowballOverlay(hit, reduceMotion, onJolt = { jolt.floatValue = it }, onCleared = { wipedOrShaken ->
+                SnowballOverlay(hit, pictures, reduceMotion, onJolt = { jolt.floatValue = it }, onFlying = { flying = it; onFlying(it) }, onCleared = { wipedOrShaken ->
                     jolt.floatValue = 0f
                     onCleared(hit, wipedOrShaken)
                 })
@@ -201,18 +224,21 @@ private enum class Phase { Incoming, Stuck, Leaving, Gone }
 @Composable
 private fun SnowballOverlay(
     hit: SnowballHitUi,
+    pictures: HitPictures?,
     reduceMotion: Boolean,
     onJolt: (Float) -> Unit,
+    onFlying: (Boolean) -> Unit,
     onCleared: (wipedOrShaken: Boolean) -> Unit
 ) {
     val density = LocalDensity.current.density
     val currentOnCleared by rememberUpdatedState(onCleared)
     val currentOnJolt by rememberUpdatedState(onJolt)
+    val currentOnFlying by rememberUpdatedState(onFlying)
 
     var phase by remember { mutableStateOf(Phase.Incoming) }
     val flight = remember(hit.key) { SnowFlight.forSeed(hit.seeds.firstOrNull() ?: 0L) }
     // One skin per splat, from that snowball's thrower look.
-    val skins = remember(hit.key) { List(hit.seeds.size.coerceAtLeast(1)) { i -> SnowSkins.forLook(hit.lookAt(i)) } }
+    val skins = remember(hit.key) { skinsFor(hit) }
     val skinsMove = remember(skins) { skins.any { it.moves } }
     // ms since the overlay appeared; the snowball lands at `impactAt`.
     val station = remember(hit.key) { hit.lookAt(0).style == SnowballIconCode.HOLOGRAM }
@@ -225,22 +251,10 @@ private fun SnowballOverlay(
     val wipes = remember { mutableStateListOf<List<Offset>>() }
     val liveWipe = remember { mutableStateListOf<Offset>() }
 
-    // Lighter drawing for low-end devices (SnowballBake.kt): the flying ball and the landed snow
-    // are drawn once into pictures off the main thread during the flight. Until they are ready
-    // (or if making them fails) everything is drawn live, as before.
-    var overlaySize by remember { mutableStateOf(IntSize.Zero) }
-    var ballSprite by remember(hit.key) { mutableStateOf<BallSprite?>(null) }
-    var baked by remember(hit.key) { mutableStateOf<BakedSnow?>(null) }
-    LaunchedEffect(hit.key, overlaySize) {
-        val w = overlaySize.width
-        val h = overlaySize.height
-        if (w <= 0 || h <= 0) return@LaunchedEffect
-        val shapes = splatsFor(hit, Size(w.toFloat(), h.toFloat()), density)
-        val look = hit.lookAt(0)
-        if (!reduceMotion && !station && scene == null && ballSprite == null) {
-            ballSprite = offMainOrNull { ballSpriteFor(skins[0], look, density) }
-        }
-        baked = offMainOrNull { bakeSnow(hit.key, shapes, skins, w, h, density) }
+    val inFlight = phase == Phase.Incoming && !reduceMotion
+    DisposableEffect(inFlight) {
+        currentOnFlying(inFlight)
+        onDispose { currentOnFlying(false) }
     }
 
     fun leave(byMelting: Boolean) {
@@ -298,8 +312,9 @@ private fun SnowballOverlay(
 
     if (phase == Phase.Gone) return
 
-    val sinceImpact = t - impactAt
-    val landed = sinceImpact >= 0
+    // Until it lands only drawing reads the clock, so the flight's frames recompose nothing.
+    val landed by remember(impactAt) { derivedStateOf { t >= impactAt } }
+    val sinceImpact = if (landed) t - impactAt else -1L
     val leaveT = if (phase == Phase.Leaving) {
         ((t - leaveStartedAt).toFloat() / (if (reduceMotion) QUICK_MS else if (melted) MELT_MS else SLIDE_OFF_MS)).coerceIn(0f, 1f)
     } else 0f
@@ -307,7 +322,6 @@ private fun SnowballOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .onSizeChanged { overlaySize = it }
             .semantics {
                 contentDescription = "${hit.whoGotYou} Wipe or shake it off."
                 liveRegion = LiveRegionMode.Polite
@@ -359,12 +373,12 @@ private fun SnowballOverlay(
     ) {
         // Approach: dim, growing shadow, the ball falling in.
         if (!landed) {
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
                 val shape = splatsFor(hit, size, density).first()
                 val u = (t.toFloat() / approachMs).coerceIn(0f, 1f)
                 if (station) drawStationShot(shape.cx * density, shape.cy * density, u, density)
-                else if (scene != null) drawSceneFlight(scene, shape, t)
-                else drawIncoming(shape, u, density, flight, skins[0], hit.lookAt(0), ballSprite)
+                else if (scene != null) drawSceneFlight(scene, shape, t, pictures?.scene)
+                else drawIncoming(shape, u, density, flight, skins[0], hit.lookAt(0), pictures?.ball)
             }
         }
         if (landed) {
@@ -386,7 +400,7 @@ private fun SnowballOverlay(
                             join = StrokeJoin.Round
                         )
                         // Once the snow has grown and its spray has landed, draw it from the pictures.
-                        val ready = baked?.takeIf {
+                        val ready = pictures?.landed?.takeIf {
                             it.width == size.width.toInt() && it.height == size.height.toInt() &&
                                 (reduceMotion || sinceImpact >= SPRAY_MS)
                         }
@@ -564,16 +578,6 @@ private fun SnowballReturnBar(
         }
     }
 }
-
-/** Runs [block] off the main thread; null if it fails (out of memory, say), so the caller draws live. */
-private suspend fun <T> offMainOrNull(block: () -> T): T? =
-    try {
-        withContext(Dispatchers.Default) { block() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        null
-    }
 
 // ------------------------------------------------------------------ shapes (cached per hit and size)
 

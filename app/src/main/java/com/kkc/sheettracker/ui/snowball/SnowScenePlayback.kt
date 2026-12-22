@@ -6,13 +6,18 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.kkc.sheettracker.data.snowball.SnowSplatShape
 import kotlin.math.*
 
-internal fun DrawScope.drawSceneFlight(scene: SnowScene, shape: SnowSplatShape, ms: Long) {
+internal fun DrawScope.drawSceneFlight(
+    scene: SnowScene,
+    shape: SnowSplatShape,
+    ms: Long,
+    pictures: ScenePictures? = null,
+) {
     val t = ms / 1000f
     val shot = scene.flight(ms)
-    val scale = min(size.width / 320f, size.height / 480f)
+    val scale = sceneScale(size)
     val target = (Offset(shape.cx, shape.cy) * density - center) / scale
     drawRect(Color.Black.copy(alpha = .36f * unit(t / .76f)))
-    val art = SceneArt(this, t)
+    val art = SceneArt(this, t, pictures)
     art.at(center.x, center.y, sx = scale) {
         val origin = art.launcher(scene, shot, size.width / scale, size.height / scale)
         if (shot > 0f) art.projectile(scene, origin, target, shot)

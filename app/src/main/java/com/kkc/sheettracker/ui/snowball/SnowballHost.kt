@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kkc.sheettracker.data.EmployeeDirectory
 import com.kkc.sheettracker.data.IdlePhase
 import com.kkc.sheettracker.data.snowball.FileSnowballStore
@@ -34,7 +36,9 @@ import com.kkc.sheettracker.data.snowball.snowballPinFor
 import com.kkc.sheettracker.data.snowball.snowballSenderNameFor
 import com.kkc.sheettracker.data.snowball.throwSnowballBackFromSheetTracker
 import com.kkc.sheettracker.ui.components.LocalIdlePhase
+import com.kkc.sheettracker.ui.components.LocalIdlePollIntervalOverrideMs
 import com.kkc.sheettracker.ui.components.LocalLowEndMode
+import com.kkc.sheettracker.ui.effects.LocalThemeEffectsHeld
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,6 +46,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** How often an open app looks for a waiting snowball to get ready. */
+private const val PEEK_MS = 60_000L
 
 /** Snowballs wait for a touch and remain until the recipient wipes or shakes them away. */
 @Composable
@@ -67,13 +74,13 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
     var returnPrompt by remember(pin) { mutableStateOf<SnowballReturnPromptUi?>(null) }
     val myLook = LocalSnowballIcon.current
 
-    fun land(volley: List<Snowball>) {
-        val who = pin ?: return
-        if (showing != null) return
-        returnPrompt = null
-        showingVolley = volley
+    // Waiting for the next touch; its pictures are made now, so the flight starts smoothly.
+    var upcoming by remember(pin) { mutableStateOf<SnowballHitUi?>(null) }
+    val flying = remember { mutableStateOf(false) }
+
+    fun hitFor(volley: List<Snowball>, who: String): SnowballHitUi {
         val target = SnowballRules.returnTarget(volley, who)
-        showing = SnowballHitUi(
+        return SnowballHitUi(
             key = volley.first().id,
             seeds = volley.take(SnowballRules.MAX_SPLATS).map { it.seed },
             whoGotYou = SnowballRules.whoGotYou(volley),
@@ -84,8 +91,41 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
         )
     }
 
+    fun land(volley: List<Snowball>) {
+        val who = pin ?: return
+        if (showing != null) return
+        returnPrompt = null
+        showingVolley = volley
+        showing = hitFor(volley, who)
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentPin by rememberUpdatedState(pin)
+
+    // Looks for a waiting snowball while the app is open, only to get its pictures ready. It still
+    // lands on the next touch. Dimmed tablets look as rarely as their other polls.
+    val pollOverrideMs = LocalIdlePollIntervalOverrideMs.current
+    val nothingShowing = showing == null
+    LaunchedEffect(pin, inbox, nothingShowing, lifecycleOwner) {
+        val who = pin ?: return@LaunchedEffect
+        if (!nothingShowing) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                while (true) {
+                    val every = maxOf(PEEK_MS, pollOverrideMs.value ?: 0L)
+                    val now = System.currentTimeMillis()
+                    val decision = lock.withLock {
+                        withContext(Dispatchers.IO) { runCatching { inbox.check(who, now) }.getOrDefault(SnowballDecision.Nothing) }
+                    }
+                    upcoming = (decision as? SnowballDecision.Land)?.let { hitFor(it.volley, who) }
+                    delay(if (decision is SnowballDecision.WaitUntil) (decision.atMs - now).coerceIn(1_000L, every) else every)
+                }
+            } finally {
+                // Closed or moved on: give the memory back. A hit that is showing keeps its own.
+                upcoming = null
+            }
+        }
+    }
 
     LaunchedEffect(pin, baseDir, returnPrompt?.key) {
         val key = returnPrompt?.key ?: return@LaunchedEffect
@@ -212,7 +252,12 @@ fun SnowballHost(basePath: String, employeeName: String, content: @Composable ()
                 }
             },
             onDismissReturn = { returnPrompt = null },
-            content = content
-        )
+            upcoming = upcoming,
+            // A live 3D pane keeps drawing itself; copying it into a picture would cost more than it saves.
+            holdContent = !LocalLowEndMode.current.webViewBlurSuppressed,
+            onFlying = { flying.value = it }
+        ) {
+            CompositionLocalProvider(LocalThemeEffectsHeld provides flying, content = content)
+        }
     }
 }

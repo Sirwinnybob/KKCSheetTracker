@@ -112,6 +112,42 @@ internal fun SceneArt.shell() {
     dot(-r * .32f, -r * .42f, r * .21f, frost)
 }
 
+internal const val FIR_ROWS = 3
+private val firColors = listOf(Color(0xFF52777d), Color(0xFF2e5961), Color(0xFF103c43))
+
+/** Just above the tallest tree row [j] can have. */
+internal fun firRowTop(j: Int) = 215f + j * 16 - (255 - j * 24) - 2
+
+/** One row of far trees. They stand still, so ScenePictures draws each row once. */
+internal fun SceneArt.firRow(j: Int, width: Float, color: Color) {
+    for (i in 0..(width / 24).toInt() + 2) {
+        val h = 110 + 145 * noise(i + 20 * j) - j * 24
+        at(i * 24 - width / 2 - 20 + noise(i + 42 * j) * 18, 215f + j * 16, sx = h / 185) {
+            path(
+                "M0 -184L-8 -146L-3 -148L-15 -119L-7 -121L-19 -91L-9 -96L-24 -62L-13 -68L-28 -31L-16 -36L-32 0H32L16 -36L28 -31L13 -68L24 -62L9 -96L19 -91L7 -121L15 -119L3 -148L8 -146Z",
+                color,
+            )
+        }
+    }
+}
+
+internal const val SPRIGS = 30
+private val needles = listOf(Color(0xFF082f29), Color(0xFF145747), Color(0xFF37816b), Color(0xFF75b295))
+
+internal fun sprigLength(i: Int) = 28 + 36 * noise(i + 2)
+
+/** One sprig of the near branch. It swings as a whole, so ScenePictures draws each one once. */
+internal fun SceneArt.sprig(i: Int) {
+    val length = sprigLength(i)
+    line(0f, 0f, length, 0f, Color(0xFF594632))
+    repeat(24) { j ->
+        val x = j * length / 24
+        val l = (6 + 12 * noise(j + i)) * (1 - j / 38f)
+        line(x, 0f, x + l, if (j % 2 == 0) -l else l, needles[j % 4], 1.8f)
+    }
+    if (i % 3 == 0) oval(length, 4f, 2.7f, 4.5f, Color(0xFFa9dce8))
+}
+
 internal fun SceneArt.fir(width: Float, height: Float, shot: Float) {
     val load = unit((t - .85f) / 2.28f)
     val snap = unit((t - 3.13f) / .29f)
@@ -128,22 +164,9 @@ internal fun SceneArt.fir(width: Float, height: Float, shot: Float) {
         Offset(-half, -height / 2),
         androidx.compose.ui.geometry.Size(width, height),
     )
-    repeat(3) { j ->
-        val color =
-            when (j) {
-                0 -> Color(0xFF52777d)
-                1 -> Color(0xFF2e5961)
-                else -> Color(0xFF103c43)
-            }
-        for (i in 0..(width / 24).toInt() + 2) {
-            val h = 110 + 145 * noise(i + 20 * j) - j * 24
-            at(i * 24 - half - 20 + noise(i + 42 * j) * 18, 215f + j * 16, sx = h / 185) {
-                path(
-                    "M0 -184L-8 -146L-3 -148L-15 -119L-7 -121L-19 -91L-9 -96L-24 -62L-13 -68L-28 -31L-16 -36L-32 0H32L16 -36L28 -31L13 -68L24 -62L9 -96L19 -91L7 -121L15 -119L3 -148L8 -146Z",
-                    color,
-                )
-            }
-        }
+    repeat(FIR_ROWS) { j ->
+        val row = pictures?.firs?.getOrNull(j)
+        if (row != null) row.draw(this, firColors[j]) else firRow(j, width, firColors[j])
         repeat(5) { i ->
             at(
                 half * .78f * sin(i * 8 + t * .23f),
@@ -169,19 +192,12 @@ internal fun SceneArt.fir(width: Float, height: Float, shot: Float) {
         line(p.x, p.y, q.x, q.y, Color(0xFF281e1d), 15 - i * .21f)
         line(p.x, p.y - 3, q.x, q.y - 3, Color(0xFF906751), 5 - i * .08f)
     }
-    val needles = listOf(Color(0xFF082f29), Color(0xFF145747), Color(0xFF37816b), Color(0xFF75b295))
-    repeat(30) { i ->
+    repeat(SPRIGS) { i ->
         val p = branch(i / 31f)
-        val length = 28 + 36 * noise(i + 2)
         val angle = (if (i % 2 == 0) -1 else 1) * (.46f + noise(i) * .75f) + bend * .004f - .25f
         at(p.x, p.y, angle) {
-            line(0f, 0f, length, 0f, Color(0xFF594632))
-            repeat(24) { j ->
-                val x = j * length / 24
-                val l = (6 + 12 * noise(j + i)) * (1 - j / 38f)
-                line(x, 0f, x + l, if (j % 2 == 0) -l else l, needles[j % 4], 1.8f)
-            }
-            if (i % 3 == 0) oval(length, 4f, 2.7f, 4.5f, Color(0xFFa9dce8))
+            val picture = pictures?.sprigs?.getOrNull(i)
+            if (picture != null) picture.draw(this) else sprig(i)
         }
     }
     repeat(38) { i ->

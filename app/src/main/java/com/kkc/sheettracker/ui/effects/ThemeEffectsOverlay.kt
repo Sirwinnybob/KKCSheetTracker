@@ -18,6 +18,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +67,12 @@ import kotlinx.coroutines.delay
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+
+/**
+ * True while a snowball flies at the screen (SnowballHost): the snow, rain and lights hold still
+ * under it, so a slow tablet spends its frames on the snowball. They stay on screen.
+ */
+val LocalThemeEffectsHeld = compositionLocalOf<State<Boolean>> { mutableStateOf(false) }
 
 /**
  * Wraps the app's screens and draws the active theme's effects (snow, the navbar snow pile, string
@@ -297,10 +305,11 @@ private fun ThemeEffectsLayer(
         }
     }
 
+    val held = LocalThemeEffectsHeld.current.value
     val lowEnd = LocalLowEndMode.current.masterEnabled
-    LaunchedEffect(mode, size, lowEnd) {
+    LaunchedEffect(mode, size, lowEnd, held) {
         try {
-            if (mode == ThemeEffectsMode.RUNNING && !lowEnd) {
+            if (mode == ThemeEffectsMode.RUNNING && !lowEnd && !held) {
                 while (true) {
                     bufferBackdrop.value = ThemeEffectsPolicy.cacheBackdrop(
                         mode, readIdleMs(), size.width.toLong() * size.height, lowEnd
@@ -324,14 +333,15 @@ private fun ThemeEffectsLayer(
     }
 
     // Frame loop: at most 60 fps; stops entirely when nothing moves (or while scrolling a rain-only theme).
-    LaunchedEffect(mode, effects, size, density, wake, rainScrolling) {
+    LaunchedEffect(mode, effects, size, density, wake, rainScrolling, held) {
         if (mode == ThemeEffectsMode.OFF || size == IntSize.Zero) {
             sim.reset()
             night.reset()
             frame++
             return@LaunchedEffect
         }
-        if (rainScrolling && effects.isRainOnly) {
+        // Held: everything stays where it is, and carries on from there afterwards.
+        if (held || (rainScrolling && effects.isRainOnly)) {
             return@LaunchedEffect
         }
         sim.configure(effects.snow, effects.sparkles?.count ?: 0, size.width.toFloat(), size.height.toFloat(), density)

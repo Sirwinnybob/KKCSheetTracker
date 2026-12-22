@@ -11,7 +11,11 @@ private val cream = Color(0xFFffedcc)
 private val wool = Color(0xFF14543e)
 private val scarf = Color(0xFFce293c)
 
-// The static yarn is a tile of vector strokes. No bitmaps or per-frame stitch generation.
+internal const val YARN_TILE = 120f
+/** Room for the yarn's round ends past the tile's sides. */
+internal const val YARN_EDGE = 2f
+
+// The static yarn is a tile of vector strokes, drawn once on the tablet (ScenePictures.kt).
 private val stitches by lazy {
     val paths = mutableMapOf<Color, Path>()
     for (j in 0 until 96) for (i in 0 until 24) {
@@ -119,7 +123,8 @@ private fun SceneArt.arm(x: Float, y: Float, ex: Float, ey: Float, hx: Float, hy
     line(ex, ey - 2, hx, hy - 2, Color(0xFF875044), 3f)
 }
 
-private fun SceneArt.snowmanBody() {
+/** The snowman without its arms: it only leans, so ScenePictures draws it once. */
+internal fun SceneArt.snowmanBody() {
     stitched(0f, 52f, 64f, cream)
     stitched(0f, -32f, 49f, cream)
     for (i in 0..2) at(y = 39f + 27 * i) {
@@ -143,16 +148,19 @@ private fun SceneArt.snowmanBody() {
     for (i in -38..42 step 9) line(i.toFloat(), -67f, i + 2f, -55f, cream, 3f)
 }
 
+internal fun SceneArt.yarnTile(height: Float) {
+    val stroke = Stroke(2.1f, cap = StrokeCap.Round)
+    at(sx = 1f, sy = height / 480) {
+        stitches.forEach { (color, path) -> scope.drawPath(path, color, style = stroke) }
+    }
+}
+
 internal fun SceneArt.snowman(width: Float, height: Float, shot: Float): Offset {
     at(y = -height * (1 - smooth(t / 1.37f))) {
         box(-width / 2, -height / 2, width, height, Color(0xFF64152a))
-        val stroke = Stroke(2.1f, cap = StrokeCap.Round)
-        for (i in 0 until ceil(width / 120).toInt()) at(
-            -width / 2 + 120 * i,
-            -height / 2,
-            sy = height / 480,
-        ) {
-            stitches.forEach { (color, path) -> scope.drawPath(path, color, style = stroke) }
+        for (i in 0 until ceil(width / YARN_TILE).toInt()) at(-width / 2 + YARN_TILE * i, -height / 2) {
+            val yarn = pictures?.yarn
+            if (yarn != null) yarn.draw(this) else yarnTile(height)
         }
         for (j in -1..1 step 2) {
             flake(j * 117f, -74f, 17f, cream)
@@ -164,7 +172,7 @@ internal fun SceneArt.snowman(width: Float, height: Float, shot: Float): Offset 
         val dy = p[2]
         val lean = p[3]
         arm(dx - 35, dy + 34, p[8] - 2, p[9] + 34, p[8], p[9])
-        at(dx, 88 + dy, lean) { at(y = -88f) { snowmanBody() } }
+        at(dx, 88 + dy, lean) { at(y = -88f) { pictures?.body?.draw(this) ?: snowmanBody() } }
         glove(p[8], p[9], .97f, .4f, -1f)
         arm(dx + 39 + 48 * sin(lean), dy + 37, p[4], p[5], p[6], p[7])
         glove(p[6], p[7], 1 + .32f * exp(-((t - 3.29f) / .14f).pow(2)), p[10], 1f)

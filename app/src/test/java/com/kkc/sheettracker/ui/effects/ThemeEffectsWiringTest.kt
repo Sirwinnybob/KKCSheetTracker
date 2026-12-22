@@ -20,6 +20,18 @@ class ThemeEffectsWiringTest {
         assertTrue("CalculatorOverlayHost(" !in nav)
     }
 
+    @Test
+    fun snowballsAndTheCalculatorDrawOverTheSnowWhichHoldsStillForAFlight() {
+        val main = source("MainActivity.kt")
+        val calculator = main.indexOf("CalculatorRoot {")
+        val snowballs = main.indexOf("SnowballHost(\n".let { if (it in main) it else "SnowballHost(\r\n" })
+        val snow = main.indexOf("ThemeEffectsHost(", startIndex = main.indexOf("setContent"))
+        assertTrue(calculator in 0 until snowballs)
+        assertTrue("the theme's snow must be inside SnowballHost, so snowballs draw over it", snowballs < snow)
+        assertTrue(source("ui/snowball/SnowballHost.kt").contains("LocalThemeEffectsHeld provides flying"))
+        assertTrue(source("ui/effects/ThemeEffectsOverlay.kt").contains("if (held || (rainScrolling && effects.isRainOnly))"))
+    }
+
     private fun source(path: String) = SourceFiles.mainSource("com/kkc/sheettracker/$path").readText()
 
     @Test

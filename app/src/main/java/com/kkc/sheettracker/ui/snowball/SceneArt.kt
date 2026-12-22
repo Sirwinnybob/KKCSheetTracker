@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.PathParser
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.*
 
 internal const val TURN = 6.2831853f
@@ -29,13 +30,16 @@ internal fun noise(i: Int) = samples[i.mod(samples.size)]
 internal fun polar(angle: Float, r: Float) = Offset(cos(angle) * r, sin(angle) * r)
 
 // Only literal outlines are cached. Animated geometry is computed in the current DrawScope.
-private val outlines = mutableMapOf<String, Path>()
-private val lettering by lazy {
-    Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
-}
+// Both are safe to use while a waiting snowball rehearses off the main thread (ScenePictures.kt).
+private val outlines = ConcurrentHashMap<String, Path>()
+private val letterings =
+    ThreadLocal.withInitial { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD } }
 
-/** Local coordinates match the 320 by 480 design, with the origin at the launcher. */
-internal class SceneArt(val scope: DrawScope, val t: Float) {
+/**
+ * Local coordinates match the 320 by 480 design, with the origin at the launcher. [pictures] holds
+ * the parts already drawn once; without it everything is drawn live.
+ */
+internal class SceneArt(val scope: DrawScope, val t: Float, val pictures: ScenePictures? = null) {
     val charge = unit((t - 1.32f) / 2.1f)
     val gather = smooth((t - 1f) / 2.15f)
     val canvas
@@ -113,13 +117,15 @@ internal class SceneArt(val scope: DrawScope, val t: Float) {
         }
 
     fun text(value: String, x: Float, y: Float, size: Float, color: Color) {
+        val lettering = letterings.get()!!
         lettering.textSize = size
         lettering.color = color.toArgb()
         canvas.nativeCanvas.drawText(value, x, y, lettering)
     }
 
     fun snow(x: Float, y: Float, radius: Float, angle: Float = 0f) {
-        if (radius > 10f) scope.drawBigSnowballBody(Offset(x, y), radius, angle * 360f / TURN)
+        if (radius > 10f && pictures != null) pictures.drawBall(this, x, y, radius, angle)
+        else if (radius > 10f) scope.drawBigSnowballBody(Offset(x, y), radius, angle * 360f / TURN)
         else dot(x, y, radius, frost)
     }
 }

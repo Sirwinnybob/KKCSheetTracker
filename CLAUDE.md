@@ -106,6 +106,18 @@ Format with `"%.2f"` (two decimal places), never `"%.1f"`. Hub rounds up to near
 - The thumbnail grip sits inside the banner without changing its height.
 - Guarded by `BoardGridReorderWiringTest` and `JobDragReorderTest`.
 
+## Snowball animations
+
+- Layer order in `MainActivity`: `CalculatorRoot` > `SnowballHost` > `ThemeEffectsHost` > navigation, so the calculator and
+  snowballs draw over the theme's snow, lights and rain (`ThemeEffectsWiringTest`).
+- Nothing is shipped or synced as frames (9.2.49's packs were ~17 MB at 20 fps). `ScenePictures.kt` draws the parts that never
+  change (ball, sweater yarn/snowman, Oregon firs/sprigs) once on the tablet; what moves is drawn live. A new heavy static
+  part belongs there, with a live fallback. Never touch shared mutable drawing state: pictures are made off the main thread.
+- `SnowballHost` looks for a waiting snowball on open and every 60 s and prepares it (`upcoming`); it still lands on touch.
+- During a flight `LocalThemeEffectsHeld` stops theme motion and the app is kept as one offscreen picture (not over a live 3D pane).
+- Hours Tracker's `ui/snowball/` drawing files are copies (package names differ); change both in the same session. Its pause
+  is `LocalSnowHeld` in `ChristmasChrome.kt`.
+
 ## Auto-update (General / Emergency)
 
 - Feed: `Y:\Ready Jobs\.appupdates\apps\manifest.json`, `stable` entries with `packageName`, `versionCode`,

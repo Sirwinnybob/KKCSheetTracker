@@ -12,7 +12,7 @@ class SnowSceneTest {
         val overlay = SourceFiles.mainSource("com/kkc/sheettracker/ui/snowball/SnowballOverlay.kt")
         val source = overlay.readText()
         assertTrue(source.contains("if (reduceMotion) null else SnowScene.forLook(hit.lookAt(0))"))
-        assertTrue(source.contains("drawSceneFlight(scene, shape, t)"))
+        assertTrue(source.contains("drawSceneFlight(scene, shape, t, pictures?.scene)"))
         assertTrue(source.contains("drawSceneMotif(scene, shapes.first(), grow, slidePx, sinceImpact)"))
         val main = generateSequence(overlay.parentFile) { it.parentFile }.first { it.name == "main" }
         assertFalse(main.resolve("assets/snow").walkTopDown().any { it.extension == "frames" })

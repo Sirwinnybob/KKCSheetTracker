@@ -524,13 +524,6 @@ class MainActivity : ComponentActivity() {
                         LocalIdleReset provides idleActivityTracker::reset
                     ) {
                         CalculatorRoot {
-                        // Christmas snow and the like: a no-op wrapper unless the theme has effects.
-                        ThemeEffectsHost(
-                            effects = themeCatalog.activeTheme.tokens.effects,
-                            darkTheme = isDarkTheme,
-                            userEnabled = flagsSnapshot.themeEffectsEnabled,
-                            msSinceInteraction = idleActivityTracker::msSinceInteraction
-                        ) {
                             // Snowballs thrown from Hours Tracker land on whoever this tablet is set to.
                             // A throw back from here carries this tablet's theme look (SnowballIcons.kt).
                             val activeTheme = themeCatalog.activeTheme
@@ -548,6 +541,13 @@ class MainActivity : ComponentActivity() {
                                 basePath = basePath,
                                 employeeName = if (isViewOnlyMode) "" else employeeName
                             ) {
+                        // Christmas snow and the like: a no-op wrapper unless the theme has effects.
+                        ThemeEffectsHost(
+                            effects = themeCatalog.activeTheme.tokens.effects,
+                            darkTheme = isDarkTheme,
+                            userEnabled = flagsSnapshot.themeEffectsEnabled,
+                            msSinceInteraction = idleActivityTracker::msSinceInteraction
+                        ) {
                             AppNavigation(
                             scanCoordinator = scanCoordinator,
                             appStateStore = appStateStore,
@@ -648,9 +648,9 @@ class MainActivity : ComponentActivity() {
                                 reloadThemeCatalog()
                             }
                         )
+                        } // ThemeEffectsHost
                             } // SnowballHost
                             } // LocalSnowballIcon
-                        } // ThemeEffectsHost
                         } // CalculatorRoot
                 }
 
