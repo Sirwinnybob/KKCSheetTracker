@@ -18,7 +18,7 @@ internal enum class SnowScene(
     Retro("retro", Color(0xFFc0c0ff), 3420),
     Sweater("sweater", Color(0xFFffe0d6), 3260, 20f),
     Village("silent_night", Color(0xFF98eaff), 3220),
-    Moon("midnight", Color(0xFFacbaff), 3220, 47f),
+    Moon("midnight", Color(0xFFacbaff), 3240),
     Volcano("sunset", Color(0xFFff854d), 3220, 107f),
     Sun("sunrise", Color(0xFFffd362), 3220, 10f),
     Butterfly("twilight", Color(0xFFe5a2ff), 3220, 20f),

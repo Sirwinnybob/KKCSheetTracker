@@ -48,7 +48,7 @@ internal fun SceneArt.village(shot: Float) {
             }
             oval(4f, 86f, 122f, 33f, frost)
             repeat(100) { i ->
-                val p = polar(i * 2.4f + t * gather * 4, 110 * noise(i))
+                val p = polar(i * 2.4f + gathered(t) * 5, 110 * noise(i))
                 dot(p.x, p.y - 13, 1 + 2 * noise(i + 9), frost)
             }
         }
@@ -66,7 +66,7 @@ internal fun SceneArt.village(shot: Float) {
         if (t > 2.77f)
             repeat(7) { i ->
                 at(angle = i * TURN / 7) {
-                    val h = unit((t - 2.77f) * 3) * 107
+                    val h = burst((t - 2.77f) * 3) * 107
                     line(0f, 0f, h * .52f, 10f, frost)
                     line(h * .52f, 10f, h, -6f, frost, 1.4f)
                 }

@@ -14,7 +14,11 @@ internal fun SceneArt.candyCannon() {
             Color(0xFFffdc83),
             Color(0xFF9a5129),
         )
-    for (side in -1..1 step 2) at(side * 93f, 25f, side * (t + charge * charge * 8)) {
+    // Everything that spins up for the shot runs down after it.
+    val fired = since(SnowScene.Peppermint)
+    val wheels = t + charge * charge * 8 + coast(fired, 7.6f, 5f)
+    val drum = t * .65f + charge.pow(3) * 10 + coast(fired, 14.3f, 5f)
+    for (side in -1..1 step 2) at(side * 93f, 25f, side * wheels) {
         repeat(12) { i -> at(angle = i * TURN / 12) { box(-6f, -40f, 12f, 16f, amber, 2f) } }
         scope.drawCircle(brass, 33f, Offset.Zero)
         dot(0f, 0f, 26f, Color(0xFF871931))
@@ -24,7 +28,7 @@ internal fun SceneArt.candyCannon() {
     scope.drawCircle(brass, 92f, Offset.Zero)
     dot(0f, 0f, 85f, Color(0xFFfff7df))
     repeat(12) { i ->
-        at(angle = t * .65f + charge.pow(3) * 10 + i * TURN / 12) {
+        at(angle = drum + i * TURN / 12) {
             path("M0 0Q43 -19 85 0A85 85 0 0 1 82 22Q54 0 0 0", Color(0xFFd61e42))
             dot(0f, -88f, 2f, frost)
         }
@@ -35,7 +39,7 @@ internal fun SceneArt.candyCannon() {
     dot(0f, 0f, 37f, Color(0xFF270b25))
     repeat(6) { i ->
         at(angle = i * TURN / 6) {
-            at(y = -charge * 28) {
+            at(y = -smooth(charge) * 28) {
                 path(
                     "M-17 -30L18 -30L0 1Z",
                     if (i % 2 == 0) Color(0xFFffdeca) else Color(0xFFef3850),
@@ -56,7 +60,9 @@ internal fun SceneArt.alarm() {
             Color(0xFF995218),
             Color(0xFFffdc73),
         )
-    at(angle = .077f * gather * sin(t * 48)) {
+    val open = smooth((t - 2.85f) / .37f)
+    // It hops as it rings, and holds still while the face opens.
+    at(y = -7 * gather * (1 - open) * abs(sin(t * 24)), angle = .077f * gather * sin(t * 48)) {
         for (side in -1..1 step 2) {
             line(side * 41f, 66f, side * 65f, 107f, amber, 14f)
             line(side * 42f, -53f, side * 70f, -89f, amber, 7f)
@@ -71,7 +77,7 @@ internal fun SceneArt.alarm() {
                     ring(63f, -.45f, .9f, frost, 2f)
                 }
         }
-        val hammer = 17 * sin(t * 47) * gather
+        val hammer = 17 * sin(t * 48) * gather
         line(0f, -75f, hammer, -115f, amber, 6f)
         dot(hammer, -115f, 10f, ink)
         scope.drawCircle(brass, 94f, Offset.Zero)
@@ -92,7 +98,7 @@ internal fun SceneArt.alarm() {
         line(0f, 0f, 54 * sin(gather * TURN), -54 * cos(gather * TURN), ink, 5f)
         line(0f, 0f, -24f, 32f, ink, 8f)
         dot(0f, 0f, 8f, Color(0xFFaf2926))
-        val aperture = 54 * smooth((t - 2.85f) / .37f)
+        val aperture = 54 * open
         if (aperture > 2) {
             dot(0f, 0f, aperture, ink)
             ring(aperture, 0f, TURN, amber, 4f)
@@ -101,7 +107,10 @@ internal fun SceneArt.alarm() {
 }
 
 internal fun SceneArt.plunger() {
-    at(y = 64 * smooth((t - 1.73f) / .34f)) {
+    // A short lift first, then it is slammed down and rattles.
+    val press = unit((t - 1.73f) / .34f)
+    val rattle = (t - 2.07f).let { if (it > 0f) 8 * abs(sin(it * 22)) * exp(-it * 9) else 0f }
+    at(y = -11 * smooth((t - 1.38f) / .3f) + 75 * press * press - rattle) {
         box(-110f, -93f, 13f, 80f, Color(0xFFbbc2d4))
         box(-146f, -105f, 86f, 21f, Color(0xFFb23022), 7f)
         line(-139f, -102f, -69f, -102f, Color(0xFFffb056), 4f)
@@ -124,7 +133,8 @@ internal fun SceneArt.plunger() {
             }
         }
     }
-    at(68f, -15f, .17f) {
+    val fear = if (t < 3.22f) burn * burn * burn * 2.2f else 0f
+    at(68f + fear * sin(t * 71), -15f + fear * sin(t * 83), .17f) {
         for (i in -2..2) at(i * 24f, abs(i) * 9f) {
             path(
                 "M-13 -65H13V58H-13Z",
