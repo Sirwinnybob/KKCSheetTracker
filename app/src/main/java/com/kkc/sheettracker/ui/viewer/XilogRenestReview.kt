@@ -819,16 +819,27 @@ private fun AssistantChip(label: String, onClick: () -> Unit) {
 @Composable
 internal fun RenestBadPartsButton(haze: HazeState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     // Fixed deep red: white text keeps its contrast in dark themes, where the status red is pale.
-    val red = Color(0xFFB91C1C)
+    RenestButton("Re-Nest Bad Parts", Color(0xFFB91C1C), Color.White, haze, onClick, modifier)
+}
+
+/** Same button in the colour the picked parts are highlighted with. */
+@Composable
+internal fun RenestPickedPartsButton(haze: HazeState, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    RenestButton("Re-Nest $count ${if (count == 1) "Part" else "Parts"}", scheme.primary, scheme.onPrimary, haze, onClick, modifier)
+}
+
+@Composable
+private fun RenestButton(label: String, fill: Color, ink: Color, haze: HazeState, onClick: () -> Unit, modifier: Modifier) {
     val shape = MaterialTheme.shapes.small
     val lowEnd = LocalLowEndMode.current
     val frosted = LocalKKCThemeTokens.current.frosted
-    val background = if (lowEnd.blurDisabled) Modifier.background(red) else {
+    val background = if (lowEnd.blurDisabled) Modifier.background(fill) else {
         Modifier.frostedBlur(
             state = haze,
-            backgroundColor = red,
+            backgroundColor = fill,
             blurRadius = frosted.blurDp.coerceAtLeast(1f).dp
-        ).background(red.copy(alpha = 0.94f))
+        ).background(fill.copy(alpha = 0.94f))
     }
     Row(
         modifier.height(36.dp).clip(shape).then(background)
@@ -837,7 +848,7 @@ internal fun RenestBadPartsButton(haze: HazeState, onClick: () -> Unit, modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(KKCSpacing.xs),
     ) {
-        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-        Text("Re-Nest Bad Parts", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+        Text(label, color = ink, style = MaterialTheme.typography.labelLarge)
     }
 }

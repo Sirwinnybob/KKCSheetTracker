@@ -45,7 +45,7 @@ internal sealed interface XilogRenestTurn {
     data class Answer(val text: String) : XilogRenestTurn
 }
 
-internal const val DEFAULT_RENEST_INSTRUCTION = "Re-nest the marked bad parts."
+internal const val DEFAULT_RENEST_INSTRUCTION = "Re-nest the marked parts."
 
 /** The CNC agent accepts an opening instruction of up to 1600 characters and replies of up to 800. */
 internal const val MAX_RENEST_INSTRUCTION = 1600

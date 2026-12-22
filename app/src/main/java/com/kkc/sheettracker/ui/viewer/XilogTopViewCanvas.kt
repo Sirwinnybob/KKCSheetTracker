@@ -75,6 +75,10 @@ internal fun XilogTopViewCanvas(
     parts: List<XilogPartArea>,
     selectedPart: Part?,
     onPartTap: ((Int) -> Unit)?,
+    /** Parts picked for a re-nest, highlighted together. */
+    pickedParts: Set<Int> = emptySet(),
+    /** Touch and hold on a part. Null leaves a long touch behaving like a tap. */
+    onPartHold: ((Int) -> Unit)? = null,
     surface: XilogSurfaceImage? = null,
     onDetail: (XilogMaterialWindow?) -> Unit,
 ) {
@@ -86,6 +90,7 @@ internal fun XilogTopViewCanvas(
     val layerPaint = remember { Paint() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val partTap by rememberUpdatedState(onPartTap)
+    val partHold by rememberUpdatedState(onPartHold)
     val partInfoHazeState = remember { HazeState() }
     val detailRequest by rememberUpdatedState(onDetail)
     val margin = with(LocalDensity.current) { 16.dp.toPx() }
@@ -130,16 +135,11 @@ internal fun XilogTopViewCanvas(
     val selectedArea = remember(parts, selectedPart?.number) {
         parts.firstOrNull { it.number == selectedPart?.number }
     }
-    val selection = remember(selectedArea) {
-        selectedArea?.let { part ->
-            Path().apply {
-                val shape = part.highlight
-                moveTo(shape.first().x, shape.first().y)
-                shape.drop(1).forEach { lineTo(it.x, it.y) }
-                close()
-            }
-        }
+    val selection = remember(selectedArea) { selectedArea?.let { listOf(it).highlightPath() } }
+    val picked = remember(parts, pickedParts) {
+        parts.filter { it.number in pickedParts }.takeIf { it.isNotEmpty() }?.highlightPath()
     }
+    val pickedColor = MaterialTheme.colorScheme.primary
     val status = LocalKKCStatusColors.current
     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }) {
         Canvas(
@@ -158,10 +158,36 @@ internal fun XilogTopViewCanvas(
                         tracker.addPosition(first.uptimeMillis, first.position)
                         var multiTouch = false
                         var movement = 0f
+                        var held = false
+                        // A hold is judged by distance from the first touch: summed jitter would cancel it.
+                        var still = true
+                        var now = first.uptimeMillis
+                        val holdAt = now + viewConfiguration.longPressTimeoutMillis
                         interacting = true
                         try {
-                            do {
-                                val event = awaitPointerEvent()
+                            while (true) {
+                                val event = if (still && !multiTouch && partHold != null) {
+                                    withTimeoutOrNull((holdAt - now).coerceAtLeast(1L)) { awaitPointerEvent() }
+                                } else awaitPointerEvent()
+                                if (event == null) {
+                                    still = false
+                                    val frame = frame()
+                                    val hit = if (frame.scale > 0f) hitXilogPart(parts, frame.panelPoint(first.position)) else null
+                                    if (hit != null) {
+                                        held = true
+                                        partHold?.invoke(hit)
+                                    }
+                                    continue
+                                }
+                                if (held) {
+                                    event.changes.forEach { it.consume() }
+                                    if (event.changes.none { it.pressed }) break
+                                    continue
+                                }
+                                event.changes.firstOrNull { it.id == first.id }?.let {
+                                    now = it.uptimeMillis
+                                    if ((it.position - first.position).getDistance() > viewConfiguration.touchSlop) still = false
+                                }
                                 val (factor, shift, centroid) = event.pdfGestureFrame()
                                 movement += abs(shift.x) + abs(shift.y)
                                 if (event.changes.size > 1) multiTouch = true
@@ -172,10 +198,12 @@ internal fun XilogTopViewCanvas(
                                 zoom = next.zoom
                                 pan = clamp(Offset(next.panX, next.panY), zoom)
                                 event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
+                                if (event.changes.none { it.pressed }) break
+                            }
                         } finally {
                             interacting = false
                         }
+                        if (held) return@awaitEachGesture
                         if (!multiTouch && movement <= viewConfiguration.touchSlop) {
                             val frame = frame()
                             if (frame.scale > 0f) {
@@ -228,6 +256,10 @@ internal fun XilogTopViewCanvas(
                     val stroke = Stroke(width = 1.25.dp.toPx() / scale)
                     drawing.strokes.forEach { (color, path) -> drawPath(path, color, style = stroke) }
                 }
+                picked?.let {
+                    drawPath(it, pickedColor.copy(alpha = .4f))
+                    drawPath(it, pickedColor, style = Stroke(width = 3.dp.toPx() / scale))
+                }
                 selection?.let {
                     drawPath(it, status.skip.copy(alpha = .4f))
                     drawPath(it, status.bad, style = Stroke(width = 2.dp.toPx() / scale))
@@ -277,6 +309,15 @@ internal fun XilogTopViewCanvas(
                 hazeState = partInfoHazeState,
             )
         }
+    }
+}
+
+private fun List<XilogPartArea>.highlightPath() = Path().apply {
+    this@highlightPath.forEach { part ->
+        val shape = part.highlight
+        moveTo(shape.first().x, shape.first().y)
+        shape.drop(1).forEach { lineTo(it.x, it.y) }
+        close()
     }
 }
 

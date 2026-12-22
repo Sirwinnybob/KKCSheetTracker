@@ -109,6 +109,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.lifecycle.Lifecycle
@@ -490,6 +491,10 @@ fun SheetViewerScreen(
         selectedCabinetNumber = if (deselect) null else cabinet?.takeIf { it > 0 }
         AppLog.d(VIEWER_REF_TAG, "tap_part source=$source part=$partNumber tappedCabinet=$cabinet " +
             "selectedPartNow=$selectedPartNumber selectedCabinetNow=$selectedCabinetNumber")
+    }
+    fun clearPartDetails() {
+        selectedPartNumber = null
+        selectedCabinetNumber = null
     }
     var showFullPdfPage by remember { mutableStateOf(false) }
     var markupEnabled by remember(jobFolderName, pdfFilename) { mutableStateOf(false) }
@@ -995,6 +1000,8 @@ fun SheetViewerScreen(
     val renestPanel = remember(codePreviewTarget, previewProgram, pdfFilename, currentPage, showCodePreview) {
         XilogRenestPanelState()
     }
+    // Shared by the code preview and the part list. Both programs of a two-sided sheet keep the same picks.
+    val partPicks = remember(codePreviewTarget, pdfFilename, currentPage, showCodePreview) { XilogPartPicks() }
     // A fresh Code-default session uses Sheet while its program and machine are unavailable.
     val mainViewReferenceMode = mainViewRef.snapshot.mode.takeUnless {
         showCodePreview || (openCodeByDefault && codePreviewOverride == null)
@@ -2041,6 +2048,7 @@ fun SheetViewerScreen(
                                             hasCncPlacement = currentMaterial?.metadata?.source == "s2m" ||
                                                 currentPageMetadata?.ocrSource == "cv_placement",
                                             badParts = markedForRemake,
+                                            picks = partPicks.takeUnless { pdfMarkupReadOnly },
                                         ) {
                                             selectPreviewPart(it, "code_preview")
                                         },
@@ -2049,11 +2057,11 @@ fun SheetViewerScreen(
                                         remakePages = currentMaterial?.metadata?.pages.orEmpty(),
                                         queuedBadParts = queuedBadParts,
                                         onRenestStarted = { queuedBadParts = null },
-                                        onRenestProposal = {
-                                            if (selectedPartNumber != null) {
-                                                selectedPartNumber = null
-                                                selectedCabinetNumber = null
-                                            }
+                                        onDismissPartDetails = { if (selectedPartNumber != null) clearPartDetails() },
+                                        onOpenPartReference = { number ->
+                                            selectedPartNumber = number
+                                            selectedCabinetNumber = parts.firstOrNull { it.number == number }?.cabNumber?.takeIf { it > 0 }
+                                            showReferenceDocDialog = true
                                         },
                                         renestPanel = renestPanel,
                                     )
@@ -2211,6 +2219,7 @@ fun SheetViewerScreen(
                     selectedPartType = selectedPartType,
                     onSelectPartType = { selectedPartType = if (selectedPartType == it) null else it },
                     selectedPartNumber = selectedPartNumber,
+                    picks = partPicks,
                     sortColumn = sortColumn,
                     sortDirection = sortDirection,
                     onSortChange = { col ->
@@ -2240,7 +2249,11 @@ fun SheetViewerScreen(
                     compact = landscapeViewer,
                     actionsEnabled = !isRenested,
                     modifier = bottomModifier.fillMaxWidth(),
-                    onPartClick = { part ->
+                    onPartClick = onPartClick@{ part ->
+                        if (partPicks.tapPicks(part.number)) {
+                            partPicks.toggle(part.number)
+                            return@onPartClick
+                        }
                         val isDeselecting = selectedPartNumber == part.number
                         selectedPartNumber = if (isDeselecting) null else part.number
                         selectedCabinetNumber = if (isDeselecting) null else part.cabNumber.takeIf { it > 0 }
@@ -2250,7 +2263,12 @@ fun SheetViewerScreen(
                                 "selectedPartNow=$selectedPartNumber selectedCabinetNow=$selectedCabinetNumber"
                         )
                     },
-                    onPartLongPress = { part ->
+                    onPartLongPress = onPartLongPress@{ part ->
+                        if (part.number in partPicks.pickable) {
+                            clearPartDetails()
+                            partPicks.toggle(part.number)
+                            return@onPartLongPress
+                        }
                         selectedPartNumber = part.number
                         selectedCabinetNumber = part.cabNumber.takeIf { it > 0 }
                         AppLog.d(
@@ -3594,7 +3612,7 @@ private val PART_ROW_WIGGLE_TARGETS_PX = listOf(-7f, 6f, -4f, 2.5f, -1f, 0f)
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun PartsTable(
+internal fun PartsTable(
     parts: List<Part>,
     badParts: Set<Int>,
     draftBadParts: Set<Int>,
@@ -3603,6 +3621,7 @@ private fun PartsTable(
     selectedPartType: String?,
     onSelectPartType: (String) -> Unit,
     selectedPartNumber: Int?,
+    picks: XilogPartPicks,
     sortColumn: SortColumn,
     sortDirection: SortDirection,
     onSortChange: (SortColumn) -> Unit,
@@ -3681,10 +3700,9 @@ private fun PartsTable(
         val listState = rememberLazyListState()
         val wiggleY = remember { Animatable(0f) }
         val animationsDisabled = LocalLowEndMode.current.animationsDisabled
-        LaunchedEffect(selectedPartNumber, shownParts) {
-            val selected = selectedPartNumber ?: return@LaunchedEffect
-            val index = shownParts.indexOfFirst { it.number == selected }
-            if (index < 0) return@LaunchedEffect
+        suspend fun scrollToPart(number: Int): Boolean {
+            val index = shownParts.indexOfFirst { it.number == number }
+            if (index < 0) return false
             val info = listState.layoutInfo
             val row = info.visibleItemsInfo.firstOrNull { it.index == index }
             if (row == null || !isListItemFullyVisible(row.offset, row.size, info.viewportStartOffset, info.viewportEndOffset)) {
@@ -3693,7 +3711,12 @@ private fun PartsTable(
                 if (animationsDisabled) listState.scrollToItem(index, -context)
                 else listState.animateScrollToItem(index, -context)
             }
-            if (!animationsDisabled) {
+            return true
+        }
+        LaunchedEffect(picks, picks.latest) { picks.latest?.let { scrollToPart(it) } }
+        LaunchedEffect(selectedPartNumber, shownParts) {
+            val selected = selectedPartNumber ?: return@LaunchedEffect
+            if (scrollToPart(selected) && !animationsDisabled) {
                 for (target in PART_ROW_WIGGLE_TARGETS_PX) {
                     wiggleY.animateTo(target, tween(durationMillis = 280))
                 }
@@ -3801,11 +3824,13 @@ private fun PartsTable(
                 val isBad = part.number in badParts
                 val isDraft = part.number in draftBadParts
                 val isSelected = part.number == selectedPartNumber
+                val isPicked = part.number in picks.parts
                 val zebra = kkcZebraTint(rowIndex)
 
                 val baseColor = when {
                     isBad -> KKCThemeColors.statusColors.bad.copy(alpha = 0.12f)
                     isDraft -> KKCThemeColors.statusColors.skip.copy(alpha = 0.12f)
+                    isPicked -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                     isSelected -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f)
                     else -> zebra
                 }
@@ -3820,7 +3845,10 @@ private fun PartsTable(
                     color = opaqueBackgroundColor,
                     // Selection border wins over bad/draft so a selected flagged row is still visibly selected;
                     // its fill keeps the flag tint.
-                    border = if (isSelected) {
+                    // Picked rows use the same colour as the picked parts on the code preview.
+                    border = if (isPicked) {
+                        BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
+                    } else if (isSelected) {
                         BorderStroke(3.dp, MaterialTheme.colorScheme.tertiary)
                     } else {
                         BorderStroke(
@@ -3841,6 +3869,7 @@ private fun PartsTable(
                 ) {
                     Row(
                         modifier = Modifier
+                            .semantics { selected = isPicked || isSelected }
                             .combinedClickable(
                                 enabled = actionsEnabled,
                                 onClick = { onPartClick(part) },
@@ -3901,6 +3930,8 @@ private fun PartsTable(
                                     !actionsEnabled -> androidx.compose.material3.LocalContentColor.current
                                     isBad -> KKCThemeColors.statusColors.bad
                                     isDraft -> KKCThemeColors.statusColors.skip
+                                    // The outline tint disappears into the picked fill.
+                                    isPicked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                     else -> MaterialTheme.colorScheme.outlineVariant
                                 },
                                 modifier = Modifier.size(20.dp)
