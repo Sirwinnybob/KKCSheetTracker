@@ -17,9 +17,12 @@ data class SnowballIconCode(
     val color: Long = DEFAULT_ACCENT,
     /** Team secondary (football); unused by the other styles. */
     val color2: Long = 0xFFFFFFFFL,
-    val dark: Boolean = false
+    val dark: Boolean = false,
+    /** Optional fifth field. Older readers still get the original Twilight or Ocean icon. */
+    val variant: String? = null
 ) {
-    fun encode(): String = "$style|${hex(color)}|${hex(color2)}|${if (dark) "d" else "l"}"
+    fun encode(): String = "$style|${hex(color)}|${hex(color2)}|${if (dark) "d" else "l"}" +
+        (variant?.let { "|$it" } ?: "")
 
     companion object {
         const val CLASSIC = "classic"
@@ -61,7 +64,10 @@ data class SnowballIconCode(
                 style = style,
                 color = parts.getOrNull(1)?.let(::parseHex) ?: DEFAULT_ACCENT,
                 color2 = parts.getOrNull(2)?.let(::parseHex) ?: 0xFFFFFFFFL,
-                dark = parts.getOrNull(3)?.trim() == "d"
+                dark = parts.getOrNull(3)?.trim() == "d",
+                variant = parts.getOrNull(4)?.takeIf {
+                    (style == TWILIGHT && it == "midnight") || (style == OCEAN && it == "isle")
+                }
             )
         }
 
@@ -73,8 +79,10 @@ data class SnowballIconCode(
         fun forHoursTracker(accentKey: String?, isDark: Boolean, accent: Long): SnowballIconCode = when (accentKey) {
             "orange" -> SnowballIconCode(SUNRISE, accent)
             "sunset" -> SnowballIconCode(SUNSET, accent, dark = true)
-            "purple", "midnight" -> SnowballIconCode(TWILIGHT, accent, dark = isDark)
-            "teal", "ocean" -> SnowballIconCode(OCEAN, accent, dark = isDark)
+            "midnight" -> SnowballIconCode(TWILIGHT, accent, dark = isDark, variant = "midnight")
+            "purple" -> SnowballIconCode(TWILIGHT, accent, dark = isDark)
+            "teal" -> SnowballIconCode(OCEAN, accent, dark = isDark, variant = "isle")
+            "ocean" -> SnowballIconCode(OCEAN, accent, dark = isDark)
             "gold" -> SnowballIconCode(DAYBREAK, accent)
             "red" -> SnowballIconCode(RED, accent, dark = isDark)
             "hacker" -> SnowballIconCode(HACKER, accent, dark = true)
