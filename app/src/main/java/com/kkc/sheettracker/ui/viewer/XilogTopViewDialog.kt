@@ -2,6 +2,7 @@ package com.kkc.sheettracker.ui.viewer
 
 import com.kkc.sheettracker.data.mixservice.RenestSheet
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -41,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentSize
@@ -92,6 +95,8 @@ internal data class XilogSheetSelection(
     val page: Int = 0,
     val hasCncPlacement: Boolean = false,
     val badParts: List<Int> = emptyList(),
+    /** Any parts picked for a re-nest, not only the ones marked bad. Null where picking is not allowed. */
+    val picks: XilogPartPicks? = null,
     val onTap: (Int) -> Unit,
 )
 
@@ -116,7 +121,8 @@ internal fun XilogPreviewPane(
     remakeSheets: List<RenestSheet>? = emptyList(),
     remakePages: List<com.kkc.sheettracker.data.models.PageMetadata> = emptyList(),
     onRenestStarted: () -> Unit = {},
-    onRenestProposal: () -> Unit = {},
+    onDismissPartDetails: () -> Unit = {},
+    onOpenPartReference: (Int) -> Unit = {},
     renestPanel: XilogRenestPanelState? = null,
 ) {
     var dialogProgram by remember(target) { mutableStateOf(target.programs.first()) }
@@ -152,7 +158,7 @@ internal fun XilogPreviewPane(
         if (sheet?.hasCncPlacement == true) value = Result.success(AdminSyncConfig.create(context).getServerUrl())
     }
     val server = serverResult?.getOrNull()
-    val dismissPartDetails by rememberUpdatedState(onRenestProposal)
+    val dismissPartDetails by rememberUpdatedState(onDismissPartDetails)
     val renest = key(target, program, sheet?.trackingFile, sheet?.page, server, baseView?.unit) {
         val scope = rememberCoroutineScope()
         val url = server
@@ -222,6 +228,15 @@ internal fun XilogPreviewPane(
         else xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
     }
     val canvasHaze = remember { HazeState() }
+    val haptic = LocalHapticFeedback.current
+    val picks = sheet?.picks
+    val picked = picks?.parts.orEmpty().filter { it in placedNumbers }.sorted()
+    // The assistant works on the parts it was sent, so the picks are fixed until its turn is settled.
+    val assistantOpen = renest?.proposal != null || renest?.busy == true || renest?.question != null
+    val canPick = renestPanel != null && picks != null && sheet.hasCncPlacement && !assistantOpen && repairView == null
+    SideEffect { picks?.pickable = if (canPick) placedNumbers else emptySet() }
+    LaunchedEffect(renest?.savedTo) { if (renest?.savedTo != null) picks?.clear() }
+    BackHandler(enabled = canPick && picked.isNotEmpty() && renestPanel.expanded != true) { picks?.clear() }
     var combining by remember(target, program, sheet?.page) { mutableStateOf(false) }
     fun requestRenest(numbers: List<Int>, runImmediately: Boolean = true,
                       groups: List<RenestSheet> = emptyList(), mode: String = "pack") {
@@ -272,7 +287,14 @@ internal fun XilogPreviewPane(
                         displayedView, renest?.displayedProgram ?: program, fit, stockImage, detail.takeIf { stockImage != null },
                         reviewView != null || showPaths || (stockImage == null && surface == null),
                         areas.takeUnless { renest?.proposal != null }.orEmpty(),
-                        sheet?.parts?.firstOrNull { it.number == sheet.selected }, sheet?.onTap,
+                        sheet?.parts?.firstOrNull { it.number == sheet.selected },
+                        onPartTap = sheet?.let { { number -> if (picks?.tapPicks(number) == true) picks.toggle(number) else it.onTap(number) } },
+                        pickedParts = picked.toSet(),
+                        onPartHold = picks?.takeIf { canPick }?.let { { number ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            dismissPartDetails()
+                            it.toggle(number)
+                        } },
                         surface = surface,
                     ) { if (canLoadDetail) window = it }
                 }
@@ -295,8 +317,14 @@ internal fun XilogPreviewPane(
                 Icon(Icons.Default.ChevronRight, if (controlsExpanded) "Hide preview controls" else "Show preview controls",
                     Modifier.size(18.dp).rotate(if (controlsExpanded) 180f else 0f))
             })
-            if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && renest?.proposal == null &&
-                renest?.busy != true && renest?.question == null) {
+            if (canPick && picked.isNotEmpty()) {
+                RenestPickedPartsButton(canvasHaze, picked.size, onClick = { requestRenest(picked) })
+                FilterChip(selected = false, onClick = { picks.clear() }, label = { Text("Clear") })
+                // Holding a part picks it here, so the reference sheets that a hold opens elsewhere get a button.
+                picked.singleOrNull()?.let { number ->
+                    FilterChip(selected = false, onClick = { onOpenPartReference(number) }, label = { Text("Reference") })
+                }
+            } else if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && !assistantOpen) {
                 RenestBadPartsButton(canvasHaze, onClick = { requestRenest(sheet.badParts) })
                 if (available.isNotEmpty()) {
                     FilterChip(selected = false, onClick = { combining = true }, label = { Text("Combine sheets") })
@@ -304,7 +332,8 @@ internal fun XilogPreviewPane(
             }
             if (renestPanel != null && sheet?.hasCncPlacement == true && renest?.started != true) {
                 FilterChip(selected = false, enabled = baseView != null, onClick = {
-                    requestRenest(listOfNotNull(sheet.selected).filter { it in placedNumbers }, runImmediately = false)
+                    requestRenest(picked.ifEmpty { listOfNotNull(sheet.selected).filter { it in placedNumbers } },
+                        runImmediately = false)
                 }, label = { Text("Shop Assistant") })
             }
             AnimatedVisibility(controlsExpanded, enter = expandHorizontally(expandFrom = Alignment.Start),
