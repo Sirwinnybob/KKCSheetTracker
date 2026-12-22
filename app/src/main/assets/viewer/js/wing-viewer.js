@@ -25,7 +25,7 @@ function report(method, value) {
 const engine = new CoreEngine({
   isLightMode: lightMode,
   msaaSamples: msaaSamples,
-  onBeforeRender: () => interaction?.step() === true,
+  onBeforeRender: time => interaction?.step(time) === true,
   onViewerActiveChanged: active => report('setViewerActive', active),
   onInteractionStateChanged: active => report('setViewerInteracting', active)
 });

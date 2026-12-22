@@ -2,6 +2,7 @@ import { CoreEngine } from './engine.js';
 import { frameModel, setupViewerControls } from './viewer-controls.js';
 import { loadModel } from './modelLoader.js';
 import { MeshEdges } from './meshEdges.js';
+import { StaticBatches, MIN_BATCH_MESHES } from './staticBatches.js';
 import { IdleReveal } from './idleReveal.js';
 import { setupRenderSettings } from './renderSettings.js';
 
@@ -9,6 +10,7 @@ let scene, camera, renderer, engine;
 let interaction;
 let loadedModel = null;
 let meshEdges = null;
+let staticBatches = null;
 
 function withViewerBridge(action) {
     const bridge = window.KKCViewerBridge;
@@ -32,6 +34,7 @@ function updateRenderVisibility() {
 function disposeModel(model) {
     if (!model) return;
     meshEdges?.remove(model);
+    staticBatches?.remove(model);
     model.traverse(obj => {
         if (!obj.isMesh || obj.isLineSegments2) return;
         if (obj.geometry) obj.geometry.dispose();
@@ -92,7 +95,7 @@ async function init() {
             onInteractionStateChanged: (interacting) => {
                 withViewerBridge((bridge) => bridge.setViewerInteracting(interacting));
             },
-            onBeforeRender: () => interaction?.step() === true
+            onBeforeRender: (time) => interaction?.step(time) === true
         });
 
         // Keep rendering fully paused while page is hidden to reduce battery use.
@@ -110,6 +113,7 @@ async function init() {
         scene    = engine.scene;
         camera   = engine.camera;
         renderer = engine.renderer;
+        staticBatches = new StaticBatches(scene);
         meshEdges = new MeshEdges(scene);
         const idleReveal = new IdleReveal({ requestRender: () => engine.requestRender() });
         idleReveal.register(visible => {
@@ -156,7 +160,11 @@ async function init() {
             if (loadedModel) { scene.remove(loadedModel); disposeModel(loadedModel); }
             loadedModel = model;
             scene.add(loadedModel);
-            meshEdges.add(loadedModel);
+            staticBatches.add(loadedModel);
+            let parts = 0;
+            loadedModel.traverse(obj => { if (obj.isMesh) parts++; });
+            if (parts >= MIN_BATCH_MESHES) meshEdges.addMerged(loadedModel);
+            else meshEdges.add(loadedModel);
             frameModel(engine, loadedModel);
             if (engine) engine.requestRender();
 

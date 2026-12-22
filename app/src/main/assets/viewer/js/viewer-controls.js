@@ -78,7 +78,8 @@ export function setupViewerControls(engine, getObjects, elements = document, key
     const track = elements.getElementById('joystick-container');
     const direction = new THREE.Vector3();
     let dragging = false;
-    let velocity = 0;
+    let velocity = 0; // Distance per 1/60 second
+    let lastStep = null;
     const setPosition = y => {
         if (!handle || !track) return;
         handle.style.top = `${y - 18}px`;
@@ -131,11 +132,14 @@ export function setupViewerControls(engine, getObjects, elements = document, key
     on(keys, 'keyup', event => { if (zoomKeys.includes(event.key)) stop(); });
     on(keys, 'blur', () => { stop(); down = null; pointers.clear(); });
     return {
-        step() {
-            if (!velocity) return false;
+        step(time = performance.now()) {
+            if (!velocity) { lastStep = null; return false; }
+            // Zoom by elapsed time so that a room that draws faster does not zoom faster
+            const frames = lastStep === null ? 1 : Math.min(time - lastStep, 100) / (1000 / 60);
+            lastStep = time;
             if (velocity > 0 && camera.position.distanceTo(controls.target) < .5) return false;
             camera.getWorldDirection(direction);
-            camera.position.addScaledVector(direction, velocity * controls.zoomSpeed);
+            camera.position.addScaledVector(direction, velocity * controls.zoomSpeed * frames);
             return true;
         },
         dispose() { stop(); listeners.forEach(remove => remove()); }
