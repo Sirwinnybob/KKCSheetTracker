@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -58,6 +57,8 @@ import com.kkc.sheettracker.data.cvjob.loadCvTextureBitmap
 import com.kkc.sheettracker.data.mixservice.XilogPreviewException
 import com.kkc.sheettracker.data.mixservice.XilogMaterialWindow
 import com.kkc.sheettracker.data.mixservice.XilogRepairClient
+import com.kkc.sheettracker.data.mixservice.XilogRepairException
+import com.kkc.sheettracker.data.mixservice.XilogSheetStart
 import com.kkc.sheettracker.data.mixservice.XilogRenestClient
 import com.kkc.sheettracker.data.mixservice.XilogTopView
 import com.kkc.sheettracker.data.mixservice.XilogTopViewClient
@@ -65,6 +66,8 @@ import com.kkc.sheettracker.data.mixorder.placedCorners
 import com.kkc.sheettracker.data.models.OcrBoxMetadata
 import com.kkc.sheettracker.data.models.Part
 import com.kkc.sheettracker.data.models.PartOutlineRing
+import com.kkc.sheettracker.ui.components.icons.ViewerExitFullscreenIcon
+import com.kkc.sheettracker.ui.components.icons.ViewerFullscreenIcon
 import com.kkc.sheettracker.ui.components.rememberCvMaterialTextures
 import com.kkc.sheettracker.ui.theme.LocalKKCIsDarkTheme
 import dev.chrisbanes.haze.HazeState
@@ -124,6 +127,10 @@ internal fun XilogPreviewPane(
     onDismissPartDetails: () -> Unit = {},
     onOpenPartReference: (Int) -> Unit = {},
     renestPanel: XilogRenestPanelState? = null,
+    editPanel: XilogSheetEditPanelState? = null,
+    fullscreen: Boolean = false,
+    /** Null where the preview has no fullscreen. */
+    onFullscreen: ((Boolean) -> Unit)? = null,
 ) {
     var dialogProgram by remember(target) { mutableStateOf(target.programs.first()) }
     val program = selectedProgram ?: dialogProgram
@@ -140,6 +147,8 @@ internal fun XilogPreviewPane(
         remember { XilogRepairReview(XilogRepairClient(target.machine, target.job, target.material, program), scope) }
     }
     val repairView = repair.view
+    val edit = editPanel?.review
+    val editing = edit != null && (edit.draft != null || edit.busy)
     val canRenest = sheet?.hasCncPlacement == true && sheet.badParts.isNotEmpty()
     val counterpart = target.programs.singleOrNull { !it.equals(program, ignoreCase = true) }
     val placedNumbers = remember(sheet?.parts) {
@@ -149,7 +158,7 @@ internal fun XilogPreviewPane(
     }
     val base by key(target, program, retry) {
         produceState<Result<XilogTopView>?>(null) {
-            value = loadPreview(client, target, program, false, revision = sheet?.hasCncPlacement == true)
+            value = loadPreview(client, target, program, false, revision = sheet?.hasCncPlacement == true || edit != null)
         }
     }
     val baseView = base?.getOrNull()
@@ -170,7 +179,7 @@ internal fun XilogPreviewPane(
             }
         } else null
     }
-    val reviewView = repairView ?: renest?.view
+    val reviewView = repairView ?: edit?.view(program) ?: renest?.view
     val material by key(target, program, materialRetry, baseView, requestedMaterial) {
         produceState<Result<XilogTopView>?>(null) {
             if (baseView != null && requestedMaterial) value = loadPreview(client, target, program, true)
@@ -223,9 +232,12 @@ internal fun XilogPreviewPane(
     }
     val canUsePlacements = view?.backFace != null || target.programs.size < 2 || !program.substringBeforeLast('.').endsWith("A", true)
     val areas = remember(view?.width, view?.height, view?.unit, view?.backFace, sheet?.dimensions, sheet?.parts,
-        sheet?.partBoxes, sheet?.partOutlines, canUsePlacements) {
+        sheet?.partBoxes, sheet?.partOutlines, canUsePlacements, baseView?.movedParts, edit?.draft, edit?.proposed) {
         if (view == null || sheet == null || !canUsePlacements) emptyList()
-        else xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
+        else baseView?.movedParts.orEmpty().let { moved ->
+            xilogPartAreas(view, sheet.dimensions, sheet.parts, sheet.partBoxes, sheet.partOutlines)
+                .movedTo(edit?.places(moved) ?: moved, view)
+        }
     }
     val canvasHaze = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
@@ -233,10 +245,33 @@ internal fun XilogPreviewPane(
     val picked = picks?.parts.orEmpty().filter { it in placedNumbers }.sorted()
     // The assistant works on the parts it was sent, so the picks are fixed until its turn is settled.
     val assistantOpen = renest?.proposal != null || renest?.busy == true || renest?.question != null
-    val canPick = renestPanel != null && picks != null && sheet.hasCncPlacement && !assistantOpen && repairView == null
+    val canPick = renestPanel != null && picks != null && sheet.hasCncPlacement && !assistantOpen && repairView == null &&
+        edit?.busy != true
     SideEffect { picks?.pickable = if (canPick) placedNumbers else emptySet() }
     LaunchedEffect(renest?.savedTo) { if (renest?.savedTo != null) picks?.clear() }
     BackHandler(enabled = canPick && picked.isNotEmpty() && renestPanel.expanded != true) { picks?.clear() }
+    SideEffect {
+        edit?.source = {
+            val now = client.load(target.job, target.material, edit.program, revision = true)
+            val revision = now.sourceSha256 ?: throw XilogRepairException(
+                "Update the Mix Service on ${target.machine.displayName} to edit programs.", terminal = true)
+            // The program changed since it was drawn here.
+            if (program == edit.program && baseView?.sourceSha256 != revision) retry++
+            XilogSheetStart(revision, sheet?.takeIf { it.hasCncPlacement }
+                ?.let { xilogSheetParts(now, it.dimensions, it.parts) }.orEmpty())
+        }
+        edit?.marked = { picked }
+        edit?.onSaved = {
+            picks?.clear()
+            retry++
+        }
+    }
+    LaunchedEffect(editPanel, program) { editPanel?.showBack = program != editPanel?.review?.program }
+    fun requestTurn(edit: XilogSheetEditReview, number: Int, degrees: Int) {
+        if (repair.busy || repair.proposal != null) edit.refuse("Close the overlap repair review before turning a part.")
+        // The back face is drawn mirrored, so a left turn there is a right turn on the finishing face.
+        else edit.turn(number, if (degrees == 180 || program == edit.program) degrees else 360 - degrees)
+    }
     var combining by remember(target, program, sheet?.page) { mutableStateOf(false) }
     fun requestRenest(numbers: List<Int>, runImmediately: Boolean = true,
                       groups: List<RenestSheet> = emptyList(), mode: String = "pack") {
@@ -246,12 +281,14 @@ internal fun XilogPreviewPane(
             numbers.size > 256 -> "Select up to 256 parts per remake."
             !placedNumbers.containsAll(numbers) -> "A marked part is missing usable CNC placement data."
             repair.busy || repair.proposal != null -> "Close the overlap repair review before re-nesting."
+            editing -> "Save or discard the program edit before re-nesting."
             base?.isFailure == true -> "The CNC preview failed to load. Tap Retry in the preview."
             baseView == null -> "Wait for the CNC preview to finish loading."
             revision == null -> "The CNC did not return a revision. Check the Mix Service update."
             renest == null -> "Connect this tablet to the Hours Tracker server."
             else -> null
         }
+        editPanel?.expanded = false
         if (message == null && renest != null && revision != null) {
             renestPanel?.show(renest)
             if (groups.isEmpty()) renest.preview(numbers, revision, runImmediately)
@@ -313,45 +350,58 @@ internal fun XilogPreviewPane(
         }
         Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = controlsExpanded, onClick = { controlsExpanded = !controlsExpanded }, label = {
+            PreviewChip(selected = controlsExpanded, onClick = { controlsExpanded = !controlsExpanded }, label = {
                 Icon(Icons.Default.ChevronRight, if (controlsExpanded) "Hide preview controls" else "Show preview controls",
                     Modifier.size(18.dp).rotate(if (controlsExpanded) 180f else 0f))
             })
             if (canPick && picked.isNotEmpty()) {
-                RenestPickedPartsButton(canvasHaze, picked.size, onClick = { requestRenest(picked) })
-                FilterChip(selected = false, onClick = { picks.clear() }, label = { Text("Clear") })
+                if (!editing) RenestPickedPartsButton(canvasHaze, picked.size, onClick = { requestRenest(picked) })
+                PreviewChip(selected = false, onClick = { picks.clear() }, label = { Text("Clear") })
                 // Holding a part picks it here, so the reference sheets that a hold opens elsewhere get a button.
                 picked.singleOrNull()?.let { number ->
-                    FilterChip(selected = false, onClick = { onOpenPartReference(number) }, label = { Text("Reference") })
+                    if (edit != null && edit.canTurn) XilogTurnButton { degrees -> requestTurn(edit, number, degrees) }
+                    PreviewChip(selected = false, onClick = { onOpenPartReference(number) }, label = { Text("Reference") })
                 }
-            } else if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && !assistantOpen) {
+            } else if (renestPanel != null && sheet != null && sheet.badParts.isNotEmpty() && !assistantOpen && !editing) {
                 RenestBadPartsButton(canvasHaze, onClick = { requestRenest(sheet.badParts) })
                 if (available.isNotEmpty()) {
-                    FilterChip(selected = false, onClick = { combining = true }, label = { Text("Combine sheets") })
+                    PreviewChip(selected = false, onClick = { combining = true }, label = { Text("Combine sheets") })
                 }
             }
-            if (renestPanel != null && sheet?.hasCncPlacement == true && renest?.started != true) {
-                FilterChip(selected = false, enabled = baseView != null, onClick = {
+            if (renestPanel != null && sheet?.hasCncPlacement == true && renest?.started != true && !editing) {
+                PreviewChip(selected = false, enabled = baseView != null, onClick = {
                     requestRenest(picked.ifEmpty { listOfNotNull(sheet.selected).filter { it in placedNumbers } },
                         runImmediately = false)
                 }, label = { Text("Shop Assistant") })
             }
+            if (edit != null && picks != null && !assistantOpen && repairView == null) {
+                PreviewChip(selected = editPanel.expanded, enabled = baseView != null || edit.draft != null,
+                    onClick = { editPanel.expanded = !editPanel.expanded }, label = { Text("Edit program") })
+            }
             AnimatedVisibility(controlsExpanded, enter = expandHorizontally(expandFrom = Alignment.Start),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = showMaterial, enabled = baseView != null && repairView == null, onClick = {
+                    PreviewChip(selected = showMaterial, enabled = baseView != null && repairView == null, onClick = {
                         showMaterial = !showMaterial
                         if (showMaterial) requestedMaterial = true else showPaths = true
                     }, label = { Text("Material") })
-                    FilterChip(selected = showPaths,
+                    PreviewChip(selected = showPaths,
                         enabled = baseView != null && showMaterial && repairView == null && (reviewView == null || stock != null),
                         onClick = { showPaths = !showPaths }, label = { Text("Toolpaths") })
-                    FilterChip(selected = false, onClick = { fit++ }, enabled = view != null, label = { Text("Fit") })
+                    PreviewChip(selected = false, onClick = { fit++ }, enabled = view != null, label = { Text("Fit") })
                     if (onDismiss != null && target.programs.size > 1) target.programs.forEach { name ->
-                        FilterChip(selected = program == name, onClick = { dialogProgram = name }, label = { Text(name) })
+                        PreviewChip(selected = program == name, onClick = { dialogProgram = name }, label = { Text(name) })
                     }
                 }
             }
+        }
+        if (onFullscreen != null) {
+            PreviewChip(selected = fullscreen, onClick = { onFullscreen(!fullscreen) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                label = { Text(if (fullscreen) "Exit fullscreen" else "Fullscreen") },
+                leadingIcon = {
+                    Icon(if (fullscreen) ViewerExitFullscreenIcon else ViewerFullscreenIcon, null, Modifier.size(18.dp))
+                })
         }
         if (onDismiss != null) {
             Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = MaterialTheme.shapes.small) {
@@ -366,11 +416,20 @@ internal fun XilogPreviewPane(
         } else null
         val warning = materialFailure?.message ?: missing ?: "Some operations could not be drawn.".takeIf { (view?.warningCount ?: 0) > 0 }
         val overlapCount = view?.partOverlaps?.size ?: 0
-        Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(6.dp)
+            .padding(end = if (onFullscreen != null) 156.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val canReviewRepair = target.programs.size == 1 && !program.endsWith("a.pgm", ignoreCase = true) &&
                 baseView?.partOverlaps?.isNotEmpty() == true
-            if (renest?.proposal == null && renest?.busy != true && renest?.question == null) {
+            if (edit != null) XilogSheetEditControls(edit, quiet = edit.asking && editPanel.expanded)
+            if (renest?.proposal == null && renest?.busy != true && renest?.question == null && !editing) {
                 XilogRepairControls(repair, canReviewRepair, onApplied = { retry++ })
+            }
+            val moved = baseView?.movedParts.orEmpty().map { it.number }
+            if (moved.isNotEmpty() && !editing && !assistantOpen) {
+                Surface(shape = MaterialTheme.shapes.small) {
+                    Text("An edit moved or removed ${partList(moved)}. Labels and the printed sheet show the old layout.",
+                        Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (overlapCount > 0) {
                 Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {

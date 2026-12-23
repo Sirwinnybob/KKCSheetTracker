@@ -1,6 +1,7 @@
 package com.kkc.sheettracker.ui.viewer
 
 import com.kkc.sheettracker.data.mixservice.RenestSheet
+import com.kkc.sheettracker.data.mixservice.XilogSheetEditClient
 
 import com.kkc.sheettracker.ui.effects.ThemeEffectsEvents
 import com.kkc.sheettracker.ui.components.AppContentScaffold
@@ -1000,6 +1001,25 @@ fun SheetViewerScreen(
     val renestPanel = remember(codePreviewTarget, previewProgram, pdfFilename, currentPage, showCodePreview) {
         XilogRenestPanelState()
     }
+    // Kept per sheet, so an unsaved program edit is still there after looking at another sheet or view.
+    val editScope = rememberCoroutineScope()
+    val editPanels = remember(jobFolderName, pdfFilename) { mutableMapOf<XilogPreviewTarget, XilogSheetEditPanelState>() }
+    val editPanel = if (pdfMarkupReadOnly) null else codePreviewTarget?.let { target ->
+        editPanels.getOrPut(target) {
+            editPanels.values.removeAll { it.review.draft == null && !it.review.busy }
+            XilogSheetEditPanelState(XilogSheetEditReview(XilogSheetEditClient(target.machine, target.job, target.material,
+                xilogFinishingProgram(target.programs)), editScope))
+        }
+    }
+    // Hides the header and navbar around the code preview, and shows the program's code beside it.
+    var codeFullscreen by rememberSaveable { mutableStateOf(false) }
+    val fullscreen = codeFullscreen && showCodePreview && !isRenested && codePreviewTarget != null
+    LaunchedEffect(showCodePreview) { if (!showCodePreview) codeFullscreen = false }
+    fun showFullscreen(on: Boolean) {
+        codeFullscreen = on
+        // A re-nest conversation keeps its place next to the preview.
+        if (on && !renestPanel.visible) editPanel?.showCodeForFullscreen() else if (!on) editPanel?.leaveFullscreen()
+    }
     // Shared by the code preview and the part list. Both programs of a two-sided sheet keep the same picks.
     val partPicks = remember(codePreviewTarget, pdfFilename, currentPage, showCodePreview) { XilogPartPicks() }
     // A fresh Code-default session uses Sheet while its program and machine are unavailable.
@@ -1348,8 +1368,8 @@ fun SheetViewerScreen(
     // True fullscreen: hide system bars for the lifetime of this screen.
     ImmersiveSystemBars()
     // CNC viewer controls stay visible so cache refresh/loading states cannot strand operators.
-    val showUi = cncSheetViewerUiVisible()
-    LaunchedEffect(Unit) { onUiVisibilityChanged(true) }
+    val showUi = cncSheetViewerUiVisible() && !fullscreen
+    LaunchedEffect(showUi) { onUiVisibilityChanged(showUi) }
     DisposableEffect(Unit) { onDispose { onUiVisibilityChanged(true) } }
     val topBarAlpha by animateFloatAsState(if (showUi) 1f else 0f, tween(220), label = "topBarAlpha")
     val navBarDeco = LocalNavBarDecoration.current
@@ -1575,7 +1595,8 @@ fun SheetViewerScreen(
         shieldThemeEffects = true,
         navBarVisible = showUi,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
+        topBar = topBar@{
+            if (fullscreen) return@topBar
             // Same title/actions in both orientations; landscape stacks them in the left column.
             val sideHeader = com.kkc.sheettracker.ui.components.LocalKKCSideHeader.current
             val viewerTitleContent: @Composable () -> Unit = {
@@ -2064,6 +2085,9 @@ fun SheetViewerScreen(
                                             showReferenceDocDialog = true
                                         },
                                         renestPanel = renestPanel,
+                                        editPanel = editPanel,
+                                        fullscreen = fullscreen,
+                                        onFullscreen = ::showFullscreen,
                                     )
                                 } else {
                                     Box(
@@ -2296,7 +2320,10 @@ fun SheetViewerScreen(
                     }
             }
             val partsPane: @Composable (Modifier) -> Unit = { bottomModifier ->
-                XilogRenestPartsPane(renestPanel, bottomModifier, partList)
+                CompositionLocalProvider(com.kkc.sheettracker.ui.components.LocalAppNavHidden provides fullscreen) {
+                    if (editPanel?.expanded == true && showCodePreview && !isRenested) XilogSheetEditPane(editPanel, bottomModifier)
+                    else XilogRenestPartsPane(renestPanel, bottomModifier, partList)
+                }
             }
 
             // Landscape: parts on the left, sheet preview on the right (same arrangement as the
@@ -2321,6 +2348,7 @@ fun SheetViewerScreen(
                     bottomContent = partsPane
                 )
             }
+            if (fullscreen) androidx.activity.compose.BackHandler { showFullscreen(false) }
         }
         // Part-tap jump: mirrors ReferenceModalHost's handledCabinet pattern (ReferenceModalOverlay.kt).
         // `handledMainCabinet` is seeded with the cabinet selected at composition start and only

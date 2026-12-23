@@ -1,7 +1,9 @@
 package com.kkc.sheettracker.ui.viewer
 
 import com.kkc.sheettracker.data.mixorder.placedCorners
+import com.kkc.sheettracker.data.mixservice.XilogPartPlace
 import com.kkc.sheettracker.data.mixservice.XilogPoint
+import com.kkc.sheettracker.data.mixservice.XilogSheetPart
 import com.kkc.sheettracker.data.mixservice.XilogTopView
 import com.kkc.sheettracker.data.models.OcrBoxMetadata
 import com.kkc.sheettracker.data.models.Part
@@ -55,6 +57,37 @@ internal fun xilogPartAreas(
             return@mapNotNull null
         }
         XilogPartArea(number, corners, outlines.sheetOutline(number)?.map { (x, y) -> toView(x, y) })
+    }
+}
+
+/** The same areas with the parts an edit moved in their new places. [places] are finishing face coordinates. */
+internal fun List<XilogPartArea>.movedTo(places: List<XilogPartPlace>, view: XilogTopView): List<XilogPartArea> {
+    if (places.isEmpty()) return this
+    val back = view.backFace
+    val known = places.associateBy { it.number }
+    return mapNotNull { area ->
+        val place = known[area.number] ?: return@mapNotNull area
+        if (place.gone) return@mapNotNull null
+        val ring = place.outline?.map { if (back == null) it else XilogPoint(it.x + back.shiftX, back.mirrorY - it.y) }
+            ?: return@mapNotNull area
+        val (left, right) = ring.minOf { it.x } to ring.maxOf { it.x }
+        val (top, bottom) = ring.minOf { it.y } to ring.maxOf { it.y }
+        XilogPartArea(area.number, listOf(XilogPoint(left, top), XilogPoint(right, top), XilogPoint(right, bottom),
+            XilogPoint(left, bottom)), ring)
+    }
+}
+
+/** What the CNC needs to find each part on a program of this size; empty when the sheet data does not fit it. */
+internal fun xilogSheetParts(view: XilogTopView, dimensions: List<Double>?, parts: List<Part>): List<XilogSheetPart> {
+    val scale = if (view.unit == "mm") 25.4 else 1.0
+    return xilogPartAreas(view, dimensions, parts).mapNotNull { area ->
+        val part = parts.single { it.number == area.number }
+        val corners = part.placedCorners() ?: return@mapNotNull null
+        // The program origin reflects the Cabinet Vision report's Y coordinate.
+        val height = dimensions!![0]
+        XilogSheetPart(area.number, part.name, listOf(
+            listOf(corners.minOf { it.first } * scale, (height - corners.maxOf { it.second }) * scale),
+            listOf(corners.maxOf { it.first } * scale, (height - corners.minOf { it.second }) * scale)))
     }
 }
 

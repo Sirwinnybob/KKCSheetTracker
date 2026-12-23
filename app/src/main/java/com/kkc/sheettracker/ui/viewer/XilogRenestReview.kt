@@ -358,7 +358,7 @@ private fun XilogRenestProposal.summarySentence(): String {
     return "${layoutLabel()} · Parts ${partNumbers.joinToString(", ")}.$skin"
 }
 
-private fun String.limitUtf8(maxBytes: Int): String {
+internal fun String.limitUtf8(maxBytes: Int): String {
     if (toByteArray(Charsets.UTF_8).size <= maxBytes) return this
     var end = length
     while (end > 0 && substring(0, end).toByteArray(Charsets.UTF_8).size > maxBytes) end--
@@ -433,7 +433,7 @@ private fun AssistantState.tone(): Color {
 
 /** Same sheet colour as the Supply modals (`SupplyModalFrame`), so the panel reads as one of them. */
 @Composable
-private fun assistantBackground(): Color =
+internal fun assistantBackground(): Color =
     if (LocalKKCIsDarkTheme.current) Color(0xFF1B2028) else Color(0xFFFFFFFF)
 
 private val AssistantCardShape = RoundedCornerShape(9.dp)
@@ -572,13 +572,15 @@ private fun AssistantConversation(review: XilogRenestReview, modifier: Modifier)
             item(key = "proposal") { ProposalCard(review, proposal) }
         }
         if (review.busy) {
-            item(key = "working") { WorkingBubble(review) }
+            item(key = "working") {
+                WorkingBubble(review.steps, if (review.saving) "Saving the remake sheet…" else "Thinking…")
+            }
         }
     }
 }
 
 @Composable
-private fun ChatMessage(entry: RenestChatEntry) {
+internal fun ChatMessage(entry: RenestChatEntry) {
     // Laid out like a Supply comment (`CommentCard`): avatar, name, text, on a raised 9dp card.
     val scheme = MaterialTheme.colorScheme
     val status = KKCThemeColors.statusColors
@@ -621,9 +623,8 @@ private fun ChatMessage(entry: RenestChatEntry) {
 }
 
 @Composable
-private fun WorkingBubble(review: XilogRenestReview) {
+internal fun WorkingBubble(steps: List<String>, waiting: String) {
     val scheme = MaterialTheme.colorScheme
-    val steps = review.steps
     DashboardSurfaceCard(
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         contentPadding = PaddingValues(12.dp),
@@ -640,8 +641,7 @@ private fun WorkingBubble(review: XilogRenestReview) {
                         Text(step, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
-                val current = steps.lastOrNull() ?: if (review.saving) "Saving the remake sheet…" else "Thinking…"
-                Text(current, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                Text(steps.lastOrNull() ?: waiting, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
             }
         }
     }
@@ -763,39 +763,47 @@ private fun AssistantComposer(review: XilogRenestReview) {
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(KKCSpacing.s)) {
-                    val placeholder = when {
-                        review.savedTo != null -> "Remake saved"
-                        review.busy -> "The assistant is working…"
-                        review.atLimit -> "Start over to keep chatting"
-                        review.question != null -> "Reply to the assistant"
-                        review.proposal != null -> "Ask for a change"
-                        else -> "Tell the assistant how to re-nest these parts"
-                    }
-                    OutlinedTextField(
-                        value = review.draft,
-                        onValueChange = { review.draft = it.take(limit) },
-                        enabled = review.canSend,
-                        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        maxLines = 4,
-                        shape = AssistantFieldShape,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submit(review.draft) }),
-                        modifier = Modifier.weight(1f),
-                    )
-                    // Same send control as the Supply comment composer.
-                    FilledIconButton(
-                        onClick = { submit(review.draft) },
-                        enabled = review.canSend && review.draft.isNotBlank(),
-                        modifier = Modifier.padding(bottom = 2.dp).size(52.dp),
-                    ) {
-                        if (review.busy) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(SupplySendIcon, contentDescription = "Send to the assistant")
-                        }
-                    }
+                val placeholder = when {
+                    review.savedTo != null -> "Remake saved"
+                    review.busy -> "The assistant is working…"
+                    review.atLimit -> "Start over to keep chatting"
+                    review.question != null -> "Reply to the assistant"
+                    review.proposal != null -> "Ask for a change"
+                    else -> "Tell the assistant how to re-nest these parts"
                 }
+                AssistantInput(review.draft, { review.draft = it.take(limit) }, review.canSend, review.busy, placeholder) {
+                    submit(review.draft)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AssistantInput(value: String, onChange: (String) -> Unit, enabled: Boolean, busy: Boolean, placeholder: String,
+                            onSend: () -> Unit) {
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(KKCSpacing.s)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            enabled = enabled,
+            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            maxLines = 4,
+            shape = AssistantFieldShape,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSend() }),
+            modifier = Modifier.weight(1f),
+        )
+        // Same send control as the Supply comment composer.
+        FilledIconButton(
+            onClick = onSend,
+            enabled = enabled && value.isNotBlank(),
+            modifier = Modifier.padding(bottom = 2.dp).size(52.dp),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(SupplySendIcon, contentDescription = "Send to the assistant")
             }
         }
     }

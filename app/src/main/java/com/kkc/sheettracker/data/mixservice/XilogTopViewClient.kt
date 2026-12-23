@@ -10,6 +10,7 @@ import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl
@@ -66,9 +67,17 @@ internal data class XilogTopView(
     val backFace: XilogBackFace? = null,
     val partOverlaps: List<XilogPartOverlap> = emptyList(),
     val sourceSha256: String? = null,
+    /** Parts an earlier edit moved or removed. */
+    val movedParts: List<XilogPartPlace> = emptyList(),
 )
 
-internal class XilogPreviewException(message: String) : IOException(message)
+/** Where a program cuts a part now, on the finishing face. [outline] is null while it is still in its first place. */
+internal data class XilogPartPlace(val number: Int, val outline: List<XilogPoint>?, val gone: Boolean = false)
+
+internal open class XilogPreviewException(message: String) : IOException(message)
+
+/** The CNC draws one preview at a time and is on another one. */
+private class XilogPreviewBusyException(message: String) : XilogPreviewException(message)
 
 internal data class XilogProgramLocation(val material: String, val pgm: String)
 
@@ -110,7 +119,7 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
             .apply { if (window != null) addQueryParameter("window", window.query()) }
             .apply { if (revision) addQueryParameter("revision", "true") }
             .build()
-        val root = get(url)
+        val root = getWhenFree(url)
         if (root["machineId"].textValue() != machine.id || !program.equals(root["program"].textValue(), true)) {
             throw XilogPreviewException("The CNC returned a preview for a different machine or program.")
         }
@@ -118,7 +127,8 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
         if ((materialLayer || window != null) && view.stock == null) {
             throw XilogPreviewException("Update Xilog Viewer and the Mix Service on ${machine.displayName} for the material view.")
         }
-        view.copy(sourceSha256 = root["sourceSha256"].textValue()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) })
+        view.copy(sourceSha256 = root["sourceSha256"].textValue()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) },
+            movedParts = if (root.has("partPositions")) decodePartPlaces(root["partPositions"]) else emptyList())
     }
 
     /**
@@ -185,6 +195,18 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
         .addPathSegment(job)
         .addPathSegment("materials")
 
+    /** The sheet, its material and an edit can all want a preview at once, so a busy CNC is asked again. */
+    private suspend fun getWhenFree(url: HttpUrl): JsonObject {
+        BUSY_WAITS_MS.forEach { wait ->
+            try {
+                return get(url)
+            } catch (_: XilogPreviewBusyException) {
+                delay(wait)
+            }
+        }
+        return get(url)
+    }
+
     private fun get(url: HttpUrl): JsonObject =
         fetch(url) ?: throw XilogPreviewException("Program preview is unavailable on ${machine.displayName}.")
 
@@ -197,7 +219,9 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
             if (source.request(MAX_RESPONSE + 1)) throw XilogPreviewException("This program is too large to preview.")
             val root = runCatching { JsonParser.parseString(source.readUtf8()) }.getOrNull().objectValue()
             if (!response.isSuccessful) {
-                throw XilogPreviewException(root["error"].textValue() ?: "Could not preview the program.")
+                val reason = root["error"].textValue() ?: "Could not preview the program."
+                if (response.code == 503 && "another preview" in reason) throw XilogPreviewBusyException(reason)
+                throw XilogPreviewException(reason)
             }
             if (root["ok"]?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } != true) invalidPreview()
             root
@@ -208,6 +232,7 @@ internal class XilogTopViewClient(private val machine: CncMachine) {
         const val MAX_RESPONSE = 32L * 1024 * 1024
         const val MAX_PNG = 4L * 1024 * 1024
         const val MAX_LOCATE_MATERIALS = 60
+        val BUSY_WAITS_MS = longArrayOf(300, 700, 1_500, 3_000)
         val UNSUPPORTED_ROUTE = setOf(404, 405, 501)
         val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -257,6 +282,16 @@ internal fun decodePreview(preview: JsonObject): XilogTopView {
         }
     }, warnings.toInt(), preview["stock"]?.let { decodeStock(it.objectValue()) }, backFace, overlaps)
 }
+
+internal fun decodePartPlaces(value: JsonElement?): List<XilogPartPlace> =
+    (value?.takeIf { it.isJsonArray }?.asJsonArray ?: invalidPreview()).map { element ->
+        val part = element.objectValue()
+        val outline = part["outline"]?.takeUnless { it.isJsonNull }
+            ?.let { ring -> ring.takeIf { it.isJsonArray }?.asJsonArray?.map { it.point() } ?: invalidPreview() }
+        if (outline != null && outline.size < 3) invalidPreview()
+        XilogPartPlace(part["number"].unsignedInt(Int.MAX_VALUE.toLong()), outline,
+            part["gone"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean == true)
+    }
 
 private fun decodeStock(stock: JsonObject): XilogStock {
     val columns = stock["columns"].unsignedInt(2048)

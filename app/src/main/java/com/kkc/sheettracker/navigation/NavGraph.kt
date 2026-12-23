@@ -1337,7 +1337,8 @@ private fun MultiBackStackNavigation(
             // A hidden bar (viewer UI tucked away) holds no theme snow pile.
             val effectsAnchors = LocalThemeEffectsAnchors.current.takeIf { !isInViewer || viewerUiVisible }
             CompositionLocalProvider(LocalThemeEffectsAnchors provides effectsAnchors) {
-                AppBottomNavBar(
+                // Once faded out it is gone, so it takes no taps meant for the viewer below it.
+                if (!isInViewer || viewerUiVisible || navBarAlpha > 0f) AppBottomNavBar(
                     hazeState = hazeState,
                     modifier = Modifier
                         .graphicsLayer { alpha = navBarAlpha },
@@ -4268,7 +4269,8 @@ private fun LegacySingleStackNavigation(
             // A hidden bar (viewer UI tucked away) holds no theme snow pile.
             val effectsAnchors = LocalThemeEffectsAnchors.current.takeIf { !isInViewer || viewerUiVisible }
             CompositionLocalProvider(LocalThemeEffectsAnchors provides effectsAnchors) {
-                AppBottomNavBar(
+                // Once faded out it is gone, so it takes no taps meant for the viewer below it.
+                if (!isInViewer || viewerUiVisible || navBarAlpha > 0f) AppBottomNavBar(
                     hazeState = hazeState,
                     modifier = Modifier
                         .graphicsLayer { alpha = navBarAlpha },
