@@ -85,6 +85,22 @@ class XilogTopViewClientTest {
         }
     }
 
+    @Test fun asksAgainWhileTheCncDrawsAnotherPreview() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(503)
+                .setBody("""{"ok":false,"error":"Xilog Viewer is preparing another preview. Try again."}"""))
+            server.enqueue(MockResponse().setBody(response()))
+            server.enqueue(MockResponse().setResponseCode(503).setBody("""{"ok":false,"error":"The CNC tool table is unavailable."}"""))
+            server.start()
+            val client = XilogTopViewClient(CncMachines.scmNew.copy(baseUrl = server.url("/").toString()))
+            client.load("Job", "Material", "part A.pgm")
+            assertEquals(2, server.requestCount)
+            assertEquals("The CNC tool table is unavailable.",
+                runCatching { client.load("Job", "Material", "part A.pgm") }.exceptionOrNull()?.message)
+            assertEquals(3, server.requestCount)
+        }
+    }
+
     @Test fun refusesMismatchedMachineAndMissingGeometry() = runTest {
         MockWebServer().use { server ->
             val machine = CncMachines.scmNew.copy(baseUrl = server.url("/").toString())

@@ -86,7 +86,10 @@ internal fun rememberLandscapeChrome(): Boolean {
         useLandscapeChrome(size.width.toFloat(), size.height.toFloat())
 }
 
+/** True inside a view that hid the floating navbar, so nothing has to stay clear of it. */
+internal val LocalAppNavHidden = compositionLocalOf { false }
+
 /** Portrait keeps existing bottom clearance; landscape clears the rail structurally (side padding). */
 @Composable
 fun appNavBottomPadding(portrait: Dp, landscape: Dp = 16.dp): Dp =
-    if (LocalLandscapeChrome.current) landscape else portrait
+    if (LocalLandscapeChrome.current || LocalAppNavHidden.current) landscape else portrait

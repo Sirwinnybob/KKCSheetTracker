@@ -9,6 +9,8 @@ internal class XilogRepairException(
     val terminal: Boolean,
     /** Nothing was changed, and the same request can be sent again once the machine allows it. */
     val retryable: Boolean = false,
+    /** The CNC's own name for the refusal. */
+    val code: String? = null,
 ) : IOException(message)
 
 internal data class XilogRepairProposal(

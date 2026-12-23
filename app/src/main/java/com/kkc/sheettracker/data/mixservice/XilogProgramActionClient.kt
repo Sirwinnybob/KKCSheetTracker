@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -56,6 +57,7 @@ internal class XilogProgramActionClient(
             if (!response.isSuccessful) throw XilogRepairException(
                 value?.text("error") ?: "This program action is unavailable on ${machine.displayName}.",
                 response.code < 500,
+                code = value?.text("code"),
             )
             if (value == null || value["ok"].booleanValue() != true) invalidAction()
             value
@@ -68,8 +70,10 @@ internal class XilogProgramActionClient(
         val operationId = Regex("[0-9a-f]{32}")
         val transport = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
-            .callTimeout(100, TimeUnit.SECONDS)
-            .readTimeout(100, TimeUnit.SECONDS)
+            .callTimeout(150, TimeUnit.SECONDS)
+            .readTimeout(150, TimeUnit.SECONDS)
+            // The CNC may close a pooled connection while the operator reviews. Writes are never replayed.
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .followRedirects(false)
             .retryOnConnectionFailure(false)
             .build()
